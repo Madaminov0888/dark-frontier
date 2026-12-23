@@ -220,7 +220,10 @@ const GEAR: ReadonlySet<CardEffect> = new Set([
 /** A match for exactly this many people is a duel, whatever mode or expansions it uses. */
 export const DUEL_PLAYERS = 2;
 
-/** Cards and characters that would do nothing with 2 players, or work for only one of them. */
+/**
+ * Cards and characters that would do nothing with 2 players, or work for only one of them. Drawing 2
+ * more cards with 5 health wins about 3 in 4 duels, so that character stays at the full table too.
+ */
 const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
   'heal',
   'jail',
@@ -232,6 +235,7 @@ const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
   'ghost',
   'sip_along',
   'big_body',
+  'draw_bare',
 ]);
 export const fitsDuel = (effect: CardEffect | CharacterEffect): boolean =>
   !NOT_IN_DUELS.has(effect);
