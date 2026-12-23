@@ -1,4 +1,10 @@
-import type { Card, CardEffect, GameView, PlayerView } from '@dark-frontier/game-domain';
+import {
+  isDelayed,
+  type Card,
+  type CardEffect,
+  type GameView,
+  type PlayerView,
+} from '@dark-frontier/game-domain';
 import type { MemberView, Person } from '@dark-frontier/shared-contracts';
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { face, gearMark, picture, pip } from '../../design/design';
@@ -96,9 +102,12 @@ export function Table({
               players={count}
               spot={spotOf(seat, you, count, wide)}
               wide={wide}
-              active={view.turn === seat && !view.result}
+              active={view.turn === seat && !view.result && w?.kind !== 'haunt'}
+              ghost={w?.kind === 'haunt' && w.target === seat}
               seconds={
-                w?.target === seat && w.kind !== 'draft' && w.kind !== 'keep' ? seconds : null
+                w?.target === seat && w.kind !== 'draft' && w.kind !== 'keep' && w.kind !== 'haunt'
+                  ? seconds
+                  : null
               }
               lit={lit?.includes(seat) ?? null}
               onClick={() => {
@@ -113,11 +122,11 @@ export function Table({
         id="deckb"
         type="button"
         className={check ? 'beat' : ''}
-        aria-label={check === 'mine' ? 'Check the top card' : 'Draw 2 cards'}
+        aria-label={check === 'mine' ? 'Check the top card' : `Draw ${String(view.draws)} cards`}
         disabled={!canDraw && check !== 'mine'}
         onClick={check === 'mine' ? onCheck : onDraw}
       >
-        {check === 'mine' ? <span>Check</span> : canDraw && <span>Draw 2</span>}
+        {check === 'mine' ? <span>Check</span> : canDraw && <span>Draw {view.draws}</span>}
       </button>
       {turned && (
         <div className="turned" key={turned.key}>
@@ -146,6 +155,7 @@ function Foe({
   spot,
   wide,
   active,
+  ghost,
   seconds,
   lit,
   onClick,
@@ -158,6 +168,8 @@ function Foe({
   spot: readonly [number, number];
   wide: boolean;
   active: boolean;
+  /** Out, but choosing somebody to help or haunt. */
+  ghost: boolean;
   seconds: number | null;
   lit: boolean | null;
   onClick: () => void;
@@ -170,6 +182,8 @@ function Foe({
     active ? 'now' : '',
     seconds === null ? '' : 'hit',
     lit === null ? '' : lit ? 'aim' : 'far',
+    ghost ? 'ghost' : '',
+    p.role === 'red' || p.role === 'blue' ? `sash-${p.role}` : '',
   ];
   const gearNames = p.gear.map((c) => cardName(c.effect)).join(', ') || 'none';
   return (
@@ -185,8 +199,8 @@ function Foe({
       onClick={onClick}
     >
       <img src={face(p.character)} alt="" />
-      {p.role === 'sheriff' && (
-        <i className="badge" title={roleName('sheriff')}>
+      {(p.role === 'sheriff' || p.role === 'legend') && (
+        <i className="badge" title={roleName(p.role)}>
           <Icon name="star" />
         </i>
       )}
@@ -225,7 +239,7 @@ function Foe({
       {p.alive ? (
         <Pips value={p.hp} of={p.maxHp} />
       ) : (
-        <small>{p.role && roleName(p.role)}, out</small>
+        <small>{p.role && p.role !== 'loner' ? `${roleName(p.role)}, out` : 'Out'}</small>
       )}
       {tag !== 'here' && p.alive && !member?.bot && (
         <em className="away">{tag === 'away' ? 'Away' : 'Computer'}</em>
@@ -236,7 +250,7 @@ function Foe({
 
 function GearTag({ effect }: { effect: CardEffect }) {
   return (
-    <i title={cardName(effect)}>
+    <i title={cardName(effect)} className={isDelayed(effect) ? 'later' : ''}>
       <img src={picture(`card-${effect}`)} alt="" />
       <u>{gearMark(effect)}</u>
     </i>

@@ -1,11 +1,22 @@
 import { endings, library } from '@dark-frontier/game-content';
-import type { CardEffect, GameView, PlayerView, Role, ViewEvent } from '@dark-frontier/game-domain';
+import type {
+  CardEffect,
+  CharacterEffect,
+  GameView,
+  PlayerView,
+  Role,
+  ViewEvent,
+} from '@dark-frontier/game-domain';
 import type { MemberView } from '@dark-frontier/shared-contracts';
 import { pipText } from '../../design/design';
 
 export type NameOf = (seat: number) => string;
 
 export const cardName = (effect: CardEffect) => library.cards[effect].name;
+export const abilityName = (ability: CharacterEffect) => library.characters[ability].name;
+/** Whether a player has an ability, their own or a borrowed one. */
+export const can = (p: PlayerView | null | undefined, ability: CharacterEffect): boolean =>
+  p != null && (p.character === ability || p.borrowed.includes(ability));
 export const roleName = (role: Role) => library.roles[role].name;
 /** Adds a full stop unless the words already end a sentence. */
 const stop = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
@@ -15,9 +26,9 @@ const cardsText = (n: number) => (n === 1 ? 'a card' : `${String(n)} cards`);
 export function distanceWhy({ parts }: PlayerView): string {
   if (!parts) return '';
   const what = (effect: (typeof parts.further)[number]) =>
-    effect === 'mustang' || effect === 'scope'
-      ? cardName(effect)
-      : `${library.characters[effect].name}’s ability`;
+    effect === 'built_in_mustang' || effect === 'built_in_scope'
+      ? `${library.characters[effect].name}’s ability`
+      : cardName(effect);
   const least = parts.seats + parts.further.length - parts.closer.length < 1;
   return [
     parts.seats === 1 ? '1 seat' : `${String(parts.seats)} seats`,
@@ -123,6 +134,14 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
       return 'The discard pile is shuffled back in.';
     case 'ended':
       return stop(endings[event.side].title);
+    case 'borrowed':
+      return `${does(event.seat, 'borrow', 'borrows')} the ability of ${abilityName(event.ability)}.`;
+    case 'ability':
+      return event.cards.length > 0
+        ? stop(
+            `${does(event.seat, 'use', 'uses')} an ability and ${event.seat === you ? 'discard' : 'discards'} ${event.cards.map((c) => cardName(c.effect)).join(' and ')}`,
+          )
+        : `${does(event.seat, 'use', 'uses')} an ability.`;
     case 'night':
       return `${does(event.seat, 'hurt', 'hurt')} nobody, and the night bites.`;
     case 'haunted':

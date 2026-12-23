@@ -19,6 +19,7 @@ export function animate(
   const onTable = ([x, y]: Spot): Spot => [x, Math.min(y, wide ? EDGE.wide : EDGE.phone)];
   let source = shooter;
   let wait = 0;
+  let cold = false;
   const later = (run: () => void, gap = BETWEEN_CARDS_MS) => {
     if (wait === 0) run();
     else setTimeout(run, wait);
@@ -91,7 +92,22 @@ export function animate(
       case 'attacked':
         source = event.source;
         break;
+      case 'haunted':
+        if (event.card) {
+          const lost = event.card;
+          later(() => {
+            scene.fly(lost, spot(event.target), 'pile');
+          });
+        }
+        break;
+      case 'night':
+        cold = true;
+        break;
       case 'hit': {
+        if (cold) {
+          cold = false;
+          break;
+        }
         const from = event.source === null ? CENTER : spot(event.source);
         later(() => {
           scene.shot(onTable(from), onTable(spot(event.seat)), true);

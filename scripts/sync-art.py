@@ -29,9 +29,29 @@ CHARACTERS = {
     "choose_two_of_three": "solomon", "double_fate": "abel", "built_in_mustang": "dust",
     "draw_from_discard": "joss", "built_in_scope": "iris", "discard_two_to_heal": "wren",
     "double_dodge_needed": "gideon", "draw_when_empty": "magpie", "inherit_cards": "amos",
-    "unlimited_shots": "wick",
+    "unlimited_shots": "wick", "draw_when_stopped": "mercy", "draw_for_fallen": "vane",
+}
+# Everything after the base set. Each expansion's pictures load only when a match uses them.
+EXPANSION_CHARACTERS = {
+    "ignore_diamonds": "caleb", "silence_gear": "delia", "draw_by_wounds": "hollis",
+    "bleed_to_draw": "ransom", "two_for_shot": "lorne", "anything_dodges": "sabine",
+    "heal_when_out": "ephraim", "draw_when_out": "cyrus", "gear_for_cards": "mateo",
+    "draw_off_turn": "june", "draw_from_gear": "desmond", "draw_three_cards": "tam",
+    "hold_ten": "barrow", "strong_heal": "otis", "copy_character": "sibyl",
+}
+# Card effect -> the base card whose picture stands in until its own is drawn (cards/card-<effect>.webp).
+EXPANSION_CARDS = {
+    "dodge_draw": "dodge", "punch": "duel", "brawl": "duel", "rag_time": "steal_near",
+    "springfield": "weapon_4", "tequila": "heal", "whisky": "heal", "binoculars": "scope",
+    "hideout": "dodge", "bible": "dodge", "buffalo_rifle": "weapon_4", "can_can": "force_discard",
+    "canteen": "heal", "conestoga": "draw_two", "derringer": "weapon_2", "howitzer": "mass_shot",
+    "iron_plate": "dodge", "knife": "shot", "pepperbox": "weapon_2", "pony_express": "mustang",
+    "sombrero": "dodge", "ten_gallon_hat": "dodge",
 }
 SCENES = {"town": "menu", "saloon": "lobby", "table": "game", "dusk": "results", "pack-canyon": "role"}
+COVERS = {
+    "dodge-city": "pack-base",
+}
 # The part of an 800x1000 portrait that holds the hat and face.
 FACE = (100, 40, 700, 670)
 
@@ -57,7 +77,23 @@ def main() -> None:
         image = Image.open(site / f"card-{name}.webp").convert("RGB")
         image.thumbnail((480, 480))
         save(f"card-{effect}", image, "card", "cards")
-    for effect, name in CHARACTERS.items():
+    missing = []
+    for effect, stand_in in EXPANSION_CARDS.items():
+        found = portraits / "cards" / f"card-{effect}.webp"
+        if not found.exists():
+            missing.append(effect)
+            found = site / f"card-{CARDS[stand_in]}.webp"
+        image = Image.open(found).convert("RGB")
+        image.thumbnail((480, 480))
+        save(f"card-{effect}", image, "card", "cards")
+        assets[f"card-{effect}"]["expansion"] = True
+    if missing:
+        print("Stand-in pictures for:", ", ".join(missing))
+    for namespace, name in COVERS.items():
+        image = Image.open(site / f"{name}.webp").convert("RGB")
+        image.thumbnail((640, 640))
+        save(f"pack-{namespace}", image, "cover", "lobby")
+    for effect, name in (CHARACTERS | EXPANSION_CHARACTERS).items():
         found = portraits / f"portrait-{name}.webp"
         if not found.exists():
             found = site / f"who-{name}.webp"
@@ -65,9 +101,17 @@ def main() -> None:
         save(f"who-{effect}", image.resize((560, 700), Image.LANCZOS), "portrait", "character card")
         save(f"face-{effect}", image.crop(FACE).resize((240, 252), Image.LANCZOS), "portrait", "seats")
 
-    # The wide backgrounds are drawn at their final size, so they stay as they are.
+    # Our own two characters share one cover.
+    pair = [Image.open(portraits / f"portrait-{name}.webp").convert("RGB") for name in ("mercy", "vane")]
+    cover = Image.new("RGB", (800, 1000))
+    for i, image in enumerate(pair):
+        cover.paste(image.resize((800, 1000)).crop((200, 0, 600, 1000)), (i * 400, 0))
+    save("pack-lantern-regulars", cover.crop((0, 140, 800, 940)).resize((480, 480), Image.LANCZOS), "background", "lobby")
+
+    # Pictures that other scripts made at their final size stay as they are.
     before = json.loads((OUT / "assets-manifest.json").read_text())["assets"]
-    assets |= {key: entry for key, entry in before.items() if key.endswith("-wide")}
+    kept = {key: entry for key, entry in before.items() if key not in assets and (OUT / entry["path"]).exists()}
+    assets |= kept
 
     text = json.dumps({"version": 1, "assets": assets}, indent=2)
     (OUT / "assets-manifest.json").write_text(text + "\n")

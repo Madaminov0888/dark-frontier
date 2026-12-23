@@ -100,6 +100,18 @@ export const mayShootAgain = (s: GameState, p: PlayerState): boolean =>
   has(s, p, 'unlimited_shots') ||
   wears(s, p, 'weapon_rapid');
 
+/** Cards a player's own draw is worth, before anything their mode adds. */
+export function drawsPerTurn(s: GameState, p: PlayerState): number {
+  if (has(s, p, 'draw_three_cards')) return 3;
+  return has(s, p, 'draw_by_wounds') ? 1 + p.maxHp - p.hp : 2;
+}
+
+/** Cards on top of a normal draw. */
+export function extraDraw(s: GameState, p: PlayerState): number {
+  const fallen = has(s, p, 'draw_for_fallen') ? s.players.length - living(s).length : 0;
+  return modeOf(s).extraDraw(p.role, s.players.length) + Math.min(fallen, 2);
+}
+
 export const canHealInPlay = (s: GameState): boolean => living(s).length > 2;
 
 /** Health that one healing card gives back. */

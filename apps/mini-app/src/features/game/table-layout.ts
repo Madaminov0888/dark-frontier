@@ -3,7 +3,11 @@ import type { Spot } from '../../game-renderer/table-scene';
 
 /** Where the others sit, by how many there are, clockwise from the viewer's left. */
 const SPOTS: Record<number, Spot[]> = {
-  1: [[0.5, 0.27]],
+  1: [[0.5, 0.25]],
+  2: [
+    [0.2, 0.36],
+    [0.8, 0.36],
+  ],
   3: [
     [0.13, 0.62],
     [0.5, 0.235],
@@ -30,10 +34,23 @@ const SPOTS: Record<number, Spot[]> = {
     [0.88, 0.42],
     [0.88, 0.8],
   ],
+  7: [
+    [0.11, 0.83],
+    [0.11, 0.5],
+    [0.27, 0.21],
+    [0.5, 0.2],
+    [0.73, 0.21],
+    [0.89, 0.5],
+    [0.89, 0.83],
+  ],
 };
 /** The same around the wide table, where the viewer's cards take the bottom quarter. */
 const WIDE_SPOTS: Record<number, Spot[]> = {
   1: [[0.5, 0.19]],
+  2: [
+    [0.22, 0.27],
+    [0.78, 0.27],
+  ],
   3: [
     [0.13, 0.45],
     [0.5, 0.15],
@@ -59,6 +76,15 @@ const WIDE_SPOTS: Record<number, Spot[]> = {
     [0.625, 0.15],
     [0.86, 0.27],
     [0.87, 0.6],
+  ],
+  7: [
+    [0.13, 0.62],
+    [0.1, 0.32],
+    [0.29, 0.15],
+    [0.5, 0.15],
+    [0.71, 0.15],
+    [0.9, 0.32],
+    [0.87, 0.62],
   ],
 };
 const OFF_TABLE: Spot = [0.5, 1.05];

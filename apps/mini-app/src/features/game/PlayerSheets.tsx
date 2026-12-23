@@ -1,8 +1,9 @@
 import { library } from '@dark-frontier/game-content';
-import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
+import { PREY, weaponRange, type GameView, type PlayerView } from '@dark-frontier/game-domain';
 import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
 import { picture } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
+import { ModeRules } from '../lobby/ModePicker';
 import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
 
 const { characters, cards, roles, startingWeapon } = library;
@@ -36,7 +37,10 @@ function GearList({ player }: { player: PlayerView }) {
             <img src={picture(`card-${c.effect}`)} alt="" />
             <span>
               <b>{cardName(c.effect)}</b>
-              <small>{cards[c.effect].text}</small>
+              <small>
+                {player.fresh.includes(c.id) && 'Not ready until the next turn. '}
+                {cards[c.effect].text}
+              </small>
             </span>
           </li>
         ))}
@@ -82,13 +86,20 @@ export function PlayerSheet({
   const role =
     p.role === null
       ? 'Role hidden.'
-      : p.role === 'sheriff'
-        ? `The ${roleName('sheriff')}. This role is public.`
-        : `Role: ${roleName(p.role)}.`;
+      : p.role === 'sheriff' || p.role === 'legend'
+        ? `The ${roleName(p.role)}. This role is public.`
+        : p.role === 'loner'
+          ? 'Rides alone.'
+          : `Role: ${roleName(p.role)}.`;
   return (
     <Sheet title={title} onClose={onClose}>
       {p.alive && !you && <AwayNote member={member} />}
       <CharacterCard player={p} />
+      {p.borrowed.map((ability) => (
+        <p key={ability} className="state">
+          <b>Borrowed from {characters[ability].name}.</b> {characters[ability].text}
+        </p>
+      ))}
       {!you && (
         <p>
           {role}{' '}
@@ -113,23 +124,36 @@ export function PlayerSheet({
 }
 
 export function RoleSheet({
+  view,
   player,
-  duel,
+  secret,
   onClose,
 }: {
+  view: GameView;
   player: PlayerView;
-  duel: boolean;
+  /** Nobody else knows this role. */
+  secret: boolean;
   onClose: () => void;
 }) {
   if (!player.role) return null;
+  const duel = view.players.length === 2;
+  // Three players without a sheriff hunt each other in a ring.
+  const prey = view.mode === 'classic' && view.players.length === 3 ? PREY[player.role] : undefined;
   return (
     <Sheet title="Your role" onClose={onClose}>
       <div className="big">
-        <img src={picture('pack-canyon')} alt="" />
+        <img src={picture(view.mode === 'classic' ? 'pack-canyon' : `mode-${view.mode}`)} alt="" />
       </div>
       <h3>{roles[player.role].name}</h3>
-      <p>{duel ? 'This is a duel. Be the last one standing.' : roles[player.role].text}</p>
-      {!duel && player.role !== 'sheriff' && <p className="hint">Only you can see this.</p>}
+      <p>
+        {duel
+          ? 'This is a duel. Be the last one standing.'
+          : prey
+            ? `Take out the ${roles[prey].name} yourself and you win at once. If somebody else does it, be the last one standing. Everyone can see every role.`
+            : roles[player.role].text}
+      </p>
+      {view.mode !== 'classic' && <ModeRules mode={view.mode} />}
+      {secret && <p className="hint">Only you can see this.</p>}
     </Sheet>
   );
 }

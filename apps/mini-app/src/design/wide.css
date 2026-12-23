@@ -378,6 +378,9 @@
 .wide #seats.n6 {
   --s: calc(var(--u) / 1px * 1.35);
 }
+.wide #seats.n7 {
+  --s: calc(var(--u) / 1px * 1.22);
+}
 .wide .foe img {
   width: 68px;
   height: 71px;
@@ -502,6 +505,16 @@
   font-size: max(11px, calc(var(--u) * 13.5));
 }
 .wide .rig small {
+  display: none;
+}
+/* More gear than fits in two rows: smaller pictures, with their names in a tooltip. */
+.wide .rig.many button {
+  width: calc(var(--u) * 50);
+}
+.wide .rig.many img {
+  height: calc(var(--u) * 60);
+}
+.wide #mine .rig.many b {
   display: none;
 }
 .wide .rig .none {

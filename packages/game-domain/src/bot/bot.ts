@@ -65,7 +65,7 @@ function enemies(view: GameView, me: PlayerView, random: Random): PlayerView[] {
       case 'blue':
       case 'legend':
       case 'posse':
-        return 3 - p.hp * 0.3;
+        return Math.max(3 - p.hp * 0.3, 0.5);
       case 'loner':
         return 1 + p.hp * 0.2;
       default:

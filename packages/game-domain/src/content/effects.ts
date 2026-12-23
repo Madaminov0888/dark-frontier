@@ -50,6 +50,9 @@ export const characterEffectSchema = z.enum([
   'hold_ten',
   'strong_heal',
   'copy_character',
+  // Two characters of our own.
+  'draw_when_stopped',
+  'draw_for_fallen',
 ]);
 export type CharacterEffect = z.infer<typeof characterEffectSchema>;
 

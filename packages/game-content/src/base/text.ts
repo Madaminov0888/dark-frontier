@@ -1,6 +1,13 @@
 import type { CardEffect, CharacterEffect } from '@dark-frontier/game-domain';
 
 /** Our own cast and rules text with the original card names. See docs/DECISIONS.md for the condition. */
+/** The words around an ability that a player starts with a button. */
+export interface PowerText {
+  button: string;
+  /** What to tap first, or empty when it needs nothing. */
+  ask: string;
+}
+
 export interface CardText {
   name: string;
   text: string;

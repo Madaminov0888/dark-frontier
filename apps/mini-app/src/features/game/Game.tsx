@@ -1,14 +1,14 @@
 import type {
   Card,
   CardEffect,
+  CharacterEffect,
   GameAction,
   GameView,
-  PlayerView,
 } from '@dark-frontier/game-domain';
-import { ANSWER_MS, CHECK_MS, CHOICE_MS } from '@dark-frontier/game-room';
+import { ANSWER_MS, CHECK_MS, CHOICE_MS, HAUNT_MS } from '@dark-frontier/game-room';
 import type { MemberView, RoomView, Snapshot } from '@dark-frontier/shared-contracts';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { loadCharacter, picture, pip } from '../../design/design';
+import { loadCharacter, loadExpansions, picture, pip } from '../../design/design';
 import type { TableScene } from '../../game-renderer/table-scene';
 import type { ClientState, RoomClient } from '../../net/client';
 import { useToast } from '../../ui/toast';
@@ -16,13 +16,15 @@ import { AvatarStack, WatchersSheet } from '../../ui/people';
 import { useScreen } from '../../ui/screen';
 import { Button, Icon, IconButton, Sheet } from '../../ui/ui';
 import { InfoBook } from '../book/InfoBook';
+import { modeTexts } from '@dark-frontier/game-content';
+import { ModeRules } from '../lobby/ModePicker';
 import { ChatSheet } from '../chat/ChatSheet';
 import { SettingsList } from '../menu/Settings';
 import { ActBar } from './ActBar';
 import { FaceOff } from './FaceOff';
 import { animate, REVEAL_MS } from './animate';
 import { ClosedHand, Hand } from './Hand';
-import { Mine } from './Mine';
+import { HIDDEN, Mine } from './Mine';
 import { LogSheet, LootSheet, PlayerSheet, RoleSheet } from './PlayerSheets';
 import { playSounds } from './sound-cues';
 import { baseSeat, spotOf } from './table-layout';
@@ -30,17 +32,18 @@ import { Table } from './Table';
 import { TimeBar } from './TimeBar';
 import { useCountdown } from './useCountdown';
 import { useSaid } from './useSaid';
-import { cardName, describe, distanceWhy, namesFor } from './words';
+import { can, cardName, describe, distanceWhy, namesFor } from './words';
 
 const RESULTS_AFTER_MS = 3_200;
 /** The same length as the deck's pulse in beta.css. */
 const HEARTBEAT_MS = 1_200;
 
 type Open =
-  | { sheet: 'log' | 'chat' | 'menu' | 'role' | 'sound' | 'leave' | 'watchers' }
+  | { sheet: 'log' | 'chat' | 'menu' | 'role' | 'sound' | 'leave' | 'watchers' | 'mode' }
   | { sheet: 'player'; seat: number }
   | { sheet: 'book'; entry?: CardEffect }
-  | { sheet: 'loot'; card: number; seat: number; verb: 'Take' | 'Remove' };
+  /** `card` is null when an ability takes gear instead of drawing. */
+  | { sheet: 'loot'; card: number | null; seat: number; verb: 'Take' | 'Remove' };
 
 interface GameProps {
   client: RoomClient;
@@ -56,12 +59,16 @@ export function Game(props: GameProps) {
   const [ready, setReady] = useState(false);
   const { players } = props.game.view;
   const cast = players.map((p) => p.character).join();
+  const packs = useRef(props.game.view.packs);
   const characters = useRef(players.map((p) => p.character));
   useEffect(() => {
     let gone = false;
     window.Sound.warm();
     window.Sound.fx('shuffle');
-    void Promise.allSettled(characters.current.map(loadCharacter)).then(() => {
+    void Promise.all([
+      loadExpansions(packs.current),
+      Promise.allSettled(characters.current.map(loadCharacter)),
+    ]).then(() => {
       if (!gone) setReady(true);
     });
     return () => {
@@ -85,12 +92,22 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const [selected, setSelected] = useState<number | null>(null);
   /** Two cards being traded for health, or `null` outside that mode. */
   const [trade, setTrade] = useState<number[] | null>(null);
+  /** Cards that will be discarded to play the selected card or to use an ability. */
+  const [paid, setPaid] = useState<number[]>([]);
+  const [ability, setAbility] = useState<CharacterEffect | null>(null);
+  /** The choice whose sheet was put away for a look at the table. */
+  const [putAway, setPutAway] = useState<number | null>(null);
+  /** Whether the viewer's ghost gives a card or takes one. */
+  const [gift, setGift] = useState(false);
   const scene = useRef<TableScene | null>(null);
   const toast = useToast();
   const name = namesFor(view, seats);
   const watching = view.you === null;
   const base = baseSeat(view);
   const me = view.players[base];
+  /** Whether the others at the table can't know the viewer's role. */
+  const secret =
+    me !== undefined && HIDDEN.includes(me.role) && view.players.some((p) => p.role === null);
   const members = seats.map((s) => room.members.find((m) => m.id === s.id));
   const people = seats.map((s, i) => members[i] ?? { ...s, photo: null });
   const wins = members.map((m) => m?.wins ?? 0);
@@ -112,6 +129,10 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const myCheck = checking?.target === view.you;
   const choosing = w && (w.kind === 'draft' || w.kind === 'keep') ? w : null;
   const myPick = choosing?.target === view.you;
+  const mySeat = w?.kind === 'choose' && w.target === view.you ? w : null;
+  const myStrip = w?.kind === 'strip' && w.target === view.you ? w : null;
+  const haunting = w?.kind === 'haunt' ? w : null;
+  const myHaunt = haunting !== null && view.haunt !== null;
   const myTurn = view.turn === view.you && !w && !view.result;
 
   const current = useRef({ view, seats });
@@ -195,52 +216,94 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const act = (action: GameAction) => {
     setSelected(null);
     setTrade(null);
+    setPaid([]);
+    setAbility(null);
     setOpen(null);
     client.send({ type: 'game.action', action });
   };
 
-  const pool = choosing ? choosing.cards : view.hand;
+  const pool = choosing ? choosing.cards : [...view.hand, ...(watching ? [] : me.gear)];
   const card = pool.find((c) => c.id === selected) ?? null;
   const move = view.moves.find((m) => m.card === card?.id) ?? null;
-  const character = me.character;
-  const mayRob = myTurn && view.phase === 'draw' && character === 'draw_from_player';
+  const power = view.powers.find((p) => p.ability === ability && !p.blocked) ?? null;
+  /** What is being planned, a card or an ability, and what it still costs. */
+  const plan = power ?? (move?.blocked === null ? { ...move, cards: move.cost } : null);
+  const settled = plan !== null && paid.length === plan.cards;
+  const mayDraw = myTurn && view.phase === 'draw';
+  const mayRob = mayDraw && can(me, 'draw_from_player');
+  const mayLoot = mayDraw && can(me, 'draw_from_gear');
+  const robbed = view.players
+    .filter((p) => p.alive && p.seat !== view.you)
+    .filter((p) => (mayRob && p.handCount > 0) || (mayLoot && p.gear.length > 0))
+    .map((p) => p.seat);
   const lit =
-    move?.targets && move.blocked === null
-      ? move.targets
-      : mayRob
-        ? view.players
-            .filter((p) => p.alive && p.seat !== view.you && p.handCount > 0)
-            .map((p) => p.seat)
-        : null;
+    haunting && view.haunt
+      ? view.haunt[gift ? 'gift' : 'loss']
+      : mySeat
+        ? mySeat.seats
+        : plan?.targets && settled
+          ? plan.targets
+          : mayRob || mayLoot
+            ? robbed
+            : null;
+
+  /** Plays the planned card, uses the laid-down gear or starts the ability. */
+  const go = (target?: number, pick?: 'hand' | number) => {
+    const at = target !== undefined && { target };
+    if (power) {
+      act({ type: 'ability', ability: power.ability, cards: paid, ...at });
+      return;
+    }
+    if (!card) return;
+    const what = { card: card.id, ...at, ...(pick !== undefined && { pick }) };
+    const [cost] = paid;
+    if (me.gear.some((c) => c.id === card.id)) act({ type: 'use', ...what });
+    else act({ type: 'play', ...what, ...(cost !== undefined && { cost }) });
+  };
 
   const tapSeat = (seat: number) => {
     const target = view.players[seat];
     if (!target) return;
+    if (haunting && lit?.includes(seat)) {
+      act({ type: 'haunt', pending: haunting.id, seat, gift });
+      return;
+    }
+    if (mySeat && lit?.includes(seat)) {
+      act({ type: 'choose', pending: mySeat.id, seat });
+      return;
+    }
+    if (mayLoot && lit?.includes(seat)) {
+      setOpen({ sheet: 'loot', card: null, seat, verb: 'Take' });
+      return;
+    }
     if (mayRob && lit?.includes(seat)) {
       act({ type: 'draw', from: 'player', seat });
       return;
     }
-    if (!card || !lit || mayRob) {
+    if (!lit || mayRob || mayLoot || mySeat || haunting || !(card ?? power)) {
       setOpen({ sheet: 'player', seat });
       return;
     }
     if (!lit.includes(seat)) {
-      const shot = isShot(card.effect, character);
-      const range = shot ? view.reach : card.effect === 'steal_near' ? 1 : null;
+      const range = power ? view.reach : (move?.range ?? null);
+      const what = card && !power ? cardName(card.effect) : 'this';
+      const weapon = range === view.reach && what !== cardName('steal_near');
       toast(
         range !== null && target.distance !== null && target.distance > range
-          ? `${name(seat)} is at distance ${String(target.distance)} (${distanceWhy(target)}). ${shot ? 'Your weapon' : cardName(card.effect)} reaches ${String(range)}.`
-          : `${name(seat)} can’t be chosen for ${cardName(card.effect)}.`,
+          ? `${name(seat)} is at distance ${String(target.distance)} (${distanceWhy(target)}). ${weapon ? 'Your weapon' : what} reaches ${String(range)}.`
+          : card?.suit === 'D' && can(target, 'ignore_diamonds')
+            ? `Diamonds do nothing to ${name(seat)}.`
+            : `${name(seat)} can’t be chosen for ${what}.`,
       );
       return;
     }
-    if (card.effect === 'steal_near' || card.effect === 'force_discard') {
-      const verb = card.effect === 'steal_near' ? 'Take' : 'Remove';
+    if (card && !power && move?.loot) {
+      const verb = move.loot === 'take' ? 'Take' : 'Remove';
       if (target.gear.length > 0) setOpen({ sheet: 'loot', card: card.id, seat, verb });
-      else act({ type: 'play', card: card.id, target: seat, pick: 'hand' });
+      else go(seat, 'hand');
       return;
     }
-    act({ type: 'play', card: card.id, target: seat });
+    go(seat);
   };
 
   const tapCard = (id: number) => {
@@ -253,14 +316,26 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       setTrade(trade.includes(id) ? trade.filter((c) => c !== id) : [...trade, id].slice(-2));
       return;
     }
+    if (plan && plan.cards > 0 && id !== selected) {
+      const from = power ? power.from : view.hand.map((c) => c.id);
+      if (from.includes(id))
+        setPaid(
+          paid.includes(id) ? paid.filter((c) => c !== id) : [...paid, id].slice(-plan.cards),
+        );
+      return;
+    }
+    setPaid([]);
     setSelected(selected === id ? null : id);
   };
 
   /** Tapping the table or any empty spot puts the card back. A near miss of Play does not. */
   const tapEmpty = (event: MouseEvent) => {
     const { target } = event;
-    if (target instanceof Element && !target.closest('button, .iw, #act, .spread, .veil'))
+    if (target instanceof Element && !target.closest('button, .iw, #act, .spread, .veil')) {
       setSelected(null);
+      setPaid([]);
+      setAbility(null);
+    }
   };
 
   const totalMs = clockKey.startsWith('turn')
@@ -269,14 +344,16 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       ? ANSWER_MS
       : checking
         ? CHECK_MS
-        : CHOICE_MS;
+        : haunting
+          ? HAUNT_MS
+          : CHOICE_MS;
   const step = view.result
     ? 'the game is over'
     : watching
       ? 'watching'
       : myTurn
         ? view.phase
-        : asked || myPick || myCheck
+        : asked || myPick || myCheck || myHaunt || mySeat || myStrip
           ? 'your answer'
           : 'wait';
 
@@ -284,9 +361,21 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     <section className="screen game" onClick={tapEmpty}>
       <header className="gtop">
         <div id="status" role="status">
-          <b>{view.turn === view.you ? 'Your turn' : `${name(view.turn)}’s turn`}</b>
+          <b>
+            {haunting
+              ? `${myHaunt ? 'Your' : `${name(haunting.target)}’s`} ghost`
+              : view.turn === view.you
+                ? 'Your turn'
+                : `${name(view.turn)}’s turn`}
+          </b>
           <small>
-            Round {view.round}, {step}{' '}
+            Round {view.round}
+            {view.lastDaylight === null
+              ? ''
+              : view.dark
+                ? ', night'
+                : `, dark after ${String(view.lastDaylight)}`}
+            , {step}{' '}
           </small>
         </div>
         {room.watchers.length > 0 && (
@@ -338,7 +427,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         members={members}
         seconds={seconds}
         lit={lit}
-        canDraw={myTurn && view.phase === 'draw'}
+        canDraw={mayDraw}
         turned={turned}
         check={checking ? (myCheck ? 'mine' : 'theirs') : null}
         said={said}
@@ -380,6 +469,10 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
 
       <Mine
         player={me}
+        selected={selected}
+        live={asked && !trade ? view.answers : view.moves.map((m) => m.card)}
+        onGear={tapCard}
+        secret={secret}
         person={watching ? (people[base] ?? null) : null}
         onSelf={() => {
           setOpen({ sheet: 'player', seat: base });
@@ -393,7 +486,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       ) : (
         <Hand
           cards={view.hand}
-          selected={trade ?? (card && !choosing ? [card.id] : [])}
+          selected={trade ?? (choosing ? [] : [...(card ? [card.id] : []), ...paid])}
           answers={asked && !trade ? view.answers : null}
           onCard={(id) => {
             if (!choosing) tapCard(id);
@@ -406,7 +499,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       <TimeBar
         seconds={state.endsAt !== null && !view.result ? left : null}
         totalMs={totalMs}
-        mine={asked || myPick || myCheck || myTurn}
+        mine={asked || myPick || myCheck || myHaunt || !!mySeat || !!myStrip || myTurn}
       />
       <ActBar
         view={view}
@@ -416,9 +509,22 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         myPick={myPick}
         myCheck={myCheck}
         myTurn={myTurn}
+        gift={gift}
+        onGift={setGift}
         watching={watching ? watchNote(room, seats) : null}
         card={card}
         move={move}
+        paid={paid.length}
+        power={power}
+        onPower={(next) => {
+          setSelected(null);
+          setPaid([]);
+          setAbility(next);
+        }}
+        onGo={go}
+        onStrip={() => {
+          setPutAway(null);
+        }}
         trade={trade}
         onTrade={setTrade}
         onAction={act}
@@ -430,7 +536,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       )}
       {open?.sheet === 'chat' && <ChatSheet client={client} room={room} onClose={close} />}
       {open?.sheet === 'role' && (
-        <RoleSheet player={me} duel={seats.length === 2} onClose={close} />
+        <RoleSheet view={view} player={me} secret={secret} onClose={close} />
       )}
       {open?.sheet === 'player' && (
         <PlayerInfo
@@ -449,9 +555,24 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           open={open}
           title={name(open.seat)}
           onPick={(pick) => {
-            act({ type: 'play', card: open.card, target: open.seat, pick });
+            if (open.card !== null) go(open.seat, pick);
+            else if (pick !== 'hand')
+              act({ type: 'draw', from: 'gear', seat: open.seat, card: pick });
           }}
           onClose={close}
+        />
+      )}
+      {myStrip?.victim != null && myStrip.id !== putAway && view.players[myStrip.victim] && (
+        <LootSheet
+          player={view.players[myStrip.victim] ?? me}
+          name={name(myStrip.victim)}
+          verb="Remove"
+          onPick={(pick) => {
+            act({ type: 'strip', pending: myStrip.id, pick });
+          }}
+          onClose={() => {
+            setPutAway(myStrip.id);
+          }}
         />
       )}
       {open?.sheet === 'sound' && (
@@ -472,6 +593,15 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
             >
               Info book
             </Button>
+            {view.mode !== 'classic' && (
+              <Button
+                onClick={() => {
+                  setOpen({ sheet: 'mode' });
+                }}
+              >
+                How {modeTexts[view.mode].name} works
+              </Button>
+            )}
             <Button
               onClick={() => {
                 setOpen({ sheet: 'sound' });
@@ -487,6 +617,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
               Leave the game
             </Button>
           </div>
+        </Sheet>
+      )}
+      {open?.sheet === 'mode' && (
+        <Sheet title={modeTexts[view.mode].name} onClose={close}>
+          <ModeRules mode={view.mode} />
         </Sheet>
       )}
       {open?.sheet === 'leave' && (
@@ -522,9 +657,6 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     </section>
   );
 }
-
-const isShot = (effect: CardEffect, character: PlayerView['character']) =>
-  effect === 'shot' || (effect === 'dodge' && character === 'swap_shot_and_dodge');
 
 function watchNote(room: RoomView, seats: { id: string }[]): string {
   return seats.some((s) => s.id === room.you)
@@ -587,8 +719,15 @@ function Loot({
 }) {
   const player = view.players[open.seat];
   // The turn can end while the sheet is open.
-  if (!player || !view.moves.some((m) => m.card === open.card)) return null;
+  if (!player || view.turn !== view.you) return null;
+  if (open.card !== null && !view.moves.some((m) => m.card === open.card)) return null;
   return (
-    <LootSheet player={player} name={title} verb={open.verb} onPick={onPick} onClose={onClose} />
+    <LootSheet
+      player={open.card === null ? { ...player, handCount: 0 } : player}
+      name={title}
+      verb={open.verb}
+      onPick={onPick}
+      onClose={onClose}
+    />
   );
 }

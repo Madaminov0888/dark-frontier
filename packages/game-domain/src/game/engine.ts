@@ -19,6 +19,8 @@ import type { GameEvent } from './events';
 import {
   answersFor,
   canMend,
+  drawsPerTurn,
+  extraDraw,
   handLimit,
   has,
   hasGear,
@@ -540,12 +542,19 @@ class Run {
     const { s } = this;
     const { attack, source, target, needed, queue, card, tries } = a;
     if (needed <= 0) {
+      this.stopped(attack, source);
       this.nextTarget(attack, source, queue, card);
       return;
     }
     const wait = { id: s.nextPendingId++, attack, source, target, needed, queue, card };
     s.pending =
       tries > 0 ? { kind: 'check', test: 'barrel', ...wait, tries } : { kind: 'attack', ...wait };
+  }
+
+  /** A target got away without losing health. */
+  private stopped(attack: AttackKind, source: number): void {
+    const p = playerAt(this.s, source);
+    if (attack === 'shot' && has(this.s, p, 'draw_when_stopped')) this.drawCards(p, 1);
   }
 
   private nextDraft(cards: number[], queue: number[]): void {
@@ -676,9 +685,7 @@ class Run {
       s.deck.push(...cards.reverse());
     }
 
-    let fromDeck = 2;
-    if (has(s, p, 'draw_by_wounds')) fromDeck = 1 + p.maxHp - p.hp;
-    if (has(s, p, 'draw_three_cards')) fromDeck = 3;
+    let fromDeck = drawsPerTurn(s, p);
     if (action.from === 'discard') {
       const id = has(s, p, 'draw_from_discard') ? s.discard.pop() : undefined;
       if (id === undefined) throw new RuleError('cannot_play');
@@ -687,7 +694,7 @@ class Run {
       fromDeck--;
     } else if (action.from === 'player') {
       const from = action.seat === undefined ? undefined : s.players[action.seat];
-      if (p.character !== 'draw_from_player') throw new RuleError('cannot_play');
+      if (!has(s, p, 'draw_from_player')) throw new RuleError('cannot_play');
       if (!from?.alive || from.seat === p.seat || from.hand.length === 0)
         throw new RuleError('bad_target');
       this.takeRandom(p, from);
@@ -716,7 +723,7 @@ class Run {
   /** The normal draw is done. */
   private endDraw(p: PlayerState): void {
     const { s } = this;
-    const extra = modeOf(s).extraDraw(p.role, s.players.length);
+    const extra = extraDraw(s, p);
     if (extra > 0) this.drawCards(p, extra);
     s.phase = 'play';
   }
@@ -1061,7 +1068,10 @@ class Run {
     // Only as a dodge. Another card that one character throws in the way does nothing else.
     if (stopsShot(card.effect) && drawsOne(card.effect)) this.drawCards(p, 1);
     if (needed > 0) s.pending = { ...w, id: next, needed };
-    else this.nextTarget(w.attack, w.source, w.queue, w.card);
+    else {
+      this.stopped(w.attack, w.source);
+      this.nextTarget(w.attack, w.source, w.queue, w.card);
+    }
   }
 
   /** A new wait after each card, so the timer starts again. */

@@ -6,6 +6,7 @@ import type { Mode, ModeId } from './mode';
 import { mostWanted } from './most-wanted';
 import { restlessDead } from './restless-dead';
 
+export { PREY } from './classic';
 export { modeIds, type Mode, type ModeId } from './mode';
 
 export const modes: Record<ModeId, Mode> = {

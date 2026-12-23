@@ -9,6 +9,8 @@ import {
   distance,
   distanceEffects,
   distanceParts,
+  drawsPerTurn,
+  extraDraw,
   blockReasons,
   handLimit,
   hauntable,
@@ -120,6 +122,8 @@ export const gameViewSchema = z.strictObject({
   /** Hand cards that answer what the game is waiting for from the viewer. */
   answers: z.array(cardId),
   canMend: z.boolean(),
+  /** Cards the viewer draws from the deck at the start of a turn, before any luck. */
+  draws: z.int(),
   /** Seats the viewer's ghost may help or hurt right now. */
   haunt: z.strictObject({ gift: z.array(seat), loss: z.array(seat) }).nullable(),
   pending: pendingViewSchema.nullable(),
@@ -187,6 +191,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
     powers: me && s.turn === you && s.phase === 'play' && !w && !s.result ? powersFor(s, me) : [],
     handLimit: me ? handLimit(s, me) : 0,
     answers: me ? answersFor(s, me) : [],
+    draws: me ? drawsPerTurn(s, me) + extraDraw(s, me) : 0,
     canMend: me !== null && canMend(s, me),
     haunt: w?.kind === 'haunt' && w.target === you ? hauntable(s) : null,
     pending: w && {
@@ -211,7 +216,15 @@ export function actingSeat(s: GameState): number | null {
   return s.pending?.target ?? s.turn;
 }
 
-const KEEP: Record<string, number> = { dodge: 9, heal: 8, shot: 6, mass_shot: 7, duel: 5 };
+const KEEP: Record<string, number> = {
+  dodge: 9,
+  dodge_draw: 9,
+  heal: 8,
+  whisky: 5,
+  shot: 6,
+  mass_shot: 7,
+  duel: 5,
+};
 
 /** The least useful hand card, for a computer player's discards. */
 export function weakestCard(view: GameView): number {

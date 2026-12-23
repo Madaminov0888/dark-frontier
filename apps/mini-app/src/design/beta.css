@@ -420,3 +420,114 @@
   background: var(--ink);
   color: var(--glow);
 }
+
+/* Gear that is used up on a later turn is green, and glows once it is ready. */
+.foe .fg .later img,
+.rig li.later:not(.none) img {
+  border-color: var(--later);
+}
+.fg .later u {
+  background: var(--later-deep);
+}
+.rig li.ready button {
+  animation: ready 2.4s ease-in-out infinite;
+}
+.rig li.ready img {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 0 0 4px var(--glow);
+}
+.rig li.on button {
+  animation: none;
+  background: var(--dark-rust);
+  outline: 3px solid var(--glow);
+}
+@keyframes ready {
+  50% {
+    filter: brightness(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rig li.ready button {
+    animation: none;
+  }
+}
+
+/* Two or seven others at the table. */
+#seats.n7 {
+  --s: 0.7;
+}
+@media (max-height: 700px) {
+  #seats.n7 {
+    --s: 0.62;
+  }
+}
+
+/* Game modes in the lobby */
+.sheet .pack[aria-pressed='true'] {
+  background: var(--blood-red);
+}
+.mode-cover {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  object-position: 50% 30%;
+  display: block;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.mode-rules {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.mode-rules li {
+  background: var(--coal);
+  padding: 9px 12px;
+  border-left: 4px solid var(--glow);
+}
+
+/* Choosing stays in reach while the rules scroll. */
+.mode-acts {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  background: var(--dark-rust);
+}
+
+/* The two gangs of Blood Feud */
+.sash-red {
+  --sash: var(--sunset);
+}
+.sash-blue {
+  --sash: var(--gear);
+}
+.foe:is(.sash-red, .sash-blue) > img {
+  border-bottom: 9px solid var(--sash);
+}
+.role:is(.sash-red, .sash-blue) svg {
+  color: var(--sash);
+  fill: var(--sash);
+}
+
+/* A ghost is choosing somebody */
+.foe.out.ghost {
+  filter: none;
+}
+.foe.out.ghost > img {
+  filter: grayscale(1) brightness(1.15);
+  opacity: 0.75;
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 26px 8px var(--bone);
+}
+#act .seg.extra button {
+  flex: 1;
+}
+
+/* The Legend can have more health than fits in one row */
+.foe .pips {
+  flex-wrap: wrap;
+  justify-content: center;
+}
