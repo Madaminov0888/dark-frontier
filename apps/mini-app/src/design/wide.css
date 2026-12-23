@@ -717,3 +717,10 @@
 .wide #events:has(~ #train) #market {
   top: 47.5%;
 }
+/* A duel has one big seat in the middle, and free room to the left of it. */
+.wide #train:has(~ #seats.n1, ~ * #seats.n1),
+.wide #events:has(.event) ~ #train:has(~ #seats.n1, ~ * #seats.n1) {
+  left: 31.5%;
+  top: 25%;
+  width: calc(var(--u) * 330);
+}
