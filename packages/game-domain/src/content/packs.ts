@@ -10,5 +10,6 @@ export const packIdSchema = z.enum([
   'valley-of-shadows',
   'armed-dangerous',
   'train-robbery',
+  'lantern-regulars',
 ]);
 export type PackId = z.infer<typeof packIdSchema>;

@@ -1,5 +1,6 @@
 import type { CardEffect, CharacterEffect, Role } from '@dark-frontier/game-domain';
 import { cards, characters, roles, startingWeapon, type CardText } from './base/text';
+import { regulars } from './expansions/lantern-regulars';
 import { modeRoles } from './modes/text';
 
 type HandText = CardText & { short: string };
@@ -15,7 +16,7 @@ export const library: {
   startingWeapon: typeof startingWeapon;
 } = {
   roles: { ...roles, ...modeRoles },
-  characters: { ...characters },
+  characters: { ...characters, ...regulars },
   cards: { ...cards },
   startingWeapon,
 };

@@ -29,7 +29,7 @@ CHARACTERS = {
     "choose_two_of_three": "solomon", "double_fate": "abel", "built_in_mustang": "dust",
     "draw_from_discard": "joss", "built_in_scope": "iris", "discard_two_to_heal": "wren",
     "double_dodge_needed": "gideon", "draw_when_empty": "magpie", "inherit_cards": "amos",
-    "unlimited_shots": "wick",
+    "unlimited_shots": "wick", "draw_when_stopped": "mercy", "draw_for_fallen": "vane",
 }
 SCENES = {"town": "menu", "saloon": "lobby", "table": "game", "dusk": "results", "pack-canyon": "role"}
 # The part of an 800x1000 portrait that holds the hat and face.
@@ -65,9 +65,16 @@ def main() -> None:
         save(f"who-{effect}", image.resize((560, 700), Image.LANCZOS), "portrait", "character card")
         save(f"face-{effect}", image.crop(FACE).resize((240, 252), Image.LANCZOS), "portrait", "seats")
 
+    # Our own two characters share one cover.
+    pair = [Image.open(portraits / f"portrait-{name}.webp").convert("RGB") for name in ("mercy", "vane")]
+    cover = Image.new("RGB", (800, 1000))
+    for i, image in enumerate(pair):
+        cover.paste(image.resize((800, 1000)).crop((200, 0, 600, 1000)), (i * 400, 0))
+    save("pack-lantern-regulars", cover.crop((0, 140, 800, 940)).resize((480, 480), Image.LANCZOS), "background", "lobby")
+
     # The wide backgrounds are drawn at their final size, so they stay as they are.
     before = json.loads((OUT / "assets-manifest.json").read_text())["assets"]
-    assets |= {key: entry for key, entry in before.items() if key.endswith("-wide")}
+    assets |= {key: entry for key, entry in before.items() if key.endswith("-wide") or key.startswith("mode-")}
 
     text = json.dumps({"version": 1, "assets": assets}, indent=2)
     (OUT / "assets-manifest.json").write_text(text + "\n")

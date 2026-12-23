@@ -9,7 +9,7 @@ import { isDark, modeOf, modes } from '../modes';
 import { SIDES } from '../modes/mode';
 import { RuleError, type GameAction, type RuleErrorCode } from './actions';
 import type { GameEvent } from './events';
-import { answersFor, canMend, hasGear, hauntable, moveFor } from './rules';
+import { answersFor, canMend, extraDraw, hasGear, hauntable, moveFor } from './rules';
 import {
   cardOf,
   living,
@@ -436,12 +436,19 @@ class Run {
     const { s } = this;
     const { attack, source, target, needed, queue, tries } = a;
     if (needed <= 0) {
+      this.stopped(attack, source);
       this.nextTarget(attack, source, queue);
       return;
     }
     const wait = { id: s.nextPendingId++, attack, source, target, needed, queue };
     s.pending =
       tries > 0 ? { kind: 'check', test: 'barrel', ...wait, tries } : { kind: 'attack', ...wait };
+  }
+
+  /** A target got away without losing health. */
+  private stopped(attack: AttackKind, source: number): void {
+    const p = playerAt(this.s, source);
+    if (attack === 'shot' && p.character === 'draw_when_stopped') this.drawCards(p, 1);
   }
 
   private nextDraft(cards: number[], queue: number[]): void {
@@ -581,7 +588,7 @@ class Run {
   /** The normal draw is done. */
   private endDraw(p: PlayerState): void {
     const { s } = this;
-    const extra = modeOf(s).extraDraw(p.role, s.players.length);
+    const extra = extraDraw(s, p);
     if (extra > 0) this.drawCards(p, extra);
     s.phase = 'play';
   }
@@ -773,7 +780,10 @@ class Run {
     const needed = w.needed - 1;
     this.emit({ type: 'answered', seat: p.seat, card, safe: needed === 0 });
     if (needed > 0) s.pending = { ...w, id: next, needed };
-    else this.nextTarget(w.attack, w.source, w.queue);
+    else {
+      this.stopped(w.attack, w.source);
+      this.nextTarget(w.attack, w.source, w.queue);
+    }
   }
 
   /** A new wait after each card, so the timer starts again. */

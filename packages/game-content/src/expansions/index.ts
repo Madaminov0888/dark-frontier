@@ -1,3 +1,4 @@
+import { lanternRegulars } from './lantern-regulars';
 import type { Card, ContentPackManifest, GameRules, PackId } from '@dark-frontier/game-domain';
 
 /** What one expansion adds. A room mixes any number of them into the base set. */
@@ -10,4 +11,4 @@ export interface Expansion {
 }
 
 /** Every finished expansion, in the order the lobby shows them. */
-export const expansions: readonly Expansion[] = [];
+export const expansions: readonly Expansion[] = [lanternRegulars];

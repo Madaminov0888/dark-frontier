@@ -59,6 +59,12 @@ export const mayShootAgain = (s: GameState, p: PlayerState): boolean =>
   p.character === 'unlimited_shots' ||
   hasGear(s, p, 'weapon_rapid');
 
+/** Cards on top of a normal draw. */
+export function extraDraw(s: GameState, p: PlayerState): number {
+  const fallen = p.character === 'draw_for_fallen' ? s.players.length - living(s).length : 0;
+  return modeOf(s).extraDraw(p.role, s.players.length) + Math.min(fallen, 2);
+}
+
 export const canHealInPlay = (s: GameState): boolean => living(s).length > 2;
 
 export type BlockReason =

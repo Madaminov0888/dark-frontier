@@ -1,11 +1,14 @@
 import { library } from '@dark-frontier/game-content';
-import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
+import { weaponRange, type PlayerView, type Role } from '@dark-frontier/game-domain';
 import type { MemberView, Person } from '@dark-frontier/shared-contracts';
 import { face, gearNote, picture } from '../../design/design';
 import { Avatar } from '../../ui/people';
 import { useScreen } from '../../ui/screen';
 import { Icon, Pips } from '../../ui/ui';
 import { cardName, roleName } from './words';
+
+/** Roles that nobody else at the table knows. */
+export const HIDDEN: readonly Role[] = ['deputy', 'outlaw', 'renegade'];
 
 /** The place at the bottom edge: face, health, role and roomy gear cards. */
 export function Mine({
@@ -63,15 +66,17 @@ export function Mine({
         </b>
         <Pips value={p.hp} of={p.maxHp} />
       </div>
-      {(!person || p.role === 'sheriff') && (
+      {(!person || p.role === 'sheriff' || p.role === 'legend') && (
         <button
           type="button"
-          className="role"
-          aria-label={person ? roleName('sheriff') : 'Your role'}
+          className={`role ${p.role === 'red' || p.role === 'blue' ? `sash-${p.role}` : ''}`}
+          aria-label={person && p.role ? roleName(p.role) : 'Your role'}
           onClick={person ? onSelf : onRole}
         >
-          <Icon name={p.role === 'sheriff' ? 'star' : 'lock'} />
-          <small>{person ? roleName('sheriff') : 'Role'}</small>
+          <Icon name={p.role === null || HIDDEN.includes(p.role) ? 'lock' : 'star'} />
+          <small>
+            {p.role && (person || !HIDDEN.includes(p.role)) ? roleName(p.role) : 'Role'}
+          </small>
         </button>
       )}
       <ul className="rig">

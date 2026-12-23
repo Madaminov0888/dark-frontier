@@ -420,3 +420,64 @@
   background: var(--ink);
   color: var(--glow);
 }
+
+/* Game modes in the lobby */
+.sheet .pack[aria-pressed='true'] {
+  background: var(--blood-red);
+}
+.mode-cover {
+  width: 100%;
+  height: 170px;
+  object-fit: cover;
+  object-position: 50% 30%;
+  display: block;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.mode-rules {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.mode-rules li {
+  background: var(--coal);
+  padding: 9px 12px;
+  border-left: 4px solid var(--glow);
+}
+
+/* The two gangs of Blood Feud */
+.sash-red {
+  --sash: var(--sunset);
+}
+.sash-blue {
+  --sash: var(--gear);
+}
+.foe:is(.sash-red, .sash-blue) > img {
+  border-bottom: 9px solid var(--sash);
+}
+.role:is(.sash-red, .sash-blue) svg {
+  color: var(--sash);
+  fill: var(--sash);
+}
+
+/* A ghost is choosing somebody */
+.foe.out.ghost {
+  filter: none;
+}
+.foe.out.ghost > img {
+  filter: grayscale(1) brightness(1.15);
+  opacity: 0.75;
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 26px 8px var(--bone);
+}
+#act .seg.extra button {
+  flex: 1;
+}
+
+/* The Legend can have more health than fits in one row */
+.foe .pips {
+  flex-wrap: wrap;
+  justify-content: center;
+}

@@ -1,6 +1,9 @@
 import type { CardEffect, CharacterEffect } from '@dark-frontier/game-domain';
 
 /** Our own cast and rules text with the original card names. See docs/DECISIONS.md for the condition. */
+/** The sixteen of the base set. */
+type BaseCharacter = Exclude<CharacterEffect, 'draw_when_stopped' | 'draw_for_fallen'>;
+
 export interface CardText {
   name: string;
   text: string;
@@ -18,7 +21,7 @@ export const roles: Record<'sheriff' | 'deputy' | 'outlaw' | 'renegade', CardTex
   renegade: { name: 'Renegade', text: 'Be the last one standing, with the Sheriff falling last.' },
 };
 
-export const characters: Record<CharacterEffect, CardText & { health: number }> = {
+export const characters: Record<BaseCharacter, CardText & { health: number }> = {
   draw_on_damage: {
     name: 'Jonah Scarr',
     health: 4,

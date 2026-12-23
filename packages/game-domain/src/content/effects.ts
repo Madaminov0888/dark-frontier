@@ -34,6 +34,9 @@ export const characterEffectSchema = z.enum([
   'draw_when_empty',
   'inherit_cards',
   'unlimited_shots',
+  // Two characters of our own.
+  'draw_when_stopped',
+  'draw_for_fallen',
 ]);
 export type CharacterEffect = z.infer<typeof characterEffectSchema>;
 
