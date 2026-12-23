@@ -2,6 +2,7 @@ import { endings, library } from '@dark-frontier/game-content';
 import type {
   CardEffect,
   CharacterEffect,
+  EventEffect,
   GameView,
   PlayerView,
   Role,
@@ -14,9 +15,18 @@ export type NameOf = (seat: number) => string;
 
 export const cardName = (effect: CardEffect) => library.cards[effect].name;
 export const abilityName = (ability: CharacterEffect) => library.characters[ability].name;
-/** Whether a player has an ability, their own or a borrowed one. */
+export const eventName = (event: EventEffect) => library.events[event].name;
+/** The name and words of something a player can start: an ability, or what an event allows. */
+export const powerWords = (ability: CharacterEffect | EventEffect) =>
+  ability in library.events
+    ? library.events[ability as EventEffect]
+    : library.characters[ability as CharacterEffect];
+/** What the top card is turned over for. */
+export const testName = (test: NonNullable<NonNullable<GameView['pending']>['test']>) =>
+  test === 'vendetta' ? eventName(test) : cardName(test);
+/** Whether a player has an ability now. */
 export const can = (p: PlayerView | null | undefined, ability: CharacterEffect): boolean =>
-  p != null && (p.character === ability || p.borrowed.includes(ability));
+  p?.abilities.includes(ability) ?? false;
 export const roleName = (role: Role) => library.roles[role].name;
 /** Adds a full stop unless the words already end a sentence. */
 const stop = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
@@ -94,6 +104,7 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         barrel: event.good ? 'The shot is stopped.' : 'It stops nothing.',
         jail: event.good ? 'Free to go.' : 'Still locked up.',
         dynamite: event.good ? 'The fuse burns on.' : 'It blows!',
+        vendetta: event.good ? 'Another turn!' : 'The turn is over.',
       }[event.test];
       return `${whose(event.seat)} fate: ${flips}. ${end}`;
     }
@@ -107,6 +118,10 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
           return `${does(event.source, 'shoot', 'shoots')} at ${them(event.target)}.`;
         case 'duel':
           return `${does(event.source, 'challenge', 'challenges')} ${them(event.target)} to a ${cardName('duel')}.`;
+        case 'ricochet':
+          return `${does(event.source, 'shoot', 'shoots')} at the gear of ${them(event.target)}.`;
+        case 'barrage':
+          return `Bullets fly at ${them(event.target)}, one for every card in hand.`;
         default:
           return null;
       }
@@ -142,6 +157,18 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
             `${does(event.seat, 'use', 'uses')} an ability and ${event.seat === you ? 'discard' : 'discards'} ${event.cards.map((c) => cardName(c.effect)).join(' and ')}`,
           )
         : `${does(event.seat, 'use', 'uses')} an ability.`;
+    case 'event':
+      return `New event: ${stop(eventName(event.event))}`;
+    case 'guessed':
+      return `${does(event.seat, 'turn', 'turns')} over ${pipText(event.card)}. ${event.good ? 'A good guess.' : 'A wrong guess.'}`;
+    case 'ordered':
+      return `${does(event.seat, 'have', 'has')} to play ${cardName(event.card.effect)} this turn.`;
+    case 'swapped':
+      return `${does(event.seat, 'swap', 'swaps')} ${cardsText(event.cards.length)}.`;
+    case 'returned':
+      return event.ghost
+        ? `${does(event.seat, 'come', 'comes')} back as a ghost for one turn.`
+        : `${does(event.seat, 'climb', 'climbs')} out of the grave.`;
     case 'night':
       return `${does(event.seat, 'hurt', 'hurt')} nobody, and the night bites.`;
     case 'haunted':

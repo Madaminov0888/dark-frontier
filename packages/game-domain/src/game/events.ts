@@ -1,3 +1,4 @@
+import { eventEffectSchema, type EventEffect } from '../content/events';
 import { z } from 'zod';
 import {
   cardSchema,
@@ -22,7 +23,7 @@ export type GameEvent =
   | {
       type: 'fate';
       seat: number;
-      test: 'barrel' | 'jail' | 'dynamite';
+      test: 'barrel' | 'jail' | 'dynamite' | 'vendetta';
       cards: Card[];
       good: boolean;
     }
@@ -44,12 +45,21 @@ export type GameEvent =
   | { type: 'haunted'; seat: number; target: number; card: Card | null }
   | { type: 'borrowed'; seat: number; from: number; ability: CharacterEffect }
   /** A player used their ability, and discarded these cards for it. */
-  | { type: 'ability'; seat: number; ability: CharacterEffect; cards: Card[] }
+  | { type: 'ability'; seat: number; ability: CharacterEffect | EventEffect; cards: Card[] }
+  /** A new event card counts from now on. */
+  | { type: 'event'; event: EventEffect }
+  /** `good` tells whether the colour was right, and so whether the card is kept. */
+  | { type: 'guessed'; seat: number; card: Card; good: boolean }
+  /** The card has to be played this turn. */
+  | { type: 'ordered'; seat: number; card: Card }
+  | { type: 'swapped'; seat: number; cards: Card[] }
+  /** Somebody who was out is back, for one turn or for good. */
+  | { type: 'returned'; seat: number; ghost: boolean }
   | { type: 'reshuffled' }
   | { type: 'ended'; side: Side };
 
 const seat = z.int().nonnegative();
-const attack = z.enum(['shot', 'mass_shot', 'mass_shot_discard', 'duel']);
+const attack = z.enum(['shot', 'mass_shot', 'mass_shot_discard', 'ricochet', 'barrage', 'duel']);
 
 /** The same events as one player may see them. A `null` card is one they may not see. */
 export const viewEventSchema = z.discriminatedUnion('type', [
@@ -75,7 +85,7 @@ export const viewEventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('fate'),
     seat,
-    test: z.enum(['barrel', 'jail', 'dynamite']),
+    test: z.enum(['barrel', 'jail', 'dynamite', 'vendetta']),
     cards: z.array(cardSchema),
     good: z.boolean(),
   }),
@@ -107,9 +117,14 @@ export const viewEventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('ability'),
     seat,
-    ability: characterEffectSchema,
+    ability: z.union([characterEffectSchema, eventEffectSchema]),
     cards: z.array(cardSchema),
   }),
+  z.strictObject({ type: z.literal('event'), event: eventEffectSchema }),
+  z.strictObject({ type: z.literal('guessed'), seat, card: cardSchema, good: z.boolean() }),
+  z.strictObject({ type: z.literal('ordered'), seat, card: cardSchema }),
+  z.strictObject({ type: z.literal('swapped'), seat, cards: z.array(cardSchema) }),
+  z.strictObject({ type: z.literal('returned'), seat, ghost: z.boolean() }),
   z.strictObject({ type: z.literal('reshuffled') }),
   z.strictObject({ type: z.literal('ended'), side: z.enum(sides) }),
 ]);

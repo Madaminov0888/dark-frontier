@@ -3,25 +3,32 @@ import {
   isGear,
   type CardEffect,
   type CharacterEffect,
+  type EventEffect,
   type Role,
 } from '@dark-frontier/game-domain';
 import { useEffect, useState } from 'react';
-import { loadCharacter, loadExpansions } from '../../design/design';
+import { loadCharacter, loadExpansions, picture } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { rulesOfPlay, tips } from './tips';
 
-const { cards, characters, roles } = library;
-type Entry = CardEffect | CharacterEffect | Role;
+const { cards, characters, roles, events } = library;
+type Entry = CardEffect | CharacterEffect | Role | EventEffect;
 
 const keys = <K extends string>(record: Record<K, unknown>) => Object.keys(record) as K[];
 const CHAPTERS = {
   cards: { title: 'Cards', entries: keys(cards) as Entry[] },
   characters: { title: 'Characters', entries: keys(characters) as Entry[] },
+  events: { title: 'Events', entries: keys(events) as Entry[] },
   roles: { title: 'Roles', entries: keys(roles) as Entry[] },
   rules: { title: 'Rules', entries: [] as Entry[] },
 };
 type Chapter = keyof typeof CHAPTERS;
-const words: Record<string, { name: string; text: string }> = { ...cards, ...characters, ...roles };
+const words: Record<string, { name: string; text: string }> = {
+  ...cards,
+  ...characters,
+  ...roles,
+  ...events,
+};
 const nameOf = (entry: string) => words[entry]?.name ?? entry;
 
 /** Opens on the page about one card or character. */
@@ -32,6 +39,7 @@ export function infoPage(entry: Entry): { chapter: Chapter; entry: Entry } {
 
 function pictureOf(chapter: Chapter, entry: Entry): string | null {
   if (chapter === 'cards') return window.Cards.whole(entry as CardEffect, 'AS', true);
+  if (chapter === 'events') return picture(`event-${entry}`);
   if (chapter === 'characters') return window.Cards.person(entry as CharacterEffect);
   return null;
 }
@@ -119,7 +127,7 @@ export function InfoBook({ start, onClose }: { start?: Entry | undefined; onClos
           ))}
         </ul>
       ) : (
-        <div className="shelf">
+        <div className={`shelf ${chapter}`}>
           {entries.map((e) => (
             <button
               key={e}
@@ -130,6 +138,7 @@ export function InfoBook({ start, onClose }: { start?: Entry | undefined; onClos
               }}
             >
               <img src={pictureOf(chapter, e) ?? ''} alt="" />
+              {chapter === 'events' && <b>{nameOf(e)}</b>}
             </button>
           ))}
         </div>
@@ -158,8 +167,10 @@ function Page({
         : 'Action, goes to the pile'
       : chapter === 'characters'
         ? `Character, ${String(characters[entry as CharacterEffect].health)} health`
-        : 'Role';
-  const advice = tips[entry];
+        : chapter === 'events'
+          ? 'Event, counts for everyone'
+          : 'Role';
+  const advice = chapter === 'events' ? undefined : tips[entry as Exclude<Entry, EventEffect>];
   return (
     <>
       <article className="page">

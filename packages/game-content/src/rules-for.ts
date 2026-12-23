@@ -56,6 +56,7 @@ export function rulesFor(
     minPlayers: min,
     maxPlayers: max,
     characters: [...basePack.rules.characters, ...added.flatMap((e) => e.characters)],
+    events: added.flatMap((e) => e.events ?? []),
     deck: [...basePack.rules.deck, ...added.flatMap((e) => e.deck)],
   };
 }

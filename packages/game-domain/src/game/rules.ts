@@ -10,25 +10,35 @@ import {
   type CharacterEffect,
   type Suit,
 } from '../content/effects';
+import { eventPowers, type EventEffect } from '../content/events';
 import { modeOf } from '../modes';
+import type { GameAction } from './actions';
 import { cardOf, living, playerAt, type GameState, type PlayerState } from './state';
 
 /** Questions about the state. Nothing here changes it. */
 
-/** Whether a player has this ability now, their own or a borrowed one. */
-export const has = (_s: GameState, p: PlayerState, ability: CharacterEffect): boolean =>
-  p.character === ability || p.borrowed.includes(ability);
+/** Whether this event card counts now. */
+export const isOn = (s: GameState, event: EventEffect): boolean => s.event === event;
+
+/** The abilities a player has now, their own and borrowed ones. */
+export const abilitiesOf = (s: GameState, p: PlayerState): CharacterEffect[] =>
+  isOn(s, 'hangover') ? [] : [p.character, ...p.borrowed];
+
+export const has = (s: GameState, p: PlayerState, ability: CharacterEffect): boolean =>
+  abilitiesOf(s, p).includes(ability);
 
 /** The suit a card counts as. */
-export const suitOf = (s: GameState, id: number): Suit => cardOf(s, id).suit;
+export const suitOf = (s: GameState, id: number): Suit =>
+  isOn(s, 'blessing') ? 'H' : isOn(s, 'curse') ? 'S' : cardOf(s, id).suit;
+export const isRed = (suit: Suit): boolean => suit === 'H' || suit === 'D';
 
 /** Whether the card lies in front of the player, even if something keeps it from working. */
 export const hasGear = (s: GameState, p: PlayerState, effect: CardEffect): boolean =>
   p.gear.some((id) => cardOf(s, id).effect === effect);
 
-/** One character switches off everybody else's gear during her turn. */
+/** One event switches off all gear, and one character everybody else's during her turn. */
 export const isSilenced = (s: GameState, p: PlayerState): boolean =>
-  p.seat !== s.turn && has(s, playerAt(s, s.turn), 'silence_gear');
+  isOn(s, 'lasso') || (p.seat !== s.turn && has(s, playerAt(s, s.turn), 'silence_gear'));
 
 /** Whether the card lies in front of the player and works. */
 export const wears = (s: GameState, p: PlayerState, effect: CardEffect): boolean =>
@@ -43,6 +53,7 @@ export function handLimit(s: GameState, p: PlayerState): number {
 }
 
 export function reachOf(s: GameState, p: PlayerState): number {
+  if (isOn(s, 'lasso')) return 1;
   return Math.max(1, ...p.gear.map((id) => weaponRange(cardOf(s, id).effect) ?? 0));
 }
 
@@ -73,7 +84,8 @@ export function distanceParts(s: GameState, from: number, to: number): DistanceP
   const closer: DistanceEffect[] = CLOSER.filter((effect) => wears(s, a, effect));
   if (has(s, b, 'built_in_mustang')) further.push('built_in_mustang');
   if (has(s, a, 'built_in_scope')) closer.push('built_in_scope');
-  return { seats: Math.min(steps, ring.length - steps), further, closer };
+  const seats = isOn(s, 'ambush') ? 1 : Math.min(steps, ring.length - steps);
+  return { seats, further, closer };
 }
 
 /** Never below 1. */
@@ -95,13 +107,17 @@ export function countsAs(
 }
 
 export const mayShootAgain = (s: GameState, p: PlayerState): boolean =>
-  s.shotsThisTurn === 0 ||
+  s.shotsThisTurn < (isOn(s, 'shootout') ? 2 : 1) ||
   modeOf(s).freeShots(p.role) ||
   has(s, p, 'unlimited_shots') ||
   wears(s, p, 'weapon_rapid');
 
 /** Cards a player's own draw is worth, before anything their mode adds. */
 export function drawsPerTurn(s: GameState, p: PlayerState): number {
+  const normal = p.ghost ? 3 : normalDraw(s, p);
+  return isOn(s, 'thirst') ? Math.max(1, normal - 1) : normal;
+}
+function normalDraw(s: GameState, p: PlayerState): number {
   if (has(s, p, 'draw_three_cards')) return 3;
   return has(s, p, 'draw_by_wounds') ? 1 + p.maxHp - p.hp : 2;
 }
@@ -109,10 +125,15 @@ export function drawsPerTurn(s: GameState, p: PlayerState): number {
 /** Cards on top of a normal draw. */
 export function extraDraw(s: GameState, p: PlayerState): number {
   const fallen = has(s, p, 'draw_for_fallen') ? s.players.length - living(s).length : 0;
-  return modeOf(s).extraDraw(p.role, s.players.length) + Math.min(fallen, 2);
+  return (
+    modeOf(s).extraDraw(p.role, s.players.length) +
+    Math.min(fallen, 2) +
+    Number(isOn(s, 'train_arrival'))
+  );
 }
 
-export const canHealInPlay = (s: GameState): boolean => living(s).length > 2;
+export const canHealInPlay = (s: GameState): boolean =>
+  living(s).filter((p) => !p.ghost).length > 2 && !isOn(s, 'reverend');
 
 /** Health that one healing card gives back. */
 export const healPower = (s: GameState, p: PlayerState): number =>
@@ -129,6 +150,7 @@ export const blockReasons = [
   'no_cost',
   'used_up',
   'last_health',
+  'event',
 ] as const;
 export type BlockReason = (typeof blockReasons)[number];
 export interface Move {
@@ -164,9 +186,13 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
   };
   const free = (blocked: BlockReason | null = null): Move => make(null, blocked);
   const holds = (o: PlayerState) => o.hand.length + o.gear.length > 0;
-  const hurt = (o: PlayerState) => o.hp < o.maxHp;
+  const hurt = (o: PlayerState) => o.hp < o.maxHp && !o.ghost;
 
   if (worn && (!isDelayed(effect) || p.fresh.includes(cardId))) return free('fresh');
+  if (worn && isSilenced(s, p)) return free('event');
+  if (isGear(effect) && !worn && isOn(s, 'judge')) return free('event');
+  if (isOn(s, 'sermon') && !worn && countsAs(s, p, effect, 'shot')) return free('event');
+  if (effect === 'heal' && isOn(s, 'reverend')) return free('event');
   // Laying gear down. Delayed gear does its work on a later turn.
   if (isGear(effect) && !worn && effect !== 'jail')
     return free(hasGear(s, p, effect) ? 'duplicate' : null);
@@ -209,24 +235,35 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
 
 /** An ability the player can start in their own turn. */
 export interface Power {
-  ability: CharacterEffect;
+  ability: CharacterEffect | EventEffect;
   /** Hand cards it costs. */
   cards: number;
   /** Hand cards that may pay for it. */
   from: number[];
   targets: number[] | null;
+  /** Set when the player also chooses a gear card of the target. */
+  loot: 'remove' | null;
   blocked: BlockReason | null;
 }
 
-const PER_TURN: Partial<Record<CharacterEffect, number>> = { two_for_shot: 1, gear_for_cards: 2 };
+const PER_TURN: Partial<Record<CharacterEffect | EventEffect, number>> = {
+  two_for_shot: 1,
+  gear_for_cards: 2,
+  blood_brothers: 1,
+};
 
 export function powersFor(s: GameState, p: PlayerState): Power[] {
   const powers: Power[] = [];
-  const add = (power: Omit<Power, 'blocked'>, blocked: BlockReason | null) => {
+  const add = (
+    power: Omit<Power, 'blocked' | 'loot'> & Partial<Pick<Power, 'loot'>>,
+    blocked: BlockReason | null,
+  ) => {
     const { ability, cards, from, targets } = power;
-    if (!has(s, p, ability)) return;
+    const event = eventPowers.find((e) => e === ability);
+    if (event ? !isOn(s, event) : !abilitiesOf(s, p).some((a) => a === ability)) return;
     const usedUp = (s.used[ability] ?? 0) >= (PER_TURN[ability] ?? Infinity);
     powers.push({
+      loot: null,
       ...power,
       blocked: usedUp
         ? 'used_up'
@@ -234,6 +271,46 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
           (from.length < cards ? 'no_cost' : targets?.length === 0 ? 'no_target' : null)),
     });
   };
+  const others = living(s).filter((o) => o.seat !== p.seat);
+  if (s.phase === 'draw') {
+    // Two events offer something before the player draws.
+    add(
+      {
+        ability: 'blood_brothers',
+        cards: 0,
+        from: [],
+        targets: others.filter((o) => o.hp < o.maxHp).map((o) => o.seat),
+      },
+      p.hp <= 1 ? 'last_health' : null,
+    );
+    add(
+      { ability: 'hard_liquor', cards: 0, from: [], targets: null },
+      p.hp >= p.maxHp || p.ghost ? 'full_health' : null,
+    );
+    return powers;
+  }
+  const shots = p.hand.filter((id) => cardOf(s, id).effect === 'shot');
+  add(
+    {
+      ability: 'ricochet',
+      cards: 1,
+      from: shots,
+      targets: others.filter((o) => o.gear.length > 0).map((o) => o.seat),
+      loot: 'remove',
+    },
+    null,
+  );
+  add(
+    {
+      ability: 'sniper',
+      cards: 2,
+      from: shots,
+      targets: others
+        .filter((o) => distance(s, p.seat, o.seat) <= reachOf(s, p))
+        .map((o) => o.seat),
+    },
+    mayShootAgain(s, p) ? null : 'shot_limit',
+  );
   add(
     { ability: 'bleed_to_draw', cards: 0, from: [], targets: null },
     p.hp <= 1 ? 'last_health' : null,
@@ -253,19 +330,26 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
 /** Cards this player may use to answer what the game is waiting for, from the hand or laid down. */
 export function answersFor(s: GameState, p: PlayerState): number[] {
   const w = s.pending;
-  if (w?.target !== p.seat || (w.kind !== 'attack' && w.kind !== 'duel' && w.kind !== 'dying'))
+  if (w?.target !== p.seat) return [];
+  if (w.kind !== 'attack' && w.kind !== 'duel' && w.kind !== 'dying' && w.kind !== 'roulette')
     return [];
   // A healing card can take back the hit that would put a player out.
-  const lastHit = p.hp <= 1 && canHealInPlay(s);
+  const lastHit =
+    p.hp <= 1 &&
+    canHealInPlay(s) &&
+    w.kind !== 'roulette' &&
+    (w.kind !== 'attack' || w.gear === undefined);
   const as =
     w.kind === 'dying'
       ? null
-      : w.kind === 'duel' || w.attack === 'mass_shot_discard'
+      : w.kind === 'duel' || (w.kind === 'attack' && w.attack === 'mass_shot_discard')
         ? 'shot'
         : 'dodge';
+  // One event takes away shots during the player's own turn, even in a duel.
+  const muted = as === 'shot' && isOn(s, 'sermon') && p.seat === s.turn;
   const hand = p.hand.filter((id) => {
     const { effect } = cardOf(s, id);
-    return (as !== null && countsAs(s, p, effect, as)) || (lastHit && effect === 'heal');
+    return (as !== null && !muted && countsAs(s, p, effect, as)) || (lastHit && effect === 'heal');
   });
   const worn = p.gear.filter(
     (id) => as === 'dodge' && stopsShot(cardOf(s, id).effect) && !p.fresh.includes(id),
@@ -278,8 +362,8 @@ export function healsHit(s: GameState, p: PlayerState, id: number): boolean {
   if (cardOf(s, id).effect !== 'heal') return false;
   // One character can stop a shot with any card. A healing card then does the better thing.
   const stops =
-    s.pending?.kind === 'attack' &&
-    s.pending.attack !== 'mass_shot_discard' &&
+    (s.pending?.kind === 'roulette' ||
+      (s.pending?.kind === 'attack' && s.pending.attack !== 'mass_shot_discard')) &&
     has(s, p, 'anything_dodges');
   return !stops;
 }
@@ -303,3 +387,25 @@ export function canMend(s: GameState, p: PlayerState): boolean {
     s.pending?.kind !== 'keep'
   );
 }
+
+/** Some legal way to play a hand card or use gear, or `null`. For computer players and lost turns. */
+export function anyPlay(s: GameState, p: PlayerState, id: number): GameAction | null {
+  const move = moveFor(s, p, id);
+  if (move.blocked) return null;
+  const seat = move.targets?.[0];
+  const target = seat === undefined ? null : playerAt(s, seat);
+  const cost = move.cost > 0 ? p.hand.find((c) => c !== id) : undefined;
+  return {
+    type: 'play',
+    card: id,
+    ...(target && { target: target.seat }),
+    ...(target && move.loot && { pick: target.gear[0] ?? ('hand' as const) }),
+    ...(cost !== undefined && { cost }),
+  };
+}
+
+/** The drawn card that still has to be played before the turn may end. */
+export const orderedCard = (s: GameState, p: PlayerState): number | null =>
+  s.mustPlay !== null && p.hand.includes(s.mustPlay) && !moveFor(s, p, s.mustPlay).blocked
+    ? s.mustPlay
+    : null;

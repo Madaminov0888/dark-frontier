@@ -1,14 +1,15 @@
-import type {
-  Card,
-  CardEffect,
-  CharacterEffect,
-  GameAction,
-  GameView,
+import {
+  isDelayed,
+  type Card,
+  type CardEffect,
+  type GameAction,
+  type GameView,
+  type PlayerView,
 } from '@dark-frontier/game-domain';
 import { ANSWER_MS, CHECK_MS, CHOICE_MS, HAUNT_MS } from '@dark-frontier/game-room';
 import type { MemberView, RoomView, Snapshot } from '@dark-frontier/shared-contracts';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { loadCharacter, loadExpansions, picture, pip } from '../../design/design';
+import { loadCharacter, loadExpansions, picture, pip, warmEvents } from '../../design/design';
 import type { TableScene } from '../../game-renderer/table-scene';
 import type { ClientState, RoomClient } from '../../net/client';
 import { useToast } from '../../ui/toast';
@@ -21,6 +22,7 @@ import { ModeRules } from '../lobby/ModePicker';
 import { ChatSheet } from '../chat/ChatSheet';
 import { SettingsList } from '../menu/Settings';
 import { ActBar } from './ActBar';
+import { EventSheet, EventTag } from './EventCard';
 import { FaceOff } from './FaceOff';
 import { animate, REVEAL_MS } from './animate';
 import { ClosedHand, Hand } from './Hand';
@@ -43,7 +45,8 @@ type Open =
   | { sheet: 'player'; seat: number }
   | { sheet: 'book'; entry?: CardEffect }
   /** `card` is null when an ability takes gear instead of drawing. */
-  | { sheet: 'loot'; card: number | null; seat: number; verb: 'Take' | 'Remove' };
+  | { sheet: 'loot'; card: number | null; seat: number; verb: 'Take' | 'Remove' }
+  | { sheet: 'event' };
 
 interface GameProps {
   client: RoomClient;
@@ -65,6 +68,7 @@ export function Game(props: GameProps) {
     let gone = false;
     window.Sound.warm();
     window.Sound.fx('shuffle');
+    warmEvents(packs.current);
     void Promise.all([
       loadExpansions(packs.current),
       Promise.allSettled(characters.current.map(loadCharacter)),
@@ -94,7 +98,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const [trade, setTrade] = useState<number[] | null>(null);
   /** Cards that will be discarded to play the selected card or to use an ability. */
   const [paid, setPaid] = useState<number[]>([]);
-  const [ability, setAbility] = useState<CharacterEffect | null>(null);
+  const [ability, setAbility] = useState<GameView['powers'][number]['ability'] | null>(null);
   /** The choice whose sheet was put away for a look at the table. */
   const [putAway, setPutAway] = useState<number | null>(null);
   /** Whether the viewer's ghost gives a card or takes one. */
@@ -122,7 +126,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const { pending: w } = view;
   const clockKey = state.snapshot?.clock?.key ?? '';
   const left = useCountdown(state.endsAt);
-  const answering = w?.kind === 'attack' || w?.kind === 'duel' || w?.kind === 'dying';
+  const answering =
+    w?.kind === 'attack' || w?.kind === 'duel' || w?.kind === 'roulette' || w?.kind === 'dying';
   const checking = w?.kind === 'check' ? w : null;
   const seconds = answering || checking ? left : null;
   const asked = answering && w.target === view.you;
@@ -131,6 +136,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const myPick = choosing?.target === view.you;
   const mySeat = w?.kind === 'choose' && w.target === view.you ? w : null;
   const myStrip = w?.kind === 'strip' && w.target === view.you ? w : null;
+  const mySwap = w?.kind === 'swap' && w.target === view.you;
   const haunting = w?.kind === 'haunt' ? w : null;
   const myHaunt = haunting !== null && view.haunt !== null;
   const myTurn = view.turn === view.you && !w && !view.result;
@@ -174,7 +180,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   );
 
   // Everyone hears the same ticks, whoever is being shot at and whatever they hold.
-  const ticking = w?.kind === 'attack' || w?.kind === 'duel' ? left : null;
+  const ticking = answering && w.kind !== 'dying' ? left : null;
   useEffect(() => {
     if (ticking !== null && ticking > 0 && ticking < 5) window.Sound.fx('tick');
   }, [ticking]);
@@ -230,8 +236,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const plan = power ?? (move?.blocked === null ? { ...move, cards: move.cost } : null);
   const settled = plan !== null && paid.length === plan.cards;
   const mayDraw = myTurn && view.phase === 'draw';
-  const mayRob = mayDraw && can(me, 'draw_from_player');
-  const mayLoot = mayDraw && can(me, 'draw_from_gear');
+  const mayTake = mayDraw && view.event !== 'peyote' && !power;
+  const mayRob = mayTake && can(me, 'draw_from_player');
+  const mayLoot = mayTake && can(me, 'draw_from_gear');
   const robbed = view.players
     .filter((p) => p.alive && p.seat !== view.you)
     .filter((p) => (mayRob && p.handCount > 0) || (mayLoot && p.gear.length > 0))
@@ -251,7 +258,13 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const go = (target?: number, pick?: 'hand' | number) => {
     const at = target !== undefined && { target };
     if (power) {
-      act({ type: 'ability', ability: power.ability, cards: paid, ...at });
+      act({
+        type: 'ability',
+        ability: power.ability,
+        cards: paid,
+        ...at,
+        ...(typeof pick === 'number' && { pick }),
+      });
       return;
     }
     if (!card) return;
@@ -297,6 +310,10 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       );
       return;
     }
+    if (power?.loot) {
+      setOpen({ sheet: 'loot', card: null, seat, verb: 'Remove' });
+      return;
+    }
     if (card && !power && move?.loot) {
       const verb = move.loot === 'take' ? 'Take' : 'Remove';
       if (target.gear.length > 0) setOpen({ sheet: 'loot', card: card.id, seat, verb });
@@ -314,6 +331,10 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     }
     if (trade) {
       setTrade(trade.includes(id) ? trade.filter((c) => c !== id) : [...trade, id].slice(-2));
+      return;
+    }
+    if (mySwap) {
+      setPaid(paid.includes(id) ? paid.filter((c) => c !== id) : [...paid, id]);
       return;
     }
     if (plan && plan.cards > 0 && id !== selected) {
@@ -340,7 +361,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
 
   const totalMs = clockKey.startsWith('turn')
     ? room.settings.turnSeconds * 1_000
-    : w?.kind === 'attack' || w?.kind === 'duel'
+    : answering && w.kind !== 'dying'
       ? ANSWER_MS
       : checking
         ? CHECK_MS
@@ -353,7 +374,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       ? 'watching'
       : myTurn
         ? view.phase
-        : asked || myPick || myCheck || myHaunt || mySeat || myStrip
+        : asked || myPick || myCheck || myHaunt || mySeat || myStrip || mySwap
           ? 'your answer'
           : 'wait';
 
@@ -420,6 +441,15 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         />
       </header>
 
+      {view.event && (
+        <EventTag
+          key={view.event}
+          event={view.event}
+          onOpen={() => {
+            setOpen({ sheet: 'event' });
+          }}
+        />
+      )}
       <Table
         view={view}
         name={name}
@@ -427,7 +457,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         members={members}
         seconds={seconds}
         lit={lit}
-        canDraw={mayDraw}
+        canDraw={mayDraw && view.event !== 'peyote'}
         turned={turned}
         check={checking ? (myCheck ? 'mine' : 'theirs') : null}
         said={said}
@@ -499,7 +529,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       <TimeBar
         seconds={state.endsAt !== null && !view.result ? left : null}
         totalMs={totalMs}
-        mine={asked || myPick || myCheck || myHaunt || !!mySeat || !!myStrip || myTurn}
+        mine={asked || myPick || myCheck || myHaunt || !!mySeat || !!myStrip || mySwap || myTurn}
       />
       <ActBar
         view={view}
@@ -525,6 +555,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         onStrip={() => {
           setPutAway(null);
         }}
+        swap={mySwap ? paid : null}
         trade={trade}
         onTrade={setTrade}
         onAction={act}
@@ -555,7 +586,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           open={open}
           title={name(open.seat)}
           onPick={(pick) => {
-            if (open.card !== null) go(open.seat, pick);
+            if (open.card !== null || power) go(open.seat, pick);
             else if (pick !== 'hand')
               act({ type: 'draw', from: 'gear', seat: open.seat, card: pick });
           }}
@@ -564,8 +595,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       )}
       {myStrip?.victim != null && myStrip.id !== putAway && view.players[myStrip.victim] && (
         <LootSheet
-          player={view.players[myStrip.victim] ?? me}
-          name={name(myStrip.victim)}
+          player={myStrip.victim === view.you ? blueOnly(me) : (view.players[myStrip.victim] ?? me)}
+          name={myStrip.victim === view.you ? 'your gear' : name(myStrip.victim)}
           verb="Remove"
           onPick={(pick) => {
             act({ type: 'strip', pending: myStrip.id, pick });
@@ -574,6 +605,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
             setPutAway(myStrip.id);
           }}
         />
+      )}
+      {open?.sheet === 'event' && view.event && (
+        <EventSheet event={view.event} left={view.eventsLeft} onClose={close} />
       )}
       {open?.sheet === 'sound' && (
         <Sheet title="Settings" onClose={close}>
@@ -657,6 +691,13 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     </section>
   );
 }
+
+/** One event makes players choose among their own gear, but not the kind for a later turn. */
+const blueOnly = (p: PlayerView): PlayerView => ({
+  ...p,
+  handCount: 0,
+  gear: p.gear.filter((c) => !isDelayed(c.effect)),
+});
 
 function watchNote(room: RoomView, seats: { id: string }[]): string {
   return seats.some((s) => s.id === room.you)

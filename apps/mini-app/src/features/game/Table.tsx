@@ -103,7 +103,7 @@ export function Table({
               spot={spotOf(seat, you, count, wide)}
               wide={wide}
               active={view.turn === seat && !view.result && w?.kind !== 'haunt'}
-              ghost={w?.kind === 'haunt' && w.target === seat}
+              ghost={p.ghost || (w?.kind === 'haunt' && w.target === seat)}
               seconds={
                 w?.target === seat && w.kind !== 'draft' && w.kind !== 'keep' && w.kind !== 'haunt'
                   ? seconds
@@ -236,7 +236,9 @@ function Foe({
         {person && <Avatar person={person} bot={tag === 'computer' || member?.bot === true} />}
         <span>{name}</span>
       </b>
-      {p.alive ? (
+      {p.ghost ? (
+        <small>Ghost</small>
+      ) : p.alive ? (
         <Pips value={p.hp} of={p.maxHp} />
       ) : (
         <small>{p.role && p.role !== 'loner' ? `${roleName(p.role)}, out` : 'Out'}</small>

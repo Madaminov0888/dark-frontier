@@ -10,6 +10,12 @@
 .wide #seats.n1 {
   --s: calc(var(--u) / 1px * 1.95);
 }
+/* One opponent has room beside them, so a lot of gear grows sideways, not over the piles. */
+#seats.n1 .fg {
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, auto);
+  column-gap: 12px;
+}
 
 .faceoff {
   position: absolute;
@@ -147,6 +153,7 @@
 .roster.pair .score {
   width: auto;
   font: 400 40px/1 var(--display);
+  white-space: nowrap;
 }
 .wide .roster.pair {
   gap: calc(var(--u) * 34);
@@ -161,6 +168,11 @@
 .wide .roster.pair .score {
   width: auto;
   font-size: calc(var(--u) * 64);
+}
+@media (max-width: 380px) {
+  .roster.pair {
+    gap: 8px;
+  }
 }
 @media (max-height: 700px) {
   .roster.pair {

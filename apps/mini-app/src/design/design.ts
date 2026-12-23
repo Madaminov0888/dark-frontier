@@ -118,3 +118,11 @@ export const loadExpansions = (packs?: readonly PackId[]) =>
       .flatMap((e) => [...new Set(e.deck.map((card) => card.effect))])
       .map((effect) => window.Cards.addCard(effect, picture(`card-${effect}`))),
   );
+
+/** Fetches the pictures of a match's events, so that the first one is there when it is turned over. */
+export function warmEvents(packs: readonly PackId[]): void {
+  for (const { manifest, events } of expansions)
+    if (events && packs.includes(manifest.id))
+      for (const event of [...events.cards, events.last])
+        new Image().src = picture(`event-${event}`);
+}

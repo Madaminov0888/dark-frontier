@@ -37,7 +37,7 @@ window.Sound={
  music(n){want=n;if(!ctx)return;if(n)start(n);else{fade(playing);playing=null}},
  fx(n,delay=0){if(on()&&set.effects>0)play('fx-'+n,delay).catch(()=>{})},
  // Fetch what a match needs before it starts, so the first shot is on time.
- warm(){const go=()=>{for(const n of['shot','miss','hit','dodge','card','draw','gear','heal','tick','turn','out','heart'])load('fx-'+n).catch(()=>{})};ctx?go():wake.push(go)},
+ warm(){const go=()=>{for(const n of['shot','miss','hit','dodge','card','draw','gear','heal','tick','turn','out','heart','bell'])load('fx-'+n).catch(()=>{})};ctx?go():wake.push(go)},
  set(o){Object.assign(set,o);try{localStorage.setItem(KEY,JSON.stringify(set))}catch{}levels()},
  get settings(){return{...set}},defaults:{...DEF},get ready(){return!!ctx&&ctx.state==='running'},get context(){return ctx},get bus(){return bus}};
 })();

@@ -84,6 +84,17 @@ export function animate(
             scene.fly(card, spot(event.seat), 'pile');
           });
         break;
+      case 'guessed':
+        later(() => {
+          scene.fly(event.card, 'deck', event.good ? spot(event.seat) : 'pile');
+        }, 600);
+        break;
+      case 'swapped':
+        for (const card of event.cards)
+          later(() => {
+            scene.fly(card, spot(event.seat), 'pile');
+          });
+        break;
       case 'inherited':
         later(() => {
           scene.fly(null, spot(event.from), spot(event.seat));

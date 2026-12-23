@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { characterEffectSchema } from '../content/effects';
+import { eventEffectSchema } from '../content/events';
 
 const card = z.int().nonnegative().max(999);
 const seat = z.int().nonnegative().max(7);
@@ -34,10 +35,16 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   /** An ability that the player starts by themselves. */
   z.strictObject({
     type: z.literal('ability'),
-    ability: characterEffectSchema,
+    /** A character's ability, or something an event card allows. */
+    ability: z.union([characterEffectSchema, eventEffectSchema]),
     cards: z.array(card).max(2),
     target: seat.optional(),
+    pick: card.optional(),
   }),
+  /** Guess the colour of the top card instead of drawing. */
+  z.strictObject({ type: z.literal('guess'), red: z.boolean() }),
+  /** Swap hand cards for as many new ones. */
+  z.strictObject({ type: z.literal('swap'), pending, cards: z.array(card).max(60) }),
   z.strictObject({ type: z.literal('endTurn') }),
   z.strictObject({ type: z.literal('discard'), card }),
   z.strictObject({ type: z.literal('answer'), pending, card }),
@@ -71,6 +78,7 @@ export type RuleErrorCode =
   | 'out_of_range'
   | 'cannot_play'
   | 'cannot_answer'
+  | 'must_play'
   | 'bad_player_count';
 
 /** The action is not allowed. The state is unchanged. */

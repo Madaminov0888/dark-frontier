@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ModeId } from '../modes/mode';
+import type { EventDeck } from './events';
 import type { PackId } from './packs';
 
 /** What each role, character and card does. Names and text belong to a content pack. */
@@ -129,6 +130,8 @@ export interface GameRules {
   readonly maxPlayers: number;
   readonly characters: readonly { effect: CharacterEffect; health: number }[];
   readonly deck: readonly Omit<Card, 'id'>[];
+  /** Event cards, one deck for each expansion that has them. */
+  readonly events?: readonly EventDeck[];
 }
 
 const WEAPON_RANGE: Partial<Record<CardEffect, number>> = {

@@ -2,9 +2,13 @@ import { packIdSchema } from '../content/packs';
 import { z } from 'zod';
 import { cardSchema, characterEffectSchema, isDelayed, roleSchema } from '../content/effects';
 import { isDark, modeIds, modeOf } from '../modes';
+import { eventEffectSchema } from '../content/events';
 import type { GameAction } from './actions';
 import {
+  abilitiesOf,
   answersFor,
+  anyPlay,
+  orderedCard,
   canMend,
   distance,
   distanceEffects,
@@ -34,6 +38,10 @@ export const playerViewSchema = z.strictObject({
   /** Gear cards that cannot be used before the next turn. */
   fresh: z.array(cardId),
   borrowed: z.array(characterEffectSchema),
+  /** What they can do right now, unless an event takes it away. */
+  abilities: z.array(characterEffectSchema),
+  /** Back in the game for this one turn. */
+  ghost: z.boolean(),
   alive: z.boolean(),
   /** `null` while the role is hidden from this viewer. */
   role: roleSchema.nullable(),
@@ -60,15 +68,29 @@ export type PlayerView = z.infer<typeof playerViewSchema>;
 
 export const pendingViewSchema = z.strictObject({
   id: z.int(),
-  kind: z.enum(['attack', 'duel', 'draft', 'keep', 'dying', 'check', 'haunt', 'choose', 'strip']),
-  attack: z.enum(['shot', 'mass_shot', 'mass_shot_discard']).nullable(),
+  kind: z.enum([
+    'roulette',
+    'swap',
+    'attack',
+    'duel',
+    'draft',
+    'keep',
+    'dying',
+    'check',
+    'haunt',
+    'choose',
+    'strip',
+  ]),
+  attack: z.enum(['shot', 'mass_shot', 'mass_shot_discard', 'ricochet', 'barrage']).nullable(),
   /** What the target checks, or `null` for any other wait. */
-  test: z.enum(['barrel', 'jail', 'dynamite']).nullable(),
+  test: z.enum(['barrel', 'jail', 'dynamite', 'vendetta']).nullable(),
   source: seat.nullable(),
   target: seat,
   needed: z.int(),
   /** Who loses the card that the target chooses. */
   victim: seat.nullable(),
+  /** The gear card that is shot at, or `null` when it is the player. */
+  gear: cardId.nullable(),
   /** Seats the target may choose. */
   seats: z.array(seat),
   /** Face-up cards of a draft, or the viewer's own three cards. Otherwise empty. */
@@ -86,10 +108,11 @@ export const moveSchema = z.strictObject({
 });
 
 export const powerSchema = z.strictObject({
-  ability: characterEffectSchema,
+  ability: z.union([characterEffectSchema, eventEffectSchema]),
   cards: z.int(),
   from: z.array(cardId),
   targets: z.array(seat).nullable(),
+  loot: z.literal('remove').nullable(),
   blocked: z.enum(blockReasons).nullable(),
 });
 
@@ -109,6 +132,11 @@ export const gameViewSchema = z.strictObject({
   lastDaylight: z.int().nullable(),
   dark: z.boolean(),
   phase: z.enum(['draw', 'play', 'discard']),
+  /** The event card that counts now, and how many are still to come. */
+  event: eventEffectSchema.nullable(),
+  eventsLeft: z.int(),
+  /** A hand card of the viewer that has to be played before the turn ends. */
+  mustPlay: cardId.nullable(),
   deckCount: z.int(),
   discardCount: z.int(),
   discardTop: cardSchema.nullable(),
@@ -158,6 +186,8 @@ export function viewFor(s: GameState, you: number | null): GameView {
         gear: cards(p.gear),
         fresh: p.fresh.filter((id) => p.gear.includes(id)),
         borrowed: p.borrowed,
+        abilities: abilitiesOf(s, p),
+        ghost: p.ghost,
         alive: p.alive,
         role:
           open || p.role === mode.leader || !p.alive || p.seat === you || s.result ? p.role : null,
@@ -177,6 +207,9 @@ export function viewFor(s: GameState, you: number | null): GameView {
     lastDaylight: mode.lastDaylight,
     dark: isDark(s),
     phase: s.phase,
+    event: s.event,
+    eventsLeft: s.events.length,
+    mustPlay: me && s.turn === you ? orderedCard(s, me) : null,
     deckCount: s.deck.length,
     discardCount: s.discard.length,
     discardTop: top === undefined ? null : cardOf(s, top),
@@ -188,7 +221,8 @@ export function viewFor(s: GameState, you: number | null): GameView {
             ...moveFor(s, me, card),
           }))
         : [],
-    powers: me && s.turn === you && s.phase === 'play' && !w && !s.result ? powersFor(s, me) : [],
+    powers:
+      me && s.turn === you && s.phase !== 'discard' && !w && !s.result ? powersFor(s, me) : [],
     handLimit: me ? handLimit(s, me) : 0,
     answers: me ? answersFor(s, me) : [],
     draws: me ? drawsPerTurn(s, me) + extraDraw(s, me) : 0,
@@ -199,9 +233,13 @@ export function viewFor(s: GameState, you: number | null): GameView {
       kind: w.kind,
       attack: underFire?.attack ?? null,
       test: w.kind === 'check' ? w.test : null,
-      source: underFire?.source ?? (w.kind === 'duel' ? w.source : null),
+      source:
+        underFire?.attack === 'barrage'
+          ? null
+          : (underFire?.source ?? (w.kind === 'duel' ? w.source : null)),
       target: w.target,
       needed: underFire?.needed ?? 1,
+      gear: w.kind === 'attack' ? (w.gear ?? null) : null,
       victim: w.kind === 'strip' ? w.victim : null,
       seats: w.kind === 'choose' ? w.seats : [],
       cards: w.kind === 'draft' || (w.kind === 'keep' && w.target === you) ? cards(w.cards) : [],
@@ -248,7 +286,15 @@ export function timeoutAction(
   const p = playerAt(s, seat);
   const w = s.pending;
   if (!w) {
-    if (s.phase === 'draw') return { seat, action: { type: 'draw', from: 'deck' } };
+    if (s.phase === 'draw')
+      return {
+        seat,
+        action:
+          s.event === 'peyote' ? { type: 'guess', red: true } : { type: 'draw', from: 'deck' },
+      };
+    const ordered = orderedCard(s, p);
+    const forced = ordered === null ? null : anyPlay(s, p, ordered);
+    if (s.phase === 'play' && forced) return { seat, action: forced };
     if (s.phase === 'play') return { seat, action: { type: 'endTurn' } };
     return {
       seat,
@@ -262,14 +308,24 @@ export function timeoutAction(
     const { hand, gear } = playerAt(s, w.victim);
     return {
       seat,
-      action: { type: 'strip', pending: w.id, pick: hand.length > 0 ? 'hand' : must(gear[0]) },
+      action: {
+        type: 'strip',
+        pending: w.id,
+        pick:
+          w.card === null
+            ? must(gear.find((id) => !isDelayed(cardOf(s, id).effect)))
+            : hand.length > 0
+              ? 'hand'
+              : must(gear[0]),
+      },
     };
   }
   if (w.kind === 'draft' || w.kind === 'keep')
     return { seat, action: { type: 'pick', pending: w.id, card: must(w.cards[0]) } };
 
-  if (w.kind === 'haunt') return { seat, action: { type: 'pass', pending: w.id } };
-  if (p.hp <= 1) {
+  if (w.kind === 'haunt' || w.kind === 'swap')
+    return { seat, action: { type: 'pass', pending: w.id } };
+  if (p.hp <= (w.kind === 'roulette' ? 2 : 1)) {
     const answers = answersFor(s, p);
     const heals = answers.filter((id) => healsHit(s, p, id));
     const stops = answers.filter((id) => !heals.includes(id));

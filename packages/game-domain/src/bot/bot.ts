@@ -18,10 +18,36 @@ export function chooseBotAction(view: GameView, random: Random): GameAction | nu
 
   if (view.phase === 'draw') return drawFrom(view, me, random);
   if (view.phase === 'discard') return { type: 'discard', card: weakestCard(view) };
-  return takeTurn(view, me, random) ?? { type: 'endTurn' };
+  return takeTurn(view, me, random) ?? ordered(view, me) ?? { type: 'endTurn' };
+}
+
+/** Plays the card that an event demands, even when it is no use. */
+function ordered(view: GameView, me: PlayerView): GameAction | null {
+  const move = view.moves.find((m) => m.card === view.mustPlay && !m.blocked);
+  if (!move) return null;
+  // Rather somebody else than oneself, if there is a choice.
+  const seat = move.targets?.find((t) => t !== me.seat) ?? move.targets?.[0];
+  const target = seat === undefined ? undefined : view.players[seat];
+  const cost = move.cost > 0 ? view.hand.find((c) => c.id !== move.card) : undefined;
+  return {
+    type: 'play',
+    card: move.card,
+    ...(target && { target: target.seat }),
+    ...(target && move.loot && { pick: target.gear[0]?.id ?? ('hand' as const) }),
+    ...(cost && { cost: cost.id }),
+  };
 }
 
 function drawFrom(view: GameView, me: PlayerView, random: Random): GameAction {
+  const offers = view.powers.filter((p) => !p.blocked).map((p) => p.ability);
+  if (offers.includes('hard_liquor') && (me.hp <= 1 || (me.hp <= 2 && view.hand.length >= 3)))
+    return { type: 'ability', ability: 'hard_liquor', cards: [] };
+  if (offers.includes('blood_brothers') && me.hp >= 3) {
+    const friend = view.players.find((p) => p.hp <= 1 && p.alive && isFriend(me, p));
+    if (friend)
+      return { type: 'ability', ability: 'blood_brothers', cards: [], target: friend.seat };
+  }
+  if (view.event === 'peyote') return { type: 'guess', red: random() < 0.5 };
   if (can(me, 'draw_from_gear')) {
     const from = enemies(view, me, random).find((p) => p.gear.some((c) => worthTaking(c)));
     const card = from?.gear.find((c) => worthTaking(c));
@@ -38,9 +64,8 @@ function drawFrom(view: GameView, me: PlayerView, random: Random): GameAction {
   return { type: 'draw', from: 'deck' };
 }
 
-/** Whether a player has an ability, their own or a borrowed one. */
-const can = (p: PlayerView, ability: CharacterEffect) =>
-  p.character === ability || p.borrowed.includes(ability);
+/** Whether a player has an ability now. */
+const can = (p: PlayerView, ability: CharacterEffect) => p.abilities.includes(ability);
 const worthTaking = ({ effect }: Card) =>
   effect !== 'jail' && effect !== 'dynamite' && effect !== 'weapon_2';
 
@@ -154,7 +179,7 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
         play(me.maxHp - me.hp >= (card.effect === 'whisky' ? 2 : 1) ? 12 : 0);
         break;
       case 'tequila':
-        if (me.hp < me.maxHp) at(me, 10);
+        if (move.targets?.includes(me.seat)) at(me, 10);
         break;
       case 'mass_heal':
         play(me.hp < me.maxHp ? 9 : 0);
@@ -204,16 +229,26 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       .sort((x, y) => keepValue(x, me) - keepValue(y, me))
       .slice(0, cards);
     const price = paid.reduce((sum, c) => sum + keepValue(c, me), 0);
-    const use = (value: number, target?: number) => {
+    const use = (value: number, target?: number, pick?: number) => {
       offer(value - price, {
         type: 'ability',
         ability,
         cards: paid.map((c) => c.id),
         ...(target !== undefined && { target }),
+        ...(pick !== undefined && { pick }),
       });
     };
     if (ability === 'bleed_to_draw') use(me.hp >= 4 && view.hand.length < 3 ? 5 : 0);
     if (ability === 'gear_for_cards') use(10);
+    if (ability === 'sniper' && shots > 2) {
+      const foe = foes.find((p) => targets?.includes(p.seat));
+      if (foe) use(12, foe.seat);
+    }
+    if (ability === 'ricochet' && shots > 1) {
+      const foe = foes.find((p) => targets?.includes(p.seat) && p.gear.some(worthTaking));
+      const gear = foe?.gear.find(worthTaking);
+      if (foe && gear) use(8, foe.seat, gear.id);
+    }
     if (ability === 'two_for_shot') {
       const foe = foes.find((p) => targets?.includes(p.seat));
       if (foe && view.hand.length > 2) use(9, foe.seat);
@@ -255,9 +290,18 @@ function respond(view: GameView, random: Random): GameAction {
   }
   if (w.kind === 'strip') {
     const victim = must(view.players[must(w.victim)]);
+    if (victim === me) {
+      const gear = me.gear.filter((c) => !isDelayed(c.effect));
+      const least = gear.find((c) => !worthTaking(c)) ?? gear[0];
+      return { type: 'strip', pending: w.id, pick: must(least).id };
+    }
     const gear = victim.gear.find(worthTaking);
     const pick = gear?.id ?? (victim.handCount > 0 ? 'hand' : must(victim.gear[0]).id);
     return { type: 'strip', pending: w.id, pick };
+  }
+  if (w.kind === 'swap') {
+    const dull = view.hand.filter((c) => keepValue(c, me) < 3).map((c) => c.id);
+    return { type: 'swap', pending: w.id, cards: dull };
   }
   if (w.kind === 'draft' || w.kind === 'keep') {
     const ranked = [...w.cards].sort((a, b) => draftValue(b, me) - draftValue(a, me));
@@ -271,13 +315,17 @@ function respond(view: GameView, random: Random): GameAction {
 
   // Gear first, then real dodges, then anything else that one character may throw.
   const cards = [...me.gear, ...view.hand].filter((c) => view.answers.includes(c.id));
-  const any = can(me, 'anything_dodges') && w.kind === 'attack' && w.attack !== 'mass_shot_discard';
+  const any =
+    can(me, 'anything_dodges') &&
+    w.kind !== 'duel' &&
+    w.kind !== 'dying' &&
+    w.attack !== 'mass_shot_discard';
   const heals = any ? [] : cards.filter((c) => c.effect === 'heal');
   const stops = cards
     .filter((c) => !heals.includes(c))
     .sort((x, y) => Number(stopsShot(y.effect)) - Number(stopsShot(x.effect)));
   const enough = stops.length >= w.needed;
-  const willing = me.hp <= 2 || random() < 0.85;
+  const willing = me.hp <= 2 || w.kind === 'roulette' || random() < 0.85;
   if (stops[0] && enough && willing) return { type: 'answer', pending: w.id, card: stops[0].id };
   if (me.hp <= 1 && heals[0]) return { type: 'answer', pending: w.id, card: heals[0].id };
   const [a, b] = view.hand;

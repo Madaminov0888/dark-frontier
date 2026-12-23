@@ -45,6 +45,7 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
       shotsFired: 0,
       drewBlood: false,
       haunted: false,
+      ghost: false,
     };
   });
   return {
@@ -62,6 +63,13 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
     phase: 'play',
     shotsThisTurn: 0,
     used: {},
+    events: [],
+    event: null,
+    eventRound: 0,
+    fallen: [],
+    returned: false,
+    encore: false,
+    mustPlay: null,
     pending: null,
     nextPendingId: 1,
     result: null,
