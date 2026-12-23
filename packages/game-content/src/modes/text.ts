@@ -26,6 +26,7 @@ export const modeTexts: Record<ModeId, ModeText> = {
     rules: [
       'Red Sashes against Blue Sashes. Everyone sees who is who, and the gangs sit in turn around the table.',
       'The last gang with someone standing wins, together with its fallen.',
+      'With an odd number of players the Blue Sashes are one short. Each of them has 1 more health and draws 1 more card a turn.',
       'When someone falls, everyone left in their gang draws 2 cards.',
       `${cards.mass_shot.name} and ${cards.mass_shot_discard.name} hit your own gang too.`,
     ],
