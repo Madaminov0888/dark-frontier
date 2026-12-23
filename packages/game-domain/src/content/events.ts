@@ -41,13 +41,18 @@ export interface EventDeck {
   last: EventEffect;
 }
 
-/** Events that would do nothing in a duel. */
+/**
+ * Events that would do nothing in a duel, or only help the enemy. Russian Roulette is asked in turn
+ * order, so with 2 players it takes 2 health from whoever happens to go first.
+ */
 const NOT_IN_DUELS: ReadonlySet<EventEffect> = new Set([
   'ghost_town',
   'gold_fever',
   'reverend',
   'dead_man',
   'ambush',
+  'blood_brothers',
+  'russian_roulette',
 ]);
 export const eventFitsDuel = (event: EventEffect): boolean => !NOT_IN_DUELS.has(event);
 

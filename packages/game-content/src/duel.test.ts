@@ -104,6 +104,15 @@ describe('dealing a duel', () => {
     }
   });
 
+  it('leaves out events that are pointless or unfair for 2', () => {
+    const packs = expansions.map((e) => e.manifest.id);
+    const { state } = createGame(rulesFor(packs, 'classic', DUEL_PLAYERS), DUEL_PLAYERS, seeded(2));
+    expect(state.events.length).toBeGreaterThan(0);
+    expect(state.events).not.toContain('blood_brothers');
+    expect(state.events).not.toContain('russian_roulette');
+    expect(state.events).not.toContain('ghost_town');
+  });
+
   it.each(MODES)('lets the room choose who starts in %s', (mode) => {
     for (const opener of [0, 1]) {
       const game = createGame(rulesFor([], mode, DUEL_PLAYERS), DUEL_PLAYERS, seeded(3), opener);

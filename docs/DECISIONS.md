@@ -165,6 +165,10 @@ mode whose `players` include 2, with any expansions.
 - Beer, Jail and the character who takes a fallen player's cards stay out, because they do nothing with
   2 players or work for only one side. The list is `NOT_IN_DUELS` in
   `packages/game-domain/src/content/effects.ts`.
+- Some event cards stay out as well (`NOT_IN_DUELS` in `packages/game-domain/src/content/events.ts`).
+  Most would do nothing. Blood Brothers can only help the enemy. Russian Roulette asks in turn order,
+  so whoever went first won only about 1 in 3 of the duels it appeared in. Without those two, whoever
+  goes first wins 49% to 55% with the event cards on, over 3,000 computer duels for each mix.
 - A duel starts when both people are ready. The room counts who won how many, and they take turns to
   go first.
 - Leaving, or missing 2 turns in a row, loses the duel. At a full table the computer finishes the hand
