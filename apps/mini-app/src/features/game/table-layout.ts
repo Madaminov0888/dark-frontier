@@ -3,7 +3,7 @@ import type { Spot } from '../../game-renderer/table-scene';
 
 /** Where the others sit, by how many there are, clockwise from the viewer's left. */
 const SPOTS: Record<number, Spot[]> = {
-  1: [[0.5, 0.27]],
+  1: [[0.5, 0.25]],
   3: [
     [0.13, 0.62],
     [0.5, 0.235],

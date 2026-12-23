@@ -126,7 +126,7 @@ export function Lobby({
 
       <div className="scroll grow">
         <div className="house">
-          {!practice && (
+          {!practice && !(duel && free === 0) && (
             <Button className="main invite" disabled={sending} onClick={invite}>
               {duel ? 'Challenge a friend' : 'Invite friends'}
             </Button>
