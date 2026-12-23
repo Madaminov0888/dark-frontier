@@ -28,6 +28,11 @@ export interface TableScene {
   destroy(): void;
 }
 
+/** Frames a second: normally, when a device counts as too slow for that, and at rest on such a device. */
+const SMOOTH = 30;
+const STRUGGLING = 10;
+const RESTING = 3;
+
 const still = () =>
   document.documentElement.classList.contains('still') ||
   matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -105,6 +110,7 @@ export async function mountTableScene(host: HTMLElement, wide = false): Promise<
   let gone = false;
   let motions: Motion[] = [];
   const move = (seconds: number, step: Motion['step'], end: () => void) => {
+    app.ticker.maxFPS = SMOOTH;
     motions.push({ t: 0, seconds, step, end });
   };
   const at = (spot: Spot | 'deck' | 'pile'): [number, number] => {
@@ -137,9 +143,18 @@ export async function mountTableScene(host: HTMLElement, wide = false): Promise<
   };
 
   // Smooth enough for cards and dust, and easier on a phone's battery.
-  app.ticker.maxFPS = 30;
-  app.ticker.add(({ deltaMS }) => {
-    const dt = deltaMS / 1000;
+  app.ticker.maxFPS = SMOOTH;
+  // A device that cannot keep up draws the drifting dust rarely, so taps are not left waiting.
+  let pace = 1000 / SMOOTH;
+  let weak = false;
+  app.ticker.add(({ deltaMS, elapsedMS }) => {
+    if (!weak) {
+      pace += (elapsedMS - pace) * 0.1;
+      weak = pace > 1000 / STRUGGLING;
+    }
+    app.ticker.maxFPS = weak && motions.length === 0 ? RESTING : SMOOTH;
+    // Never more than a tenth of a second, so a card in flight does not jump after a rest.
+    const dt = Math.min(deltaMS, 100) / 1000;
     if (!still()) {
       glow.alpha = 0.8 + 0.2 * Math.sin(performance.now() / 700);
       for (const d of dust) {

@@ -152,13 +152,17 @@ async function load(): Promise<void> {
 export const loadCharacter = (character: CharacterEffect) =>
   window.Cards.add(character, picture(`who-${character}`));
 
-/** The pictures of the expansions in a match, or of every expansion for the info book. */
-export const loadExpansions = (packs?: readonly PackId[]) =>
+/** The picture on a card. Those of the base set are there from the start. */
+export const loadCard = (effect: CardEffect) =>
+  window.Cards.addCard(effect, picture(`card-${effect}`));
+
+/** The pictures of the expansions in a match. */
+export const loadExpansions = (packs: readonly PackId[]) =>
   Promise.allSettled(
     expansions
-      .filter((e) => !packs || packs.includes(e.manifest.id))
+      .filter((e) => packs.includes(e.manifest.id))
       .flatMap((e) => [...new Set([...e.deck.map((card) => card.effect), ...(e.railcars ?? [])])])
-      .map((effect) => window.Cards.addCard(effect, picture(`card-${effect}`))),
+      .map(loadCard),
   );
 
 /** Fetches the pictures of a match's events, so that the first one is there when it is turned over. */

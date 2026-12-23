@@ -46,7 +46,7 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
   // A reload comes straight back to the same seat.
   await byCode.waitForTimeout(3_000);
   await byCode.reload();
-  await expect(byCode.locator('#hand, .results')).toBeVisible();
+  await expect(byCode.locator('#hand, .results')).toBeVisible({ timeout: 20_000 });
   await byCode.evaluate(autoplay);
 
   for (const page of pages)

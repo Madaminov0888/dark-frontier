@@ -996,3 +996,9 @@ html:not(.wide) #table {
   height: 137px;
   top: 9px;
 }
+
+/* A card in the info book that is still to be drawn */
+:is(.shelf, .top2) img.blank {
+  background: var(--ink);
+  border-radius: 8px;
+}
