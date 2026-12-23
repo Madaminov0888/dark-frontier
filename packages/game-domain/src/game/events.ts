@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { cardSchema, roleSchema, type Card, type Role } from '../content/effects';
+import {
+  cardSchema,
+  characterEffectSchema,
+  roleSchema,
+  type Card,
+  type CharacterEffect,
+  type Role,
+} from '../content/effects';
 import { sides, type AttackKind, type Side } from './state';
 
 /** What happened, in order. `private` marks cards that only `seat` (and `from`) may see. */
@@ -35,6 +42,9 @@ export type GameEvent =
   | { type: 'night'; seat: number }
   /** `card` is what the target lost, or `null` for a gift. */
   | { type: 'haunted'; seat: number; target: number; card: Card | null }
+  | { type: 'borrowed'; seat: number; from: number; ability: CharacterEffect }
+  /** A player used their ability, and discarded these cards for it. */
+  | { type: 'ability'; seat: number; ability: CharacterEffect; cards: Card[] }
   | { type: 'reshuffled' }
   | { type: 'ended'; side: Side };
 
@@ -87,6 +97,18 @@ export const viewEventSchema = z.discriminatedUnion('type', [
     seat,
     target: seat,
     card: cardSchema.nullable(),
+  }),
+  z.strictObject({
+    type: z.literal('borrowed'),
+    seat,
+    from: seat,
+    ability: characterEffectSchema,
+  }),
+  z.strictObject({
+    type: z.literal('ability'),
+    seat,
+    ability: characterEffectSchema,
+    cards: z.array(cardSchema),
   }),
   z.strictObject({ type: z.literal('reshuffled') }),
   z.strictObject({ type: z.literal('ended'), side: z.enum(sides) }),

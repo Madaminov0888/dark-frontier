@@ -84,7 +84,7 @@ describe('lobby', () => {
 
   it('switches on only finished expansions and keeps the seats within their limits', () => {
     const t = setup([]);
-    const settings = { turnSeconds: 45, maxPlayers: 2, packs: [], mode: 'classic' } as const;
+    const settings = { turnSeconds: 45, maxPlayers: 3, packs: [], mode: 'classic' } as const;
     t.send('ann', { type: 'room.settings', settings: { ...settings, packs: [], mode: 'classic' } });
     expect(t.room.state.settings).toMatchObject({ maxPlayers: 4, packs: [], mode: 'classic' });
   });

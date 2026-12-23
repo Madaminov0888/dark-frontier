@@ -1,7 +1,8 @@
-import type { Card } from '../content/effects';
-import { weaponRange } from '../content/effects';
+import type { Card, CharacterEffect } from '../content/effects';
+import { isDelayed, shotRange, stopsShot, weaponRange } from '../content/effects';
 import type { GameAction } from '../game/actions';
 import { must, type Random } from '../game/state';
+import { PREY } from '../modes/classic';
 import { weakestCard, type GameView, type PlayerView } from '../game/view';
 
 /**
@@ -21,21 +22,35 @@ export function chooseBotAction(view: GameView, random: Random): GameAction | nu
 }
 
 function drawFrom(view: GameView, me: PlayerView, random: Random): GameAction {
-  if (me.character === 'draw_from_player') {
+  if (can(me, 'draw_from_gear')) {
+    const from = enemies(view, me, random).find((p) => p.gear.some((c) => worthTaking(c)));
+    const card = from?.gear.find((c) => worthTaking(c));
+    if (from && card && random() < 0.5)
+      return { type: 'draw', from: 'gear', seat: from.seat, card: card.id };
+  }
+  if (can(me, 'draw_from_player')) {
     const from = enemies(view, me, random).find((p) => p.handCount > 0);
     if (from) return { type: 'draw', from: 'player', seat: from.seat };
   }
   const top = view.discardTop?.effect;
-  if (me.character === 'draw_from_discard' && top && top !== 'shot' && top !== 'jail')
+  if (can(me, 'draw_from_discard') && top && top !== 'shot' && top !== 'jail')
     return { type: 'draw', from: 'discard' };
   return { type: 'draw', from: 'deck' };
 }
+
+/** Whether a player has an ability, their own or a borrowed one. */
+const can = (p: PlayerView, ability: CharacterEffect) =>
+  p.character === ability || p.borrowed.includes(ability);
+const worthTaking = ({ effect }: Card) =>
+  effect !== 'jail' && effect !== 'dynamite' && effect !== 'weapon_2';
 
 /** Living players this one would rather be rid of, most wanted first. */
 function enemies(view: GameView, me: PlayerView, random: Random): PlayerView[] {
   const others = view.players.filter((p) => p.alive && p.seat !== me.seat);
   const score = (p: PlayerView): number => {
     const law = p.role === 'sheriff';
+    if (view.mode === 'classic' && view.players.length === 3)
+      return p.role !== null && PREY[me.role ?? 'outlaw'] === p.role ? 5 : 1;
     if (p.role !== null && p.role === me.role && p.role !== 'loner') return -1;
     const hostile = p.sheriffAttacks;
     switch (me.role) {
@@ -78,20 +93,38 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     if (value > 0 && (!best || value > best.value)) best = { value, action };
   };
 
-  for (const card of view.hand) {
-    const move = view.moves.find((m) => m.card === card.id);
-    if (!move || move.blocked) continue;
+  for (const move of view.moves) {
+    const card = [...view.hand, ...me.gear].find((c) => c.id === move.card);
+    if (!card || move.blocked) continue;
+    const worn = me.gear.includes(card);
+    const type = worn ? 'use' : 'play';
+    const spareCard = [...view.hand]
+      .filter((c) => c !== card)
+      .sort((x, y) => keepValue(x, me) - keepValue(y, me))[0];
+    const pay = move.cost > 0 && spareCard ? { cost: spareCard.id } : {};
+    // Paying with a good card is rarely worth it.
+    const price = move.cost > 0 && spareCard ? keepValue(spareCard, me) : 0;
     const target = foes.find((p) => move.targets?.includes(p.seat));
     const at = (p: PlayerView | undefined, value: number) => {
-      if (p) offer(value, { type: 'play', card: card.id, target: p.seat });
+      if (p) offer(value - price, { type, card: card.id, target: p.seat, ...pay });
     };
     const play = (value: number) => {
-      offer(value, { type: 'play', card: card.id });
+      offer(value - price, { type, card: card.id, ...pay });
     };
+    // Gear that works on a later turn is always worth laying down.
+    if (!worn && isDelayed(card.effect)) {
+      play(15);
+      continue;
+    }
+    if (shotRange(card.effect) !== undefined) {
+      at(target, 9);
+      continue;
+    }
 
     switch (card.effect) {
       case 'draw_two':
       case 'draw_three':
+      case 'pony_express':
         play(20);
         break;
       case 'shared_draft':
@@ -99,6 +132,8 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
         break;
       case 'mustang':
       case 'scope':
+      case 'hideout':
+      case 'binoculars':
       case 'barrel':
         play(16);
         break;
@@ -114,6 +149,13 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       case 'heal':
         play(me.hp <= 2 || view.hand.length > me.hp ? 14 : 4);
         break;
+      case 'whisky':
+      case 'canteen':
+        play(me.maxHp - me.hp >= (card.effect === 'whisky' ? 2 : 1) ? 12 : 0);
+        break;
+      case 'tequila':
+        if (me.hp < me.maxHp) at(me, 10);
+        break;
       case 'mass_heal':
         play(me.hp < me.maxHp ? 9 : 0);
         break;
@@ -124,14 +166,19 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
         play(me.role === 'sheriff' ? 0 : 3);
         break;
       case 'steal_near':
-      case 'force_discard': {
+      case 'force_discard':
+      case 'rag_time':
+      case 'conestoga':
+      case 'can_can': {
         if (!target) break;
         const gear = [...target.gear].filter((c) => c.effect !== 'jail' && c.effect !== 'dynamite');
         const pick = gear[0] && (target.handCount === 0 || random() < 0.6) ? gear[0].id : 'hand';
         if (pick !== 'hand' || target.handCount > 0)
-          offer(13, { type: 'play', card: card.id, target: target.seat, pick });
+          offer(13 - price, { type, card: card.id, target: target.seat, pick, ...pay });
         break;
       }
+      case 'howitzer':
+      case 'brawl':
       case 'mass_shot':
       case 'mass_shot_discard': {
         const sheriff = others.find((p) => p.role === 'sheriff');
@@ -150,6 +197,28 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
         break;
     }
   }
+  for (const { ability, from, cards, targets, blocked } of view.powers) {
+    if (blocked) continue;
+    const paid = view.hand
+      .filter((c) => from.includes(c.id))
+      .sort((x, y) => keepValue(x, me) - keepValue(y, me))
+      .slice(0, cards);
+    const price = paid.reduce((sum, c) => sum + keepValue(c, me), 0);
+    const use = (value: number, target?: number) => {
+      offer(value - price, {
+        type: 'ability',
+        ability,
+        cards: paid.map((c) => c.id),
+        ...(target !== undefined && { target }),
+      });
+    };
+    if (ability === 'bleed_to_draw') use(me.hp >= 4 && view.hand.length < 3 ? 5 : 0);
+    if (ability === 'gear_for_cards') use(10);
+    if (ability === 'two_for_shot') {
+      const foe = foes.find((p) => targets?.includes(p.seat));
+      if (foe && view.hand.length > 2) use(9, foe.seat);
+    }
+  }
   const chosen = best as { action: GameAction } | null;
   if (chosen) return chosen.action;
 
@@ -160,6 +229,13 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
   return null;
 }
 
+/** What a hand card is worth to keep, from 0 for one that cannot be used. */
+function keepValue({ effect }: Card, me: PlayerView): number {
+  if (me.gear.some((c) => c.effect === effect)) return 0;
+  if (stopsShot(effect)) return 4;
+  return effect === 'heal' ? 5 : effect === 'shot' ? 2 : 3;
+}
+
 const hasRapid = (p: PlayerView) => p.gear.some((c) => c.effect === 'weapon_rapid');
 const spare = (c: Card) => (c.effect === 'dodge' ? 3 : c.effect === 'heal' ? 4 : 1);
 
@@ -168,6 +244,21 @@ function respond(view: GameView, random: Random): GameAction {
   if (w.kind === 'check') return { type: 'check', pending: w.id };
   if (w.kind === 'haunt') return haunt(view, random);
   const me = must(view.players[must(view.you)]);
+  if (w.kind === 'choose') {
+    const seats = w.seats.filter((seat) => view.players[seat]?.character !== 'copy_character');
+    const pool = seats.length ? seats : w.seats;
+    return {
+      type: 'choose',
+      pending: w.id,
+      seat: must(pool[Math.floor(random() * pool.length)]),
+    };
+  }
+  if (w.kind === 'strip') {
+    const victim = must(view.players[must(w.victim)]);
+    const gear = victim.gear.find(worthTaking);
+    const pick = gear?.id ?? (victim.handCount > 0 ? 'hand' : must(victim.gear[0]).id);
+    return { type: 'strip', pending: w.id, pick };
+  }
   if (w.kind === 'draft' || w.kind === 'keep') {
     const ranked = [...w.cards].sort((a, b) => draftValue(b, me) - draftValue(a, me));
     // A draft takes the best card. The other wait asks which card to give up.
@@ -178,9 +269,13 @@ function respond(view: GameView, random: Random): GameAction {
     };
   }
 
-  const cards = view.hand.filter((c) => view.answers.includes(c.id));
-  const heals = cards.filter((c) => c.effect === 'heal');
-  const stops = cards.filter((c) => c.effect !== 'heal');
+  // Gear first, then real dodges, then anything else that one character may throw.
+  const cards = [...me.gear, ...view.hand].filter((c) => view.answers.includes(c.id));
+  const any = can(me, 'anything_dodges') && w.kind === 'attack' && w.attack !== 'mass_shot_discard';
+  const heals = any ? [] : cards.filter((c) => c.effect === 'heal');
+  const stops = cards
+    .filter((c) => !heals.includes(c))
+    .sort((x, y) => Number(stopsShot(y.effect)) - Number(stopsShot(x.effect)));
   const enough = stops.length >= w.needed;
   const willing = me.hp <= 2 || random() < 0.85;
   if (stops[0] && enough && willing) return { type: 'answer', pending: w.id, card: stops[0].id };

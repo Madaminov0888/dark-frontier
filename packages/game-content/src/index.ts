@@ -7,7 +7,7 @@ export { basePack } from './base/pack';
 export { expansions, type Expansion } from './expansions';
 export { library } from './library';
 export { endings, modeTexts, type ModeText } from './modes/text';
-export { inOrder, playerLimits, rulesFor } from './rules-for';
+export { canDuel, inOrder, playerLimits, rulesFor } from './rules-for';
 
 export const contentPacks: readonly ContentPackManifest[] = [
   baseManifest,

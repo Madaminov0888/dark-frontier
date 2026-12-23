@@ -13,6 +13,12 @@ export interface PlayerState {
   maxHp: number;
   hand: number[];
   gear: number[];
+  /** Gear laid down this turn that cannot be used before the next turn starts. */
+  fresh: number[];
+  /** Abilities taken over from other characters. */
+  borrowed: CharacterEffect[];
+  /** Cards still to draw for reacting on somebody else's turn, once the reaction is over. */
+  owed: number;
   alive: boolean;
   /** Times this player openly acted against the sheriff. Everyone could count this at the table. */
   sheriffAttacks: number;
@@ -24,7 +30,7 @@ export interface PlayerState {
 }
 
 /** What a turn goes through before its player draws, in this order. */
-export const TURN_STEPS = ['night', 'dynamite', 'jail'] as const;
+export const TURN_STEPS = ['borrow', 'night', 'dynamite', 'jail'] as const;
 export type TurnStep = (typeof TURN_STEPS)[number];
 
 /** Something the game waits for before the turn goes on. `id` changes with every new wait. */
@@ -37,9 +43,15 @@ export type Pending =
       target: number;
       needed: number;
       queue: number[];
+      /** The card that attacks, or `null` for an ability. */
+      card: number | null;
     }
   | { kind: 'duel'; id: number; source: number; target: number; other: number }
   | { kind: 'draft'; id: number; target: number; cards: number[]; queue: number[] }
+  /** The target chooses whose ability to borrow. */
+  | { kind: 'choose'; id: number; target: number; seats: number[] }
+  /** The target chooses what `victim` discards. */
+  | { kind: 'strip'; id: number; target: number; victim: number; queue: number[]; card: number }
   | { kind: 'keep'; id: number; target: number; cards: number[] }
   | { kind: 'dying'; id: number; target: number; lost: number; next: TurnStep | null }
   /** A player who is out may help or hurt one living player before `next` takes their turn. */
@@ -55,6 +67,7 @@ export type Pending =
       source: number;
       needed: number;
       queue: number[];
+      card: number | null;
       /** Barrel checks still open against this attack, with this one. */
       tries: number;
     };
@@ -91,6 +104,8 @@ export interface GameState {
   round: number;
   phase: Phase;
   shotsThisTurn: number;
+  /** How often each ability with a limit was used this turn. */
+  used: Partial<Record<CharacterEffect, number>>;
   pending: Pending | null;
   nextPendingId: number;
   result: GameResult | null;

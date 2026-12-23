@@ -21,9 +21,10 @@ import { ModeRules } from '../lobby/ModePicker';
 import { ChatSheet } from '../chat/ChatSheet';
 import { SettingsList } from '../menu/Settings';
 import { ActBar } from './ActBar';
+import { FaceOff } from './FaceOff';
 import { animate, REVEAL_MS } from './animate';
 import { ClosedHand, Hand } from './Hand';
-import { Mine } from './Mine';
+import { HIDDEN, Mine } from './Mine';
 import { LogSheet, LootSheet, PlayerSheet, RoleSheet } from './PlayerSheets';
 import { playSounds } from './sound-cues';
 import { baseSeat, spotOf } from './table-layout';
@@ -94,8 +95,16 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const watching = view.you === null;
   const base = baseSeat(view);
   const me = view.players[base];
+  /** Whether the others at the table can't know the viewer's role. */
+  const secret =
+    me !== undefined && HIDDEN.includes(me.role) && view.players.some((p) => p.role === null);
   const members = seats.map((s) => room.members.find((m) => m.id === s.id));
   const people = seats.map((s, i) => members[i] ?? { ...s, photo: null });
+  const wins = members.map((m) => m?.wins ?? 0);
+  /** Only at the start of a duel, not after coming back to one. */
+  const [facing, setFacing] = useState(
+    () => seats.length === 2 && !state.log.some(({ event }) => event.type === 'drew'),
+  );
   const latest = useLatestLine(state, view, seats);
   const { said, add } = useSaid(latest);
   const { wide } = useScreen();
@@ -400,6 +409,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
 
       <Mine
         player={me}
+        secret={secret}
         person={watching ? (people[base] ?? null) : null}
         onSelf={() => {
           setOpen({ sheet: 'player', seat: base });
@@ -451,7 +461,15 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         <LogSheet log={state.log} you={view.you} name={name} onClose={close} />
       )}
       {open?.sheet === 'chat' && <ChatSheet client={client} room={room} onClose={close} />}
-      {open?.sheet === 'role' && <RoleSheet player={me} mode={view.mode} onClose={close} />}
+      {open?.sheet === 'role' && (
+        <RoleSheet
+          player={me}
+          mode={view.mode}
+          secret={secret}
+          duel={seats.length === 2}
+          onClose={close}
+        />
+      )}
       {open?.sheet === 'player' && (
         <PlayerInfo
           view={view}
@@ -539,6 +557,18 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
             <Button onClick={close}>Stay</Button>
           </div>
         </Sheet>
+      )}
+      {facing && (
+        <FaceOff
+          view={view}
+          base={base}
+          name={name}
+          people={people}
+          wins={wins}
+          onDone={() => {
+            setFacing(false);
+          }}
+        />
       )}
       <img hidden src={picture(wide ? 'dusk-wide' : 'dusk')} alt="" />
     </section>

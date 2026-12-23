@@ -1,4 +1,5 @@
 import { playerLimits } from '@dark-frontier/game-content';
+import { DUEL_PLAYERS } from '@dark-frontier/game-domain';
 import type { MemberView, RoomSettings, RoomView } from '@dark-frontier/shared-contracts';
 import { useState } from 'react';
 import { picture } from '../../design/design';
@@ -37,14 +38,19 @@ export function Lobby({
   const me = members.find((m) => m.id === room.you);
   const host = room.hostId === room.you;
   const waiting = members.filter((m) => !m.ready).length;
-  const limits = playerLimits(settings.packs, settings.mode);
+  const duel = settings.maxPlayers === DUEL_PLAYERS;
+  const limits = playerLimits(settings.packs, settings.mode, settings.maxPlayers);
   const missing = limits.min - members.length;
   const free = settings.maxPlayers - members.length;
   const status =
     missing > 0
-      ? `${String(missing)} more to start`
+      ? duel
+        ? 'Waiting for an opponent'
+        : `${String(missing)} more to start`
       : waiting > 0
-        ? `${String(waiting)} not ready yet`
+        ? duel
+          ? 'The duel starts when you are both ready'
+          : `${String(waiting)} not ready yet`
         : host
           ? 'Everyone is ready'
           : 'Waiting for the host to start';
@@ -60,7 +66,7 @@ export function Lobby({
       return;
     }
     setSending(true);
-    void sendInvite(room.code).then((sent) => {
+    void sendInvite(room.code, duel).then((sent) => {
       setSending(false);
       if (!sent) setOpen('invite');
     });
@@ -70,6 +76,14 @@ export function Lobby({
     const last = members.findLast((m) => m.bot);
     if (count > members.length) client.send({ type: 'room.addBot' });
     else if (last) client.send({ type: 'room.remove', memberId: last.id });
+  };
+  const setDuel = (on: boolean) => {
+    if (on === duel) return;
+    const { min, max } = playerLimits(settings.packs, settings.mode);
+    change({ maxPlayers: on ? DUEL_PLAYERS : max });
+    // A practice table is full from the start.
+    if (practice && !on)
+      for (let i = members.length; i < min; i++) client.send({ type: 'room.addBot' });
   };
   const count = practice ? members.length : settings.maxPlayers;
   const fewest = practice ? limits.min : Math.max(limits.min, members.length);
@@ -115,50 +129,41 @@ export function Lobby({
         <div className="house">
           {!practice && (
             <Button className="main invite" disabled={sending} onClick={invite}>
-              Invite friends
+              {duel ? 'Challenge a friend' : 'Invite friends'}
             </Button>
           )}
           <h2 className="sub">Table</h2>
           <div className="opts">
-            <div>
+            <div className="game-row">
               <span>
-                <b>{practice ? 'Players' : 'Seats'}</b>
-                <small>
-                  {limits.min} to {limits.max}
-                </small>
+                <b>Game</b>
+                <small>{duel ? 'One on one, every role open' : 'Everyone at one table'}</small>
               </span>
               {host ? (
-                <span className="step">
-                  <button
-                    type="button"
-                    aria-label={practice ? 'Fewer players' : 'Fewer seats'}
-                    disabled={count <= fewest}
-                    onClick={() => {
-                      setCount(count - 1);
-                    }}
-                  >
-                    −
-                  </button>
-                  <b>{count}</b>
-                  <button
-                    type="button"
-                    aria-label={practice ? 'More players' : 'More seats'}
-                    disabled={count >= limits.max}
-                    onClick={() => {
-                      setCount(count + 1);
-                    }}
-                  >
-                    +
-                  </button>
+                <span className="seg" role="group" aria-label="Game">
+                  {[false, true].map((on) => (
+                    <button
+                      key={String(on)}
+                      type="button"
+                      aria-pressed={duel === on}
+                      disabled={on && members.filter((m) => !m.bot).length > DUEL_PLAYERS}
+                      onClick={() => {
+                        setDuel(on);
+                      }}
+                    >
+                      {on ? 'Duel' : 'Full table'}
+                    </button>
+                  ))}
                 </span>
               ) : (
-                <b>{settings.maxPlayers}</b>
+                <b>{duel ? 'Duel' : 'Full table'}</b>
               )}
             </div>
             <ModePicker
               mode={settings.mode}
               packs={settings.packs}
-              players={members.length}
+              players={duel ? DUEL_PLAYERS : members.length}
+              duel={duel}
               onChange={
                 host
                   ? (mode) => {
@@ -167,6 +172,43 @@ export function Lobby({
                   : undefined
               }
             />
+            {!duel && (
+              <div>
+                <span>
+                  <b>{practice ? 'Players' : 'Seats'}</b>
+                  <small>
+                    {limits.min} to {limits.max}
+                  </small>
+                </span>
+                {host ? (
+                  <span className="step">
+                    <button
+                      type="button"
+                      aria-label={practice ? 'Fewer players' : 'Fewer seats'}
+                      disabled={count <= fewest}
+                      onClick={() => {
+                        setCount(count - 1);
+                      }}
+                    >
+                      −
+                    </button>
+                    <b>{count}</b>
+                    <button
+                      type="button"
+                      aria-label={practice ? 'More players' : 'More seats'}
+                      disabled={count >= limits.max}
+                      onClick={() => {
+                        setCount(count + 1);
+                      }}
+                    >
+                      +
+                    </button>
+                  </span>
+                ) : (
+                  <b>{settings.maxPlayers}</b>
+                )}
+              </div>
+            )}
             <Expansions
               packs={settings.packs}
               onChange={
@@ -226,6 +268,7 @@ export function Lobby({
                         : m.ready || practice
                           ? 'Ready'
                           : 'Not ready'}
+                    {duel && m.wins > 0 && `, ${String(m.wins)} won`}
                   </small>
                   {m.id === room.hostId && (
                     <i className="host arrive" title="Host">
@@ -261,9 +304,11 @@ export function Lobby({
             )}
           </ul>
           <p className="hint">
-            {settings.mode === 'last_standing'
-              ? 'Characters are dealt when the game starts.'
-              : 'Roles and characters are dealt when the game starts.'}
+            {duel
+              ? 'Characters are dealt when the duel starts. Whoever goes second gets 1 more card.'
+              : settings.mode === 'last_standing'
+                ? 'Characters are dealt when the game starts.'
+                : 'Roles and characters are dealt when the game starts.'}
           </p>
         </div>
         <div className="talk">
@@ -312,11 +357,11 @@ export function Lobby({
               if (client instanceof PracticeClient) client.play();
             }}
           >
-            Start game
+            {duel ? 'Start the duel' : 'Start game'}
           </Button>
         </footer>
       ) : (
-        <footer className={`foot ${host ? 'two' : ''}`}>
+        <footer className={`foot ${host && !duel ? 'two' : ''}`}>
           {me && (
             <Button
               className={me.ready ? '' : 'main'}
@@ -327,7 +372,7 @@ export function Lobby({
               {me.ready ? 'Not ready' : 'I’m ready'}
             </Button>
           )}
-          {host && (
+          {host && !duel && (
             <Button
               className="main"
               disabled={missing > 0 || waiting > 0}

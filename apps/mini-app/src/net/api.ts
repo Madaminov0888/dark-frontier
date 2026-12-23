@@ -69,16 +69,17 @@ export function forgetSession(): void {
   remember('session', null);
 }
 
-export async function createRoom(token: string): Promise<string> {
+export async function createRoom(token: string, duel: boolean): Promise<string> {
   const { code } = await call(roomResponseSchema, '/rooms', {
     method: 'POST',
     headers: { authorization: `Bearer ${token}` },
+    body: JSON.stringify({ duel }),
   });
   return code;
 }
 
 /** Lets the person send this room's invite to a chat. Returns `false` outside Telegram. */
-export async function sendInvite(code: string): Promise<boolean> {
+export async function sendInvite(code: string, duel: boolean): Promise<boolean> {
   const app = telegram();
   if (!app) return false;
   if (session && app.shareMessage && app.isVersionAtLeast('8.0')) {
@@ -95,7 +96,9 @@ export async function sendInvite(code: string): Promise<boolean> {
   }
   const link = inviteLink(code);
   if (!link) return false;
-  const text = `Join my table in Dark Frontier. Room ${code}.`;
+  const text = duel
+    ? `I challenge you to a duel in Dark Frontier. Room ${code}.`
+    : `Join my table in Dark Frontier. Room ${code}.`;
   app.openTelegramLink(
     `https://t.me/share/url?${new URLSearchParams({ url: link, text }).toString()}`,
   );

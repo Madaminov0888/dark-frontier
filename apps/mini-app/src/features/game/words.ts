@@ -133,3 +133,6 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         : `${whose(event.seat)} ghost watches over ${them(event.target)}.`;
   }
 }
+
+export const duelEnd = (winner: number, name: NameOf): string =>
+  name(winner) === 'You' ? 'You win the duel' : `${name(winner)} wins the duel`;

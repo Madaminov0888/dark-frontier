@@ -4,7 +4,6 @@ import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
 import { picture } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { ModeRules } from '../lobby/ModePicker';
-import { HIDDEN } from './Mine';
 import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
 
 const { characters, cards, roles, startingWeapon } = library;
@@ -119,10 +118,15 @@ export function PlayerSheet({
 export function RoleSheet({
   player,
   mode,
+  secret,
+  duel,
   onClose,
 }: {
   player: PlayerView;
   mode: ModeId;
+  /** Nobody else knows this role. */
+  secret: boolean;
+  duel: boolean;
   onClose: () => void;
 }) {
   if (!player.role) return null;
@@ -132,9 +136,9 @@ export function RoleSheet({
         <img src={picture(mode === 'classic' ? 'pack-canyon' : `mode-${mode}`)} alt="" />
       </div>
       <h3>{roles[player.role].name}</h3>
-      <p>{roles[player.role].text}</p>
+      <p>{duel ? 'This is a duel. Be the last one standing.' : roles[player.role].text}</p>
       {mode !== 'classic' && <ModeRules mode={mode} />}
-      {HIDDEN.includes(player.role) && <p className="hint">Only you can see this.</p>}
+      {secret && <p className="hint">Only you can see this.</p>}
     </Sheet>
   );
 }

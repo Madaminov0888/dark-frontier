@@ -7,17 +7,20 @@ import { useScreen } from '../../ui/screen';
 import { Icon, Pips } from '../../ui/ui';
 import { cardName, roleName } from './words';
 
-/** Roles that nobody else at the table knows. */
-export const HIDDEN: readonly Role[] = ['deputy', 'outlaw', 'renegade'];
+/** Roles that are usually nobody else's business. */
+export const HIDDEN: readonly (Role | null)[] = ['deputy', 'outlaw', 'renegade'];
 
 /** The place at the bottom edge: face, health, role and roomy gear cards. */
 export function Mine({
   player: p,
+  secret,
   person,
   onSelf,
   onRole,
 }: {
   player: PlayerView;
+  /** Nobody else knows this role. */
+  secret: boolean;
   /** Who sits here, when somebody else watches. */
   person: MemberView | Person | null;
   onSelf: () => void;
@@ -73,10 +76,8 @@ export function Mine({
           aria-label={person && p.role ? roleName(p.role) : 'Your role'}
           onClick={person ? onSelf : onRole}
         >
-          <Icon name={p.role === null || HIDDEN.includes(p.role) ? 'lock' : 'star'} />
-          <small>
-            {p.role && (person || !HIDDEN.includes(p.role)) ? roleName(p.role) : 'Role'}
-          </small>
+          <Icon name={secret ? 'lock' : 'star'} />
+          <small>{p.role && (person || !secret) ? roleName(p.role) : 'Role'}</small>
         </button>
       )}
       <ul className="rig">

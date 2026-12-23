@@ -1,4 +1,4 @@
-import type { Expansion } from './index';
+import type { Expansion } from './types';
 
 /** Two people from the saloon with abilities of our own. No new cards. */
 export const regulars = {

@@ -1,4 +1,4 @@
-import { modeTexts, playerLimits } from '@dark-frontier/game-content';
+import { canDuel, modeTexts, playerLimits } from '@dark-frontier/game-content';
 import { modeIds, type ModeId, type PackId } from '@dark-frontier/game-domain';
 import { useState } from 'react';
 import { picture } from '../../design/design';
@@ -20,12 +20,15 @@ export function ModePicker({
   mode,
   packs,
   players,
+  duel,
   onChange,
 }: {
   mode: ModeId;
   packs: readonly PackId[];
   /** People and computers at the table now. */
   players: number;
+  /** Only the modes that work with 2 are on offer. */
+  duel: boolean;
   /** Left out for people who are not the host. */
   onChange?: ((mode: ModeId) => void) | undefined;
 }) {
@@ -54,25 +57,27 @@ export function ModePicker({
       {page === 'list' && (
         <Sheet title="Game mode" onClose={close}>
           <div className="packs">
-            {modeIds.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className="pack"
-                aria-pressed={id === mode}
-                aria-label={modeTexts[id].name}
-                onClick={() => {
-                  setPage(id);
-                }}
-              >
-                <img src={picture(`mode-${id}`)} alt="" />
-                <span>
-                  <b>{modeTexts[id].name}</b>
-                  <small>{modeTexts[id].short}</small>
-                </span>
-                <i className="tick">{id === mode && <Icon name="check" />}</i>
-              </button>
-            ))}
+            {modeIds
+              .filter((id) => !duel || canDuel(id))
+              .map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="pack"
+                  aria-pressed={id === mode}
+                  aria-label={modeTexts[id].name}
+                  onClick={() => {
+                    setPage(id);
+                  }}
+                >
+                  <img src={picture(`mode-${id}`)} alt="" />
+                  <span>
+                    <b>{modeTexts[id].name}</b>
+                    <small>{modeTexts[id].short}</small>
+                  </span>
+                  <i className="tick">{id === mode && <Icon name="check" />}</i>
+                </button>
+              ))}
           </div>
         </Sheet>
       )}
@@ -81,7 +86,9 @@ export function ModePicker({
           <img className="mode-cover" src={picture(`mode-${reading}`)} alt="" />
           <ModeRules mode={reading} />
           <p className="hint">
-            {playerLimits(packs, reading).min} to {playerLimits(packs, reading).max} players
+            {duel
+              ? 'For a duel of 2 players'
+              : `${String(playerLimits(packs, reading).min)} to ${String(playerLimits(packs, reading).max)} players`}
           </p>
           <div className="stack mode-acts">
             {onChange && reading !== mode && (
