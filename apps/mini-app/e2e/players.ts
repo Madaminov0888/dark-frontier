@@ -8,6 +8,7 @@ export function autoplay(): void {
     return node !== null;
   };
   let tried = 0;
+  let paid = 0;
   let turn = '';
   setInterval(() => {
     if (document.querySelector('.results')) return;
@@ -23,11 +24,21 @@ export function autoplay(): void {
       click('#deckb');
       return;
     }
+    // Something asks for cards of one's own first. Whoever has none that fit steps back.
+    if (document.querySelector('#act .btn.main:disabled')) {
+      const spare = document.querySelectorAll<HTMLButtonElement>('#hand .card:not(.sel)');
+      if (spare.length > 0 && paid++ < 12) spare[Math.floor(Math.random() * spare.length)]?.click();
+      else if (click('#act .btn:not(.main)')) paid = 0;
+      return;
+    }
+    paid = 0;
     // The turn clock is part of the line, so it is left out here.
     const status = (document.querySelector('#status')?.textContent ?? '').replace(/\d+ s$/, '');
     if (status !== turn) tried = 0;
     turn = status;
     if (/play|discard/.test(status) && status.startsWith('Your turn')) {
+      if (tried === 0 && !document.querySelector('.card.sel') && Math.random() < 0.3)
+        if (click('#train.open')) return;
       if (document.querySelector('.card.sel')) {
         if (document.querySelector('#act em')?.textContent.startsWith('Tap a player')) {
           if (click('.foe.aim')) return;
