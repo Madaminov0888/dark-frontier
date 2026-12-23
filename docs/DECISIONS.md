@@ -194,3 +194,50 @@ mode whose `players` include 2, with any expansions.
   go first.
 - Leaving, or missing 2 turns in a row, loses the duel. At a full table the computer finishes the hand
   instead.
+- Gus Hollander stays out for the same reason as Diego Salazar. With another turn after a red card he
+  won 74% of his computer duels.
+
+## 23. The expansions (2026-12-23)
+
+All eight expansions of the original game are in: Dodge City, High Noon, A Fistful of Cards, Wild West
+Show, Gold Rush, The Valley of Shadows, Armed & Dangerous and The Great Train Robbery. The host switches
+them on in the lobby, any mix of them, in every mode and in duels. The match keeps its mix from the start.
+
+**How it is built.** An expansion is a folder in `packages/game-content/src/expansions` with its cards,
+characters, events, railcars and words. `rules-for.ts` mixes the chosen ones into one set of rules. The
+engine never asks which expansion is on, only which card, character or event it meets, so mixes need no
+code of their own. It does have the parts they need: a list of things still to happen (`later`), nuggets
+and goods (`market`), load tokens (`loads`) and the train (`train`).
+
+**Mixing event decks.** High Noon and A Fistful of Cards are shuffled together. A match gets 12 of their
+events and one of their two final events. Wild West Show has its own pile next to them, so two events can
+count at once.
+
+**Sources.** The rules come from published rulebooks and card lists, for The Great Train Robbery the
+publisher's own rule sheet. The words are ours. These points need a check against real decks:
+
+- No source gave suits and values for Armed & Dangerous or The Great Train Robbery, so they are ours.
+- The rule sheet did not explain Cactus, Dragoon and eight railcars (Baggage, Cattle Truck, Coal
+  Hopper, Dining, Mail, Observation, Passenger and Prisoner), nor the health of the characters. Those
+  come from less certain sources or are our reading.
+- Two newer High Noon cards, Handcuffs and New Identity, are not built.
+
+**Where we made our own choice:**
+
+- High Noon and the shows: Gag allows 2 cards a turn. Brawl cannot be dodged. Dorothy Rage happens once
+  a turn. Bone Orchard deals new roles only in the classic mode.
+- Gold Rush: goods that end a turn skip the hand limit. Vernon cannot repeat a BANG!, a dodge or a card
+  with an extra cost.
+- Armed & Dangerous: load tokens are paid from the character first, then from the card that is used,
+  then from the fullest gear. Red Callahan moves one token at a time, twice a turn. The card called Scout
+  has a new name, because the original one is offensive.
+- The Great Train Robbery: a line has at least 4 stations. Boone Mercer pays for up to 3 railcars a turn.
+  The original has no limit, but railcars can pay for each other, and in 5 of 8,864 computer matches at
+  full tables his turn never ended.
+- A ghost made by the locomotive does not count for winning.
+
+**Tests.** Each expansion has its own rule tests, and whole matches check after every step that no card,
+nugget, good or token is lost and that no shot goes too far. A separate trial played 59,256 computer
+matches with single expansions, all of them and random mixes, in every mode for 2 to 8 players. All of
+them ended without an error. In duels the characters win between 23% (Pieter Vos, who has to give up cards for
+nuggets) and 68%. The base game alone already ranges from 36% to 68%, so nobody else was left out.

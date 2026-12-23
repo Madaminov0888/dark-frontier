@@ -5,7 +5,7 @@ export const characters = {
   many_cars: {
     name: 'Boone Mercer',
     health: 4,
-    text: 'May take as many railcars in a turn as they can pay for.',
+    text: 'May pay for up to 3 railcars in a turn.',
   },
   pass_shot: {
     name: 'Ellis Wren',

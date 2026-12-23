@@ -394,8 +394,9 @@ const GEAR: ReadonlySet<CardEffect> = new Set([
 export const DUEL_PLAYERS = 2;
 
 /**
- * Cards and characters that would do nothing with 2 players, or work for only one of them. Drawing 2
- * more cards with 5 health wins about 3 in 4 duels, so that character stays at the full table too.
+ * Cards and characters that would do nothing with 2 players, or work for only one of them. Two
+ * characters win about 3 in 4 duels, so they stay at the full table too: the one that draws 2 more
+ * cards with 5 health, and the one that takes another turn after a red card.
  */
 const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
   'heal',
@@ -409,6 +410,7 @@ const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
   'sip_along',
   'big_body',
   'draw_bare',
+  'red_again',
   'ghost_car',
   'pass_shot',
   'spare_one',

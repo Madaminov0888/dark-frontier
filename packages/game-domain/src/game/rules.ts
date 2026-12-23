@@ -1,4 +1,4 @@
-import { isRailcar, type Station } from '../content/train';
+import { CARS, isRailcar, type Station } from '../content/train';
 import {
   boostOf,
   chargeCost,
@@ -798,11 +798,17 @@ const paysAt = (s: GameState, station: Station, id: number): boolean => {
   }
 };
 
+/**
+ * How many railcars a player pays for in one turn. The original gives one character no limit, but
+ * railcars can pay for each other and hand out more railcars, so such a turn might never end.
+ */
+const ridesFor = (s: GameState, p: PlayerState): number => (has(s, p, 'many_cars') ? CARS : 1);
+
 /** What each railcar costs the player whose turn it is. `ahead` looks at the next stop. */
 export function faresFor(s: GameState, p: PlayerState, ahead = 0): Fare[] {
   const { train } = s;
   if (!train) return [];
-  const rides = train.taken < 1 || train.free || has(s, p, 'many_cars');
+  const rides = train.free || train.taken < ridesFor(s, p);
   return train.cars.map((id, car): Fare => {
     const station = train.stations[train.at + ahead - 1 - car] ?? null;
     const { effect } = cardOf(s, id);
@@ -841,8 +847,7 @@ export function faresFor(s: GameState, p: PlayerState, ahead = 0): Fare[] {
 /** Whether the player may move the train now: once a turn, before taking a railcar they can pay. */
 export function canAdvance(s: GameState, p: PlayerState): boolean {
   const { train } = s;
-  if (!train || train.moved || train.free || (train.taken > 0 && !has(s, p, 'many_cars')))
-    return false;
+  if (!train || train.moved || train.free || train.taken >= ridesFor(s, p)) return false;
   // At the end of the line there is a new train, and nobody owes anything for the old one.
   return train.at + 1 >= train.stations.length || faresFor(s, p, 1).some((f) => !f.blocked);
 }

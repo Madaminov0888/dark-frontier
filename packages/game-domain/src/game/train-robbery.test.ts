@@ -361,10 +361,11 @@ describe('railcars', () => {
 });
 
 describe('characters', () => {
-  it('takes several railcars', () => {
-    const s = rail([{ character: 'many_cars', hand: ['shot', 'shot'] }, {}]);
-    const next = board(s, 0, [find(s, 0, 'shot')]).state;
-    expect(code(() => board(next, 0, [find(next, 0, 'shot')]))).toBe('allowed');
+  it('takes up to 3 railcars', () => {
+    let s = rail([{ character: 'many_cars', hand: ['shot', 'shot', 'shot', 'shot'] }, {}]);
+    const pay = () => board(s, 0, [find(s, 0, 'shot')]);
+    for (let i = 0; i < 3; i++) s = pay().state;
+    expect(code(pay)).not.toBe('allowed');
   });
   it('pays nothing for the first', () => {
     const s = rail([{ character: 'free_ride' }, {}]);
