@@ -1,4 +1,5 @@
 import { picture } from '../../design/design';
+import { useScreen } from '../../ui/screen';
 import { Button, Icon } from '../../ui/ui';
 
 export function Menu({
@@ -19,9 +20,10 @@ export function Menu({
   onBook: () => void;
   onSettings: () => void;
 }) {
+  const { wide } = useScreen();
   return (
     <section className="screen menu">
-      <img className="bg" src={picture('town')} alt="" />
+      <img className="bg" src={picture(wide ? 'town-wide' : 'town')} alt="" />
       <header>
         <h1>Dark Frontier</h1>
         <p>Trust the cards. Not the company.</p>

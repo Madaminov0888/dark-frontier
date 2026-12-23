@@ -13,5 +13,8 @@ used. The fonts, Rye and Alegreya Sans, are open source (SIL Open Font License) 
 Run `scripts/sync-art.py` with the folders of the prototype and the portraits. It resizes them for
 phones and rewrites the manifest. It needs Python with Pillow.
 
+The pictures that end in `-wide` are for computers. They are drawn at their final size, and the script
+keeps them.
+
 Do not add an asset whose license is unclear. For generated art, record the prompt and revision. The
 official game's art, logo and card design are not used.

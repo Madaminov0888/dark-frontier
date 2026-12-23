@@ -3,6 +3,7 @@ import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
 import type { MemberView, Person } from '@dark-frontier/shared-contracts';
 import { face, gearNote, picture } from '../../design/design';
 import { Avatar } from '../../ui/people';
+import { useScreen } from '../../ui/screen';
 import { Icon, Pips } from '../../ui/ui';
 import { cardName, roleName } from './words';
 
@@ -19,6 +20,7 @@ export function Mine({
   onSelf: () => void;
   onRole: () => void;
 }) {
+  const { wide } = useScreen();
   const weapon = p.gear.find((c) => weaponRange(c.effect) !== undefined);
   const others = p.gear.filter((c) => c !== weapon);
   const { name, range } = basePack.startingWeapon;
@@ -46,7 +48,7 @@ export function Mine({
         aria-label={person ? person.name : 'Your character'}
         onClick={onSelf}
       >
-        <img src={face(p.character)} alt="" />
+        <img src={wide ? window.Cards.person(p.character) : face(p.character)} alt="" />
       </button>
       <div>
         <b>
@@ -75,7 +77,7 @@ export function Mine({
       <ul className="rig">
         {rows.map((row) => (
           <li key={row.key}>
-            <button type="button" onClick={onSelf}>
+            <button type="button" title={row.note} onClick={onSelf}>
               <img src={picture(`card-${row.art}`)} alt="" />
               <span>
                 <b>{row.name}</b>

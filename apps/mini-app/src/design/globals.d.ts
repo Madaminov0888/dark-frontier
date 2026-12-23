@@ -12,6 +12,8 @@ export interface CardPainter {
   person(id: CharacterEffect): string;
   /** A small canvas for the table. The back when `id` is empty. */
   small(id?: CardEffect, pip?: string): HTMLCanvasElement;
+  /** The same, large enough for the table on wide screens. */
+  large(id?: CardEffect, pip?: string): HTMLCanvasElement;
 }
 
 export interface SoundSettings {

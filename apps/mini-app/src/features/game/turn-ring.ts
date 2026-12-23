@@ -15,11 +15,24 @@ type Box = readonly [number, number, number, number];
  * Every arrow looks for the free space between two seats, so it never covers a face, gear or
  * health. Returns the inside of an SVG with the table's size.
  */
-export function drawRing(width: number, height: number, seats: RingSeat[], taken: Box[]): string {
+export function drawRing(
+  width: number,
+  height: number,
+  seats: RingSeat[],
+  taken: Box[],
+  wide = false,
+): string {
   const boxes: Box[] = [
     ...taken,
-    [width / 2 - 72, height * 0.6 - 44, width / 2 + 72, height * 0.6 + 44],
-    [width / 2 - 88, height - 50, width / 2 + 88, height],
+    ...(wide
+      ? ([
+          [width * 0.4, height * 0.33, width * 0.6, height * 0.55],
+          [0, height * 0.71, width, height],
+        ] as Box[])
+      : ([
+          [width / 2 - 72, height * 0.6 - 44, width / 2 + 72, height * 0.6 + 44],
+          [width / 2 - 88, height - 50, width / 2 + 88, height],
+        ] as Box[])),
   ];
   const free = (x: number, y: number, margin: number) =>
     x >= 12 &&

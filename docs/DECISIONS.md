@@ -140,3 +140,12 @@ A Mustang works one way: its owner is harder to reach, but still shoots at the n
 looked like a bug, so a player's page now says who can shoot whom and why, and aiming a shot shows the
 weapon's reach. `playthrough.test.ts` measures every shot of its matches with a second, separate
 distance rule.
+
+## 21. A second layout for computers (2026-12-23)
+
+A wide window used to show the phone screens inside a frame. Now the game fills any window and has two
+layouts. `src/ui/screen.ts` decides which one fits (at least 760 pixels wide and wider than tall), puts
+the class `wide` on the page and sets `--u`, one unit of a 1440 by 860 drawing. The wide layout is
+measured in that unit, so it looks the same on a small laptop and a large screen. Its styles are in
+`design/wide.css`, and the phone's styles are untouched. The two layouts share every component and all
+game code. Only places, sizes and pictures differ, and changing the window's size in a match is safe.

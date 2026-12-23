@@ -65,6 +65,10 @@ def main() -> None:
         save(f"who-{effect}", image.resize((560, 700), Image.LANCZOS), "portrait", "character card")
         save(f"face-{effect}", image.crop(FACE).resize((240, 252), Image.LANCZOS), "portrait", "seats")
 
+    # The wide backgrounds are drawn at their final size, so they stay as they are.
+    before = json.loads((OUT / "assets-manifest.json").read_text())["assets"]
+    assets |= {key: entry for key, entry in before.items() if key.endswith("-wide")}
+
     text = json.dumps({"version": 1, "assets": assets}, indent=2)
     (OUT / "assets-manifest.json").write_text(text + "\n")
 

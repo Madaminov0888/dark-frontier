@@ -6,7 +6,7 @@ const BETWEEN_CARDS_MS = 130;
 /** Long enough to read a checked card before anything comes of it. */
 export const REVEAL_MS = 1_000;
 /** The viewer sits below the table, so shots at them land on its edge. */
-const onTable = ([x, y]: Spot): Spot => [x, Math.min(y, 0.93)];
+const EDGE = { phone: 0.93, wide: 0.68 };
 
 /** Turns events into card flights and shots. `shooter` is who attacked last, before these events. */
 export function animate(
@@ -14,7 +14,9 @@ export function animate(
   events: ViewEvent[],
   spot: (seat: number) => Spot,
   shooter: number | null,
+  wide: boolean,
 ): number | null {
+  const onTable = ([x, y]: Spot): Spot => [x, Math.min(y, wide ? EDGE.wide : EDGE.phone)];
   let source = shooter;
   let wait = 0;
   const later = (run: () => void, gap = BETWEEN_CARDS_MS) => {

@@ -2,12 +2,15 @@ import type { Card } from '@dark-frontier/game-domain';
 import 'pixi.js/unsafe-eval';
 import { Application, Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { picture, pip } from '../design/design';
+import { shapeOf } from '../ui/screen';
 
 /** A place on the table as fractions of its width and height. */
 export type Spot = readonly [number, number];
-const DECK: Spot = [0.4, 0.6];
-const PILE: Spot = [0.6, 0.6];
-const CARD = { width: 58, height: 81 };
+const PHONE = { deck: [0.4, 0.6], pile: [0.6, 0.6], card: 58 } as const;
+/** Keep the deck's place equal to `.wide #deckb` in wide.css. */
+const WIDE = { deck: [0.455, 0.44], pile: [0.545, 0.44], card: 96 } as const;
+/** The wide table: its middle and size as fractions of the window. */
+const OVAL = { x: 0.5, y: 0.44, width: 0.76, height: 0.66 };
 
 interface Motion {
   t: number;
@@ -29,7 +32,8 @@ const still = () =>
   document.documentElement.classList.contains('still') ||
   matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export async function mountTableScene(host: HTMLElement): Promise<TableScene> {
+export async function mountTableScene(host: HTMLElement, wide = false): Promise<TableScene> {
+  const places = wide ? WIDE : PHONE;
   const tokens = getComputedStyle(host);
   const color = (token: string) => tokens.getPropertyValue(token).trim();
   const app = new Application();
@@ -44,15 +48,23 @@ export async function mountTableScene(host: HTMLElement): Promise<TableScene> {
   app.canvas.setAttribute('aria-hidden', 'true');
 
   const root = new Container();
-  const wood = new Sprite(await Assets.load<Texture>(picture('table')));
+  const wood = new Sprite(await Assets.load<Texture>(picture(wide ? 'planks-wide' : 'table')));
   wood.anchor.set(0.5);
+  const oval = wide ? new Sprite(await Assets.load<Texture>(picture('table-wide'))) : null;
+  oval?.anchor.set(0.5);
+  const shadow = new Graphics();
+  if (oval)
+    for (let i = 5; i; i--)
+      shadow.ellipse(0, 0, 480 + i * 9, 480 + i * 12).fill({ color: color('--ink'), alpha: 0.2 });
   const glow = new Graphics();
   for (let i = 6; i; i--)
     glow.ellipse(0, 0, 46 * i, 40 * i).fill({ color: color('--glow'), alpha: 0.028 });
   const deck = new Container();
   const pile = new Container();
   const effects = new Container();
-  root.addChild(wood, glow, pile, deck);
+  root.addChild(wood, shadow);
+  if (oval) root.addChild(oval);
+  root.addChild(glow, pile, deck);
   app.stage.addChild(root);
 
   const textures = new Map<string, Texture>();
@@ -61,13 +73,17 @@ export async function mountTableScene(host: HTMLElement): Promise<TableScene> {
     let texture = textures.get(key);
     if (!texture) {
       texture = Texture.from(
-        card ? window.Cards.small(card.effect, pip(card)) : window.Cards.small(),
+        wide
+          ? window.Cards.large(card?.effect, card ? pip(card) : undefined)
+          : window.Cards.small(card?.effect, card ? pip(card) : undefined),
+        // Not shared: a resized window replaces this scene, and the old one destroys its textures.
+        true,
       );
       textures.set(key, texture);
     }
     const sprite = new Sprite(texture);
     sprite.anchor.set(0.5);
-    sprite.setSize(CARD.width, CARD.height);
+    sprite.setSize(places.card, places.card * 1.4);
     return sprite;
   };
   for (let i = 0; i < 4; i++) {
@@ -92,15 +108,30 @@ export async function mountTableScene(host: HTMLElement): Promise<TableScene> {
     motions.push({ t: 0, seconds, step, end });
   };
   const at = (spot: Spot | 'deck' | 'pile'): [number, number] => {
-    const [x, y] = spot === 'deck' ? DECK : spot === 'pile' ? PILE : spot;
+    const [x, y] = spot === 'deck' ? places.deck : spot === 'pile' ? places.pile : spot;
     return [x * app.screen.width, y * app.screen.height];
   };
 
+  /** Cards and shots grow with the window on the wide table. */
+  let size = 1;
   const layout = () => {
     const { width, height } = app.screen;
     wood.position.set(width / 2, height / 2);
-    wood.scale.set(Math.max(width / 900, height / 1130));
+    wood.scale.set(
+      wide ? Math.max(width / 1920, height / 1200) : Math.max(width / 900, height / 1130),
+    );
     glow.position.set(width / 2, height / 2);
+    if (oval) {
+      oval.position.set(width * OVAL.x, height * OVAL.y);
+      oval.setSize(width * OVAL.width, height * OVAL.height);
+      shadow.position.set(width * OVAL.x, height * (OVAL.y + 0.018));
+      shadow.scale.set((width * OVAL.width) / 960, (height * OVAL.height) / 960);
+      glow.position.copyFrom(oval.position);
+      glow.scale.set(width / 700, height / 700);
+      size = shapeOf(width, height).unit;
+      deck.scale.set(size);
+      pile.scale.set(size);
+    }
     deck.position.set(...at('deck'));
     pile.position.set(...at('pile'));
   };
@@ -149,6 +180,7 @@ export async function mountTableScene(host: HTMLElement): Promise<TableScene> {
       const [x, y] = at(from);
       const [u, v] = at(to);
       sprite.position.set(x, y);
+      sprite.scale.set(sprite.scale.x * size);
       effects.addChild(sprite);
       move(
         0.42,
@@ -200,7 +232,7 @@ export async function mountTableScene(host: HTMLElement): Promise<TableScene> {
                 .lineTo(...b)
                 .stroke({ width, color: color(token) });
           }
-          star.scale.set(k < 0.3 ? 0 : Math.min(1.15, (k - 0.3) * 4));
+          star.scale.set(k < 0.3 ? 0 : Math.min(1.15, (k - 0.3) * 4) * (wide ? size * 1.4 : 1));
           star.alpha = k > 0.8 ? (1 - k) * 5 : 1;
           root.x = hit && !still() && k > 0.3 && k < 0.7 ? Math.sin(k * 90) * 4 : 0;
         },

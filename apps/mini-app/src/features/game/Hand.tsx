@@ -1,9 +1,12 @@
 import type { Card } from '@dark-frontier/game-domain';
 import { useEffect, useRef, useState } from 'react';
 import { pip } from '../../design/design';
+import { useScreen } from '../../ui/screen';
 import { cardName } from './words';
 
 const EDGE = 16;
+/** Keep equal to `--card` in wide.css. */
+const CARD_WIDE = 158;
 
 /** Somebody else's hand, as a watcher sees it. */
 export function ClosedHand({ count }: { count: number }) {
@@ -45,6 +48,8 @@ export function Hand({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, card: 118 });
+  const { wide, unit } = useScreen();
+  const cardWidth = wide ? CARD_WIDE * unit : size.card;
   useEffect(() => {
     if (!box.current) return;
     const observer = new ResizeObserver(([entry]) => {
@@ -58,8 +63,8 @@ export function Hand({
 
   const n = cards.length;
   const room = size.width - EDGE * 2;
-  const gap = n > 1 ? Math.min(size.card + 6, (room - size.card) / (n - 1)) : 0;
-  const start = EDGE + (room - (size.card + gap * (n - 1))) / 2;
+  const gap = n > 1 ? Math.min(cardWidth + 6, (room - cardWidth) / (n - 1)) : 0;
+  const start = EDGE + (room - (cardWidth + gap * (n - 1))) / 2;
 
   return (
     <div id="hand" ref={box}>
@@ -88,7 +93,7 @@ export function Hand({
               >
                 <img src={window.Cards.url(card.effect, pip(card))} alt="" draggable={false} />
               </button>
-              {answers === null && (on || i === n - 1 || gap >= size.card) && (
+              {answers === null && (on || i === n - 1 || gap >= cardWidth) && (
                 <span ref={place} className={`iw ${on ? 'sel' : ''}`} style={style}>
                   <button
                     type="button"

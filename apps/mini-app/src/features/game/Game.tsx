@@ -13,6 +13,7 @@ import type { TableScene } from '../../game-renderer/table-scene';
 import type { ClientState, RoomClient } from '../../net/client';
 import { useToast } from '../../ui/toast';
 import { AvatarStack, WatchersSheet } from '../../ui/people';
+import { useScreen } from '../../ui/screen';
 import { Button, Icon, IconButton, Sheet } from '../../ui/ui';
 import { InfoBook } from '../book/InfoBook';
 import { ChatSheet } from '../chat/ChatSheet';
@@ -93,6 +94,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const people = seats.map((s, i) => members[i] ?? { ...s, photo: null });
   const latest = useLatestLine(state, view, seats);
   const { said, add } = useSaid(latest);
+  const { wide } = useScreen();
 
   const { pending: w } = view;
   const clockKey = state.snapshot?.clock?.key ?? '';
@@ -134,12 +136,14 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         playSounds(events, now.view);
         const fate = logged.findLast((l) => l.event.type === 'fate');
         if (fate?.event.type === 'fate') setTurned({ cards: fate.event.cards, key: fate.seq });
-        const spot = (seat: number) => spotOf(seat, baseSeat(now.view), now.view.players.length);
-        if (scene.current) shooter.current = animate(scene.current, events, spot, shooter.current);
+        const spot = (seat: number) =>
+          spotOf(seat, baseSeat(now.view), now.view.players.length, wide);
+        if (scene.current)
+          shooter.current = animate(scene.current, events, spot, shooter.current, wide);
         const names = namesFor(now.view, now.seats);
         add(events.flatMap((e) => describe(e, now.view.you, names) ?? []));
       }),
-    [client, add],
+    [client, add, wide],
   );
 
   // Everyone hears the same ticks, whoever is being shot at and whatever they hold.
@@ -494,7 +498,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           </div>
         </Sheet>
       )}
-      <img hidden src={picture('dusk')} alt="" />
+      <img hidden src={picture(wide ? 'dusk-wide' : 'dusk')} alt="" />
     </section>
   );
 }

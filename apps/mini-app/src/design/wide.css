@@ -1,0 +1,575 @@
+/*
+ * The layout for computers. `src/ui/screen.ts` puts `wide` on the page when the window is wide enough,
+ * and sets `--u`: one unit of a 1440 by 860 drawing, so everything grows and shrinks with the window.
+ */
+
+/* The game fills any window. The prototype showed it inside a phone. */
+#stage {
+  display: block;
+}
+#phone {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Tall windows keep the phone's layout, with its contents in a column. */
+@media (min-width: 640px) {
+  html:not(.wide) :is(.grow, .foot, .top, .results, #mine, #act, #time, .sheet) {
+    padding-inline: max(16px, 50% - 290px);
+  }
+  html:not(.wide) .menu .acts {
+    width: 100%;
+    max-width: 440px;
+    margin-inline: auto;
+  }
+}
+
+.wide {
+  --dim: color-mix(in srgb, var(--ink) 78%, transparent);
+  --text: max(15px, calc(var(--u) * 18));
+  --small: max(13px, calc(var(--u) * 15.5));
+}
+.wide body {
+  font-size: var(--text);
+}
+.wide small {
+  font-size: var(--small);
+}
+.wide button:not(:disabled) {
+  cursor: pointer;
+}
+
+/* Menu: the title and buttons on the left, the rider and the sun on the right */
+.wide .menu {
+  justify-content: center;
+  align-items: flex-start;
+  gap: calc(var(--u) * 44);
+  padding: calc(var(--u) * 40) calc(var(--u) * 96);
+}
+.wide .menu .bg {
+  z-index: -2;
+  object-position: 72% 60%;
+}
+.wide .menu::before {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ink) 94%, transparent),
+    color-mix(in srgb, var(--ink) 78%, transparent) 30%,
+    transparent 62%
+  );
+}
+.wide .menu header {
+  text-align: left;
+}
+.wide .menu h1 {
+  font-size: calc(var(--u) * 104);
+  line-height: 0.95;
+  max-width: 6em;
+}
+.wide .menu header p {
+  margin-top: calc(var(--u) * 20);
+  font-size: max(17px, calc(var(--u) * 25));
+}
+.wide .menu .acts {
+  width: max(300px, calc(var(--u) * 430));
+  gap: calc(var(--u) * 14);
+}
+.wide .menu .acts .btn {
+  min-height: max(44px, calc(var(--u) * 62));
+  font-size: max(17px, calc(var(--u) * 22));
+}
+.wide .menu .acts .btn.big {
+  min-height: max(52px, calc(var(--u) * 82));
+  font-size: max(22px, calc(var(--u) * 35));
+}
+.wide .menu .row {
+  margin-top: calc(var(--u) * 12);
+}
+.wide .menu .row button {
+  font-size: var(--small);
+}
+@media (hover: hover) {
+  .wide .menu .row button:hover,
+  .wide .ib:hover {
+    color: var(--glow);
+  }
+  .wide .btn:not(.main, [disabled]):hover {
+    --b: color-mix(in srgb, var(--dark-rust) 80%, var(--sunset));
+  }
+}
+
+/* Lobby: the saloon fills the window, people at the bar, the house rules in a panel */
+.wide .lobby {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr) max(330px, calc(var(--u) * 440));
+}
+.wide .lobby .hero {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  z-index: -1;
+}
+.wide .lobby .hero > img {
+  object-position: 50% 12%;
+  width: calc(100% - max(330px, var(--u) * 440));
+}
+.wide .lobby .hero::after {
+  background: linear-gradient(
+    color-mix(in srgb, var(--ink) 80%, transparent),
+    transparent 26%,
+    transparent 48%,
+    color-mix(in srgb, var(--ink) 90%, transparent) 72%,
+    var(--ink)
+  );
+}
+.wide .lobby .over {
+  position: absolute;
+  inset: calc(var(--u) * 24) auto auto calc(var(--u) * 28);
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: calc(var(--u) * 18);
+}
+.wide .lobby .over h1 {
+  font-size: calc(var(--u) * 54);
+}
+.wide .lobby .hero {
+  z-index: 0;
+}
+.wide .lobby .scroll {
+  display: contents;
+}
+.wide .lobby .house {
+  grid-area: 1 / 2;
+  position: relative;
+  z-index: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: calc(var(--u) * 30) calc(var(--u) * 26);
+  background: var(--coal);
+}
+.wide .lobby .foot {
+  grid-area: 3 / 2;
+  position: relative;
+  z-index: 1;
+  padding: calc(var(--u) * 18) calc(var(--u) * 26) calc(var(--u) * 24);
+}
+.wide .lobby .bar {
+  grid-area: 1 / 1 / 4 / 2;
+  align-self: end;
+  position: relative;
+  z-index: 1;
+  max-height: 60%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 0 calc(var(--u) * 44) calc(var(--u) * 26);
+}
+.wide .sub {
+  font-size: max(20px, calc(var(--u) * 27));
+}
+.wide .lobby .seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 14) calc(var(--u) * 12);
+  padding-top: 8px;
+}
+.wide .seats li {
+  width: max(74px, calc(var(--u) * 102));
+}
+.wide .seats .av.big,
+.wide .seats .empty span {
+  width: max(62px, calc(var(--u) * 88));
+  height: max(62px, calc(var(--u) * 88));
+  font-size: max(28px, calc(var(--u) * 46));
+}
+.wide .lobby .talk {
+  grid-area: 2 / 2;
+  position: relative;
+  z-index: 1;
+  padding: 0 calc(var(--u) * 26) calc(var(--u) * 14);
+  background: var(--coal);
+}
+.wide .lobby .watchers {
+  margin: 0;
+}
+.wide .lobby .timer-row .seg {
+  flex-basis: 100%;
+}
+
+/* Reading pages sit in a column in front of the town */
+.wide .screen:not(.menu, .lobby, .results, .game) {
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--ink) 55%, transparent),
+      var(--coal) 26%,
+      var(--coal) 74%,
+      color-mix(in srgb, var(--ink) 55%, transparent)
+    ),
+    var(--town) 50% 60% / cover;
+}
+.wide .screen:not(.menu, .lobby, .results, .game) > :is(.top, .grow) {
+  width: 100%;
+  max-width: max(560px, calc(var(--u) * 760));
+  margin-inline: auto;
+}
+.wide .top {
+  padding-block: calc(var(--u) * 26) calc(var(--u) * 14);
+}
+.wide .top h1 {
+  font-size: max(25px, calc(var(--u) * 38));
+}
+
+/* Sheets become notices in the middle of the window */
+.wide .veil {
+  align-items: center;
+  justify-content: center;
+}
+.wide .sheet {
+  width: min(92%, max(430px, calc(var(--u) * 540)));
+  max-height: 86%;
+  padding: calc(var(--u) * 22) calc(var(--u) * 30) calc(var(--u) * 32);
+  clip-path: polygon(
+    0.6% 8px,
+    22% 2px,
+    51% 8px,
+    78% 0,
+    99.6% 7px,
+    100% 48%,
+    99.2% calc(100% - 6px),
+    70% 100%,
+    33% calc(100% - 7px),
+    1% 100%,
+    0 52%
+  );
+}
+.wide .sheet h2 {
+  font-size: max(24px, calc(var(--u) * 32));
+}
+.wide .chatlog {
+  height: min(46vh, calc(var(--u) * 440));
+}
+.wide .sheet.book {
+  width: min(94%, calc(var(--u) * 1080));
+  height: 88%;
+}
+.wide .shelf {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: calc(var(--u) * 14);
+}
+.wide .top2 {
+  grid-template-columns: calc(var(--u) * 340) 1fr;
+  gap: calc(var(--u) * 34);
+}
+.wide .page h3 {
+  font-size: max(25px, calc(var(--u) * 40));
+}
+.wide .turnp {
+  bottom: calc(var(--u) * -32);
+  margin: 16px calc(var(--u) * -30) calc(var(--u) * -32);
+  padding-inline: calc(var(--u) * 30);
+}
+
+/* Results: the winner's sunset on the right, the names on the left */
+.wide .results {
+  justify-content: center;
+  align-items: flex-start;
+  gap: calc(var(--u) * 34);
+  padding: calc(var(--u) * 40) calc(var(--u) * 80);
+  text-align: left;
+}
+.wide .results .bg {
+  z-index: -2;
+  height: 100%;
+  transform: none;
+  object-position: 80% 60%;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.wide .results::before {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ink) 94%, transparent),
+    color-mix(in srgb, var(--ink) 82%, transparent) 38%,
+    transparent 62%
+  );
+}
+.wide .results :is(header, .acts) {
+  width: calc(var(--u) * 600);
+}
+.wide .results h1 {
+  font-size: calc(var(--u) * 66);
+}
+.wide .results header p {
+  font-size: max(17px, calc(var(--u) * 24));
+}
+.wide .roster {
+  justify-content: flex-start;
+  padding-inline: 0;
+  background: none;
+  gap: calc(var(--u) * 16);
+}
+.wide .roster li {
+  width: calc(var(--u) * 126);
+  text-align: center;
+}
+.wide .roster img {
+  width: calc(var(--u) * 96);
+  height: calc(var(--u) * 101);
+}
+.wide .roster b {
+  font-size: var(--text);
+}
+
+/* The match: a round table across the whole window, one's own cards in front of it */
+.wide .game {
+  --card: calc(var(--u) * 158);
+  --side: calc(var(--u) * 396);
+}
+.wide .game > :is(.gtop, #mine, #hand, #time, #act) {
+  position: absolute;
+  background: none;
+}
+.wide .game::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 36%;
+  pointer-events: none;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--ink) 92%, transparent) 62%);
+}
+.wide #table {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+}
+.wide #table::after {
+  box-shadow: inset 0 0 calc(var(--u) * 150) var(--ink);
+}
+.wide .gtop {
+  inset: 0 0 auto;
+  align-items: flex-start;
+  padding: calc(var(--u) * 20) calc(var(--u) * 22) 0 calc(var(--u) * 30);
+  pointer-events: none;
+}
+.wide .gtop button {
+  pointer-events: auto;
+}
+.wide #status b {
+  font-size: max(21px, calc(var(--u) * 32));
+}
+.wide #status small {
+  font-size: var(--small);
+}
+.wide .gtop .ib svg {
+  width: max(25px, calc(var(--u) * 30));
+  height: max(25px, calc(var(--u) * 30));
+}
+
+.wide #seats {
+  --s: calc(var(--u) / 1px * 1.55);
+}
+.wide #seats.n5 {
+  --s: calc(var(--u) / 1px * 1.45);
+}
+.wide #seats.n6 {
+  --s: calc(var(--u) / 1px * 1.35);
+}
+.wide .foe img {
+  width: 68px;
+  height: 71px;
+}
+.wide .foe .fg img {
+  width: 25px;
+  height: 33px;
+}
+.wide .foe .av img {
+  width: 100%;
+  height: 100%;
+}
+.wide .foe b.who {
+  font-size: 15px;
+}
+
+/* Keep the deck's place equal to WIDE in table-scene.ts. */
+.wide #deckb {
+  left: 45.5%;
+  top: 44%;
+  width: calc(var(--u) * 106);
+  height: calc(var(--u) * 146);
+}
+.wide #deckb span {
+  font-size: max(15px, calc(var(--u) * 21));
+}
+.wide .hush {
+  background: radial-gradient(
+    circle at 45.5% 44%,
+    transparent calc(var(--u) * 100),
+    color-mix(in srgb, var(--ink) 80%, transparent) calc(var(--u) * 330)
+  );
+}
+.wide #say {
+  bottom: auto;
+  top: 55.5%;
+  max-width: 40%;
+  font-size: max(15px, calc(var(--u) * 20));
+}
+.wide .turned {
+  bottom: 24%;
+}
+.wide .turned span {
+  width: calc(var(--u) * 210);
+}
+.wide .spread {
+  padding-bottom: 26vh;
+  gap: calc(var(--u) * 16);
+  background: radial-gradient(
+    color-mix(in srgb, var(--ink) 88%, transparent),
+    color-mix(in srgb, var(--ink) 60%, transparent)
+  );
+}
+.wide .spread p {
+  font: 400 max(20px, calc(var(--u) * 28)) var(--display);
+}
+.wide .spread button {
+  width: min(12%, var(--card));
+}
+
+/* Bottom left: the whole character card, health, role and gear */
+.wide #mine {
+  left: calc(var(--u) * 26);
+  bottom: calc(var(--u) * 22);
+  width: var(--side);
+  display: grid;
+  grid-template: auto 1fr / auto minmax(0, 1fr) auto;
+  gap: calc(var(--u) * 10) calc(var(--u) * 18);
+  padding: 0;
+  align-items: start;
+}
+.wide .mf {
+  grid-row: 1 / 3;
+}
+.wide .mf img {
+  width: var(--card);
+  height: auto;
+  aspect-ratio: 5/7;
+  box-shadow: 0 6px 18px var(--ink);
+}
+.wide #mine > div > b {
+  overflow: hidden;
+  font: 400 max(13px, calc(var(--u) * 23)) / 1.15 var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wide #mine .pips {
+  margin-top: calc(var(--u) * 7);
+  gap: 4px;
+}
+.wide #mine .pips i {
+  width: max(11px, calc(var(--u) * 17));
+  height: max(14px, calc(var(--u) * 22));
+}
+.wide .role svg {
+  width: max(17px, calc(var(--u) * 24));
+  height: max(17px, calc(var(--u) * 24));
+}
+.wide .role {
+  order: 0;
+  min-width: 0;
+  min-height: 0;
+}
+.wide #mine .rig {
+  grid-column: 2 / 4;
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: calc(var(--u) * 8);
+}
+.wide .rig button {
+  display: block;
+  width: calc(var(--u) * 72);
+  padding: 0;
+  text-align: center;
+}
+.wide .rig img {
+  width: 100%;
+  height: calc(var(--u) * 82);
+}
+.wide #mine .rig b {
+  margin-top: 4px;
+  font-size: max(11px, calc(var(--u) * 13.5));
+}
+.wide .rig small {
+  display: none;
+}
+.wide .rig .none {
+  display: grid;
+  width: calc(var(--u) * 100);
+  height: calc(var(--u) * 82);
+  min-height: 0;
+  padding: 0 6px;
+  text-align: center;
+  font-size: max(10px, calc(var(--u) * 14));
+  line-height: 1.1;
+}
+
+/* Bottom middle: the hand */
+.wide #hand {
+  left: calc(var(--side) + var(--u) * 40);
+  right: calc(var(--side) + var(--u) * 10);
+  bottom: calc(var(--u) * 12);
+  height: calc(var(--card) * 1.4 + var(--u) * 26);
+}
+.wide :is(.card, .iw) {
+  top: calc(var(--u) * 10);
+  width: var(--card);
+  height: calc(var(--card) * 1.4);
+}
+.wide .card.shut {
+  left: calc(50% - var(--card) / 2 + var(--k) * var(--card) * 0.8 * var(--gap));
+}
+.wide :is(.card, .iw).sel {
+  transform: translateY(calc(var(--u) * -34)) scale(1.12);
+}
+/* The button keeps its size to tap, and its mark follows the card. */
+.wide #hand .info i {
+  width: max(19px, calc(var(--u) * 27));
+  height: max(19px, calc(var(--u) * 27));
+  font-size: max(12px, calc(var(--u) * 17));
+}
+@media (hover: hover) {
+  .wide #hand > span:hover :is(.card, .iw):not(.sel, .shut) {
+    transform: translateY(calc(var(--u) * -20)) rotate(var(--r));
+  }
+}
+
+/* Bottom right: the clock, what to do, and its button */
+.wide #time {
+  right: calc(var(--u) * 26);
+  bottom: calc(var(--u) * 180);
+  width: calc(var(--side) - var(--u) * 40);
+  padding: 0;
+}
+.wide #act {
+  right: calc(var(--u) * 26);
+  bottom: calc(var(--u) * 22);
+  width: calc(var(--side) - var(--u) * 40);
+  height: calc(var(--u) * 150);
+  min-height: 0;
+  padding: 0;
+  gap: calc(var(--u) * 10) calc(var(--u) * 14);
+  align-content: flex-start;
+}
+.wide #act :is(p, em) {
+  flex: 1 0 100%;
+  font-size: max(14px, calc(var(--u) * 18));
+}
+.wide #act .ct.big + p {
+  flex: 1;
+}
+.wide #act .btn {
+  flex: 1;
+  min-height: max(40px, calc(var(--u) * 58));
+}

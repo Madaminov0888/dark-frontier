@@ -58,7 +58,7 @@ return{
   await Promise.race([Promise.all([document.fonts.load('40px Rye'),document.fonts.load('700 40px "Alegreya Sans"'),document.fonts.load('500 40px "Alegreya Sans"')]).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
   await Promise.all([...Object.keys(A).filter(k=>/^(card|who)-/.test(k)&&k!=='card-back'&&k!=='card-frame'&&!A[k].lazy).map(async k=>art[k]=await get(A[k].path)),get(A['card-frame'].path).then(i=>frame=i)]);
   blueFrame=gearFrame();
-  const b=back();cache.set('back-small',shrink(b,124));backUrl=link(shrink(b,300))},
+  const b=back();cache.set('back-small',shrink(b,124));cache.set('back-large',shrink(b,300));backUrl=link(shrink(b,300))},
  // Art that only the info book needs
  load:()=>Promise.all(Object.keys(all).filter(k=>all[k].lazy&&!art[k]).map(async k=>{const i=new Image();i.src=all[k].path;await i.decode();art[k]=i})),
  get backUrl(){return backUrl},
@@ -67,4 +67,6 @@ return{
  add:async(k,p)=>{if(art['who-'+k])return;const i=new Image();i.src=p;await i.decode();art['who-'+k]=i},
  whole:(id,pip,plain)=>kept((plain?'b':'w')+key(id,pip),()=>link(front(id,pip,true,plain))),
  person:k=>kept('p'+k+DATA.characters[k].name+DATA.characters[k].text,()=>link(person(k))),
- small:(id,pip)=>id?kept('s'+key(id,pip),()=>shrink(front(id,pip),124)):cache.get('back-small')}})();
+ small:(id,pip)=>id?kept('s'+key(id,pip),()=>shrink(front(id,pip),124)):cache.get('back-small'),
+ // Beta only: the same for the larger table on wide screens.
+ large:(id,pip)=>id?kept('l'+key(id,pip),()=>shrink(front(id,pip),300)):cache.get('back-large')}})();

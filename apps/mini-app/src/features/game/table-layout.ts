@@ -30,16 +30,46 @@ const SPOTS: Record<number, Spot[]> = {
     [0.88, 0.8],
   ],
 };
+/** The same around the wide table, where the viewer's cards take the bottom quarter. */
+const WIDE_SPOTS: Record<number, Spot[]> = {
+  3: [
+    [0.13, 0.45],
+    [0.5, 0.15],
+    [0.87, 0.45],
+  ],
+  4: [
+    [0.13, 0.54],
+    [0.29, 0.18],
+    [0.71, 0.18],
+    [0.87, 0.54],
+  ],
+  5: [
+    [0.13, 0.56],
+    [0.23, 0.2],
+    [0.5, 0.15],
+    [0.77, 0.2],
+    [0.87, 0.56],
+  ],
+  6: [
+    [0.13, 0.6],
+    [0.14, 0.27],
+    [0.375, 0.15],
+    [0.625, 0.15],
+    [0.86, 0.27],
+    [0.87, 0.6],
+  ],
+};
 const OFF_TABLE: Spot = [0.5, 1.05];
 const ACROSS: Spot = [0.5, 0.235];
 
-/** The place of a seat on the viewer's own table. The viewer sits just below its edge. */
 /** The seat at the bottom edge: the viewer's own, or the first one for a watcher. */
 export const baseSeat = (view: Pick<GameView, 'you'>): number => view.you ?? 0;
 
-export function spotOf(seat: number, you: number, players: number): Spot {
+/** The place of a seat on the viewer's own table. The viewer sits just below its edge. */
+export function spotOf(seat: number, you: number, players: number, wide: boolean): Spot {
   if (seat === you) return OFF_TABLE;
-  return SPOTS[players - 1]?.[((seat - you + players) % players) - 1] ?? ACROSS;
+  const spots = wide ? WIDE_SPOTS : SPOTS;
+  return spots[players - 1]?.[((seat - you + players) % players) - 1] ?? ACROSS;
 }
 
 /** Seats in turn order, starting after the viewer. */
@@ -47,7 +77,8 @@ export const othersFrom = (you: number, players: number): number[] =>
   Array.from({ length: players - 1 }, (_, i) => (you + 1 + i) % players);
 
 /** Gear hangs on the side of the seat that has room. */
-export function gearSide([x, y]: Spot, players: number): string {
+export function gearSide([x, y]: Spot, players: number, wide: boolean): string {
+  if (wide) return x > 0.5 ? 'l' : '';
   const full = players === 7;
   const left = x > 0.5 !== (full && y < 0.25);
   return `${left ? 'l' : ''} ${full && y === 0.42 ? 'lo' : ''}`;
