@@ -1,10 +1,14 @@
-import { library } from '@dark-frontier/game-content';
+import { expansions, library } from '@dark-frontier/game-content';
 import {
+  isDelayed,
   isGear,
+  shotRange,
+  stopsShot,
   weaponRange,
   type Card,
   type CardEffect,
   type CharacterEffect,
+  type PackId,
 } from '@dark-frontier/game-domain';
 import { z } from 'zod';
 import './cards.js';
@@ -18,26 +22,50 @@ const GEAR_NOTE: Partial<Record<CardEffect, { mark: string; note: string }>> = {
   barrel: { mark: '♥', note: 'May stop a shot' },
   jail: { mark: '×', note: 'May skip your turn' },
   dynamite: { mark: '!', note: 'May deal 3 damage' },
+  hideout: { mark: '+1', note: 'Others see you 1 further' },
+  binoculars: { mark: '−1', note: 'You see others 1 closer' },
+  canteen: { mark: '♥', note: 'Regain 1 health' },
+  pony_express: { mark: '3', note: 'Draw 3 cards' },
+  conestoga: { mark: '↙', note: 'Take a card' },
+  can_can: { mark: '×', note: 'Discard a card' },
+  howitzer: { mark: '•••', note: 'Shoots everyone' },
   weapon_rapid: { mark: '1+', note: 'Range 1, no shot limit' },
 };
 /** The tiny tag on a gear card at the table. */
 export const gearMark = (effect: CardEffect) =>
-  GEAR_NOTE[effect]?.mark ?? String(weaponRange(effect) ?? '');
-export const gearNote = (effect: CardEffect) =>
-  GEAR_NOTE[effect]?.note ?? `Range ${String(weaponRange(effect) ?? 1)}`;
+  GEAR_NOTE[effect]?.mark ??
+  (stopsShot(effect)
+    ? '◆'
+    : shotRange(effect) !== undefined
+      ? '•'
+      : String(weaponRange(effect) ?? ''));
+export function gearNote(effect: CardEffect): string {
+  const range = shotRange(effect);
+  if (stopsShot(effect)) return 'Stops a shot';
+  if (range === 'reach') return 'Shoots in weapon range';
+  if (range !== undefined && !GEAR_NOTE[effect])
+    return Number.isFinite(range) ? `Shoots at distance ${String(range)}` : 'Shoots anyone';
+  return GEAR_NOTE[effect]?.note ?? `Range ${String(weaponRange(effect) ?? 1)}`;
+}
 
 window.DATA = {
   characters: library.characters,
   cards: Object.fromEntries(
     Object.entries(library.cards).map(([effect, words]) => [
       effect,
-      { ...words, gear: isGear(effect as CardEffect), kind: kindOf(effect as CardEffect) },
+      {
+        ...words,
+        gear: isGear(effect as CardEffect),
+        later: isDelayed(effect as CardEffect),
+        kind: kindOf(effect as CardEffect),
+      },
     ]),
   ),
 };
 
 function kindOf(effect: CardEffect): string {
   if (weaponRange(effect) !== undefined) return 'Weapon';
+  if (isDelayed(effect)) return 'Gear for a later turn';
   return isGear(effect) ? 'Gear' : 'Action';
 }
 
@@ -49,7 +77,7 @@ export const pipText = (card: Card) =>
   `${FACES[card.rank] ?? String(card.rank)}${SUITS[card.suit]}`;
 
 const manifestSchema = z.object({
-  assets: z.record(z.string(), z.object({ path: z.string() })),
+  assets: z.record(z.string(), z.object({ path: z.string(), expansion: z.boolean().optional() })),
 });
 let assets: z.infer<typeof manifestSchema>['assets'] = {};
 
@@ -69,7 +97,9 @@ async function load(): Promise<void> {
   const response = await fetch('assets-manifest.json');
   if (!response.ok) throw new Error('No asset manifest');
   assets = manifestSchema.parse(await response.json()).assets;
-  const early = Object.entries(assets).filter(([key]) => key.startsWith('card-'));
+  const early = Object.entries(assets).filter(
+    ([key, asset]) => key.startsWith('card-') && !asset.expansion,
+  );
   await window.Cards.init(Object.fromEntries(early), (effect) => `card-${effect}`);
   const { style } = document.documentElement;
   style.setProperty('--town', `url(${new URL(picture('town-wide'), document.baseURI).href})`);
@@ -79,3 +109,12 @@ async function load(): Promise<void> {
 /** Portraits are large, so only the ones at the table are fetched. */
 export const loadCharacter = (character: CharacterEffect) =>
   window.Cards.add(character, picture(`who-${character}`));
+
+/** The pictures of the expansions in a match, or of every expansion for the info book. */
+export const loadExpansions = (packs?: readonly PackId[]) =>
+  Promise.allSettled(
+    expansions
+      .filter((e) => !packs || packs.includes(e.manifest.id))
+      .flatMap((e) => [...new Set(e.deck.map((card) => card.effect))])
+      .map((effect) => window.Cards.addCard(effect, picture(`card-${effect}`))),
+  );

@@ -421,6 +421,48 @@
   color: var(--glow);
 }
 
+/* Gear that is used up on a later turn is green, and glows once it is ready. */
+.foe .fg .later img,
+.rig li.later:not(.none) img {
+  border-color: var(--later);
+}
+.fg .later u {
+  background: var(--later-deep);
+}
+.rig li.ready button {
+  animation: ready 2.4s ease-in-out infinite;
+}
+.rig li.ready img {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 0 0 4px var(--glow);
+}
+.rig li.on button {
+  animation: none;
+  background: var(--dark-rust);
+  outline: 3px solid var(--glow);
+}
+@keyframes ready {
+  50% {
+    filter: brightness(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rig li.ready button {
+    animation: none;
+  }
+}
+
+/* Two or seven others at the table. */
+#seats.n7 {
+  --s: 0.7;
+}
+@media (max-height: 700px) {
+  #seats.n7 {
+    --s: 0.62;
+  }
+}
+
 /* Game modes in the lobby */
 .sheet .pack[aria-pressed='true'] {
   background: var(--blood-red);

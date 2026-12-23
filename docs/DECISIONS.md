@@ -168,3 +168,23 @@ sides won about equally often. People play differently, so expect to change them
 each mode's file. The Legend holds at most 8 cards, because more do not fit in a hand on a phone.
 
 The covers are put together from approved pictures by `scripts/mode-covers.py`.
+
+## Duels for two (2026-12-23)
+
+The owner asked for a one on one duel with a friend, like the end of a full game, that works with the
+base game, the expansions and our own modes. So a duel is not a mode. It is a room with 2 seats, in any
+mode whose `players` include 2, with any expansions.
+
+- In the classic mode it is the Sheriff against the Renegade, the last two of a full game, with both
+  roles open.
+- Nobody has extra health. Whoever goes second starts with 1 more card. In 4,000 duels between
+  computer players with the base game, whoever went first won 56% in the classic mode and 52% in Last
+  One Standing. In earlier trials equal hands gave them about 73%, and the Sheriff's usual extra health
+  about 90%. People play differently, so these are a guide only.
+- Beer, Jail and the character who takes a fallen player's cards stay out, because they do nothing with
+  2 players or work for only one side. The list is `NOT_IN_DUELS` in
+  `packages/game-domain/src/content/effects.ts`.
+- A duel starts when both people are ready. The room counts who won how many, and they take turns to
+  go first.
+- Leaving, or missing 2 turns in a row, loses the duel. At a full table the computer finishes the hand
+  instead.

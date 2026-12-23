@@ -1,4 +1,10 @@
-import type { Card, CardEffect, GameView, PlayerView } from '@dark-frontier/game-domain';
+import {
+  isDelayed,
+  type Card,
+  type CardEffect,
+  type GameView,
+  type PlayerView,
+} from '@dark-frontier/game-domain';
 import type { MemberView, Person } from '@dark-frontier/shared-contracts';
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { face, gearMark, picture, pip } from '../../design/design';
@@ -244,7 +250,7 @@ function Foe({
 
 function GearTag({ effect }: { effect: CardEffect }) {
   return (
-    <i title={cardName(effect)}>
+    <i title={cardName(effect)} className={isDelayed(effect) ? 'later' : ''}>
       <img src={picture(`card-${effect}`)} alt="" />
       <u>{gearMark(effect)}</u>
     </i>

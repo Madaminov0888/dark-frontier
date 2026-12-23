@@ -216,7 +216,15 @@ export function actingSeat(s: GameState): number | null {
   return s.pending?.target ?? s.turn;
 }
 
-const KEEP: Record<string, number> = { dodge: 9, heal: 8, shot: 6, mass_shot: 7, duel: 5 };
+const KEEP: Record<string, number> = {
+  dodge: 9,
+  dodge_draw: 9,
+  heal: 8,
+  whisky: 5,
+  shot: 6,
+  mass_shot: 7,
+  duel: 5,
+};
 
 /** The least useful hand card, for a computer player's discards. */
 export function weakestCard(view: GameView): number {

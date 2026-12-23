@@ -6,7 +6,7 @@ import {
   type Role,
 } from '@dark-frontier/game-domain';
 import { useEffect, useState } from 'react';
-import { loadCharacter } from '../../design/design';
+import { loadCharacter, loadExpansions } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { rulesOfPlay, tips } from './tips';
 
@@ -54,7 +54,10 @@ export function InfoBook({ start, onClose }: { start?: Entry | undefined; onClos
 
   useEffect(() => {
     let gone = false;
-    void Promise.allSettled(keys(characters).map(loadCharacter)).then(() => {
+    void Promise.all([
+      loadExpansions(),
+      Promise.allSettled(keys(characters).map(loadCharacter)),
+    ]).then(() => {
       if (!gone) setPainted(true);
     });
     return () => {
@@ -78,7 +81,7 @@ export function InfoBook({ start, onClose }: { start?: Entry | undefined; onClos
           </button>
         ))}
       </div>
-      {chapter === 'characters' && !painted ? (
+      {(chapter === 'characters' || chapter === 'cards') && !painted ? (
         <p className="hint">Opening the book</p>
       ) : entry ? (
         <Page

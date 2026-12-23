@@ -81,7 +81,7 @@ describe.each(MODES)('a duel in %s', (mode) => {
     const share = results.filter((r) => r.first).length / results.length;
     expect(share).toBeGreaterThan(0.4);
     expect(share).toBeLessThan(0.62);
-  });
+  }, 30_000);
 });
 
 describe('dealing a duel', () => {

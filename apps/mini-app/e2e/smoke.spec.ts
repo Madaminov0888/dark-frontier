@@ -21,8 +21,11 @@ test('practice starts a game with its PixiJS table and no errors', async ({ page
 
   // Tapping a card selects it, and tapping the table puts it back.
   const card = page.locator('#hand .card').last();
-  await card.tap({ position: { x: 60, y: 110 } });
-  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  // Taps on the hand wait while somebody picks from a General Store, so tap again after that.
+  await expect(async () => {
+    await card.tap({ position: { x: 60, y: 110 } });
+    await expect(card).toHaveAttribute('aria-pressed', 'true', { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await page.locator('#table').tap({ position: { x: 200, y: 150 } });
   await expect(card).toHaveAttribute('aria-pressed', 'false');
 

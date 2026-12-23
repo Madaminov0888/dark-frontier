@@ -1,0 +1,67 @@
+import type { Browser, Page } from '@playwright/test';
+
+/** Plays by itself, the way a hasty person would: shoots whenever it can and takes every hit. */
+export function autoplay(): void {
+  const click = (selector: string) => {
+    const node = document.querySelector<HTMLButtonElement>(`${selector}:not(:disabled)`);
+    node?.click();
+    return node !== null;
+  };
+  let tried = 0;
+  let turn = '';
+  setInterval(() => {
+    if (document.querySelector('.results')) return;
+    if (document.querySelector('.sheet')) {
+      if (!click('.sheet .list .btn')) click('.sheet [aria-label="Close"]');
+      return;
+    }
+    if (document.querySelector('.spread')) {
+      if (!click('#act .btn.main')) click('.spread button');
+      return;
+    }
+    if (document.querySelector('#deckb.beat')) {
+      click('#deckb');
+      return;
+    }
+    // The turn clock is part of the line, so it is left out here.
+    const status = (document.querySelector('#status')?.textContent ?? '').replace(/\d+ s$/, '');
+    if (status !== turn) tried = 0;
+    turn = status;
+    if (/play|discard/.test(status) && status.startsWith('Your turn')) {
+      if (document.querySelector('.card.sel')) {
+        if (document.querySelector('#act em')?.textContent.startsWith('Tap a player')) {
+          if (click('.foe.aim')) return;
+        } else if (click('#act .btn.main')) return;
+        click('.card.sel');
+        return;
+      }
+      const cards = document.querySelectorAll<HTMLButtonElement>('#hand .card');
+      const next = cards[tried++];
+      if (next) {
+        next.click();
+        return;
+      }
+      tried = 0;
+    }
+    click('#act .btn.main');
+  }, 60);
+}
+
+export async function guest(
+  browser: Browser,
+  errors: string[],
+  size: { width: number; height: number },
+) {
+  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return page;
+}
+
+export async function giveName(page: Page, name: string) {
+  await page.getByLabel('Your name').fill(name);
+  await page.getByRole('button', { name: 'Continue' }).tap();
+}

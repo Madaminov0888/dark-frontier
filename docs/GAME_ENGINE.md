@@ -19,6 +19,7 @@ abilities.
 - A character who turns over two cards for a fate test always gets the better one.
 - A healing card can answer a final hit, but not with 2 players left.
 - Losing your own duel gives nobody a reward or a penalty.
+- A match for 2 has its own rules, described under "Duels for two" in `DECISIONS.md`.
 
 ## Modes
 

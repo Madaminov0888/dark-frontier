@@ -1,5 +1,5 @@
 import type { CardEffect, CharacterEffect } from '@dark-frontier/game-domain';
-import type { CardText } from '../../base/text';
+import type { CardText, PowerText } from '../../base/text';
 
 const LATER = 'Lay it down, then use it up on a later turn: ';
 
@@ -193,3 +193,9 @@ export const cards = {
     text: `${LATER}stop a shot.`,
   },
 } satisfies Partial<Record<CardEffect, CardText & { short: string }>>;
+
+export const powers: Partial<Record<CharacterEffect, PowerText>> = {
+  bleed_to_draw: { button: 'Lose 1 health, draw 2', ask: '' },
+  two_for_shot: { button: 'Discard 2 cards to shoot', ask: 'Choose 2 cards to discard.' },
+  gear_for_cards: { button: 'Discard gear, draw 2', ask: 'Choose a blue gear card to discard.' },
+};
