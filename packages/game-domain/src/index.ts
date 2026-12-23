@@ -10,4 +10,4 @@ export * from './game/events';
 export * from './game/state';
 export * from './game/view';
 export * from './modes';
-export { nuggetsLeft } from './game/rules';
+export { nuggetsLeft, tokensLeft } from './game/rules';

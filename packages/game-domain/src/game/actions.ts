@@ -34,6 +34,10 @@ export const gameActionSchema = z.discriminatedUnion('type', [
     pick: z.union([z.literal('hand'), card]).optional(),
     /** A second hand card, for cards that are only played by discarding another one. */
     cost: card.optional(),
+    /** How often tokens are paid to make the card stronger. */
+    boost: z.int().min(1).max(3).optional(),
+    /** More targets, each for tokens. */
+    also: z.array(seat).max(7).optional(),
   }),
   /** Use up gear that was laid down on an earlier turn. */
   z.strictObject({
@@ -67,7 +71,13 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('endTurn') }),
   z.strictObject({ type: z.literal('discard'), card }),
-  z.strictObject({ type: z.literal('answer'), pending, card }),
+  z.strictObject({
+    type: z.literal('answer'),
+    pending,
+    card,
+    /** Pay tokens to get the card back. */
+    boost: z.literal(1).optional(),
+  }),
   z.strictObject({ type: z.literal('pass'), pending }),
   /** Turn over the top card of the deck for a barrel, jail or dynamite. */
   z.strictObject({ type: z.literal('check'), pending }),

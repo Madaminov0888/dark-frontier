@@ -1,5 +1,12 @@
 import type { Card, CardEffect, CharacterEffect } from '../content/effects';
-import { isDelayed, shotRange, stopsShot, weaponRange } from '../content/effects';
+import {
+  isBlue,
+  isCharged,
+  isDelayed,
+  shotRange,
+  stopsShot,
+  weaponRange,
+} from '../content/effects';
 import { CRACK_FEE, goods } from '../content/goods';
 import type { GameAction } from '../game/actions';
 import { must, type Random } from '../game/state';
@@ -127,6 +134,7 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
   const others = view.players.filter((p) => p.alive && p.seat !== me.seat);
   const friends = others.filter((p) => p.role !== null && p.role === me.role && p.role !== 'loner');
   const reach = Math.max(1, ...me.gear.map((c) => weaponRange(c.effect) ?? 0));
+  const tokens = me.tokens + me.loads.reduce((sum, n) => sum + n, 0);
   const shots = view.hand.filter((c) => c.effect === 'shot').length;
   let best: { value: number; action: GameAction } | null = null;
   const offer = (value: number, action: GameAction) => {
@@ -151,6 +159,46 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     const play = (value: number) => {
       offer(value - price, { type, card: card.id, ...pay });
     };
+    if (worn && isCharged(card.effect)) {
+      // The last tokens stay on weapons and on what stops shots.
+      const spare = tokens - move.tokens;
+      if (card.effect === 'beer_keg') play(me.maxHp - me.hp > 1 || spare > 1 ? 9 : 0);
+      if (card.effect === 'ace_up_sleeve') play(spare > 1 ? 8 : 0);
+      if (card.effect === 'bandolier') play(shots > 0 && view.shotLimit ? 8 : 0);
+      if (card.effect === 'lock_pick') at(target, 8);
+      if (card.effect === 'whip') {
+        const rich = foes.find((p) => move.targets?.includes(p.seat) && p.gear.some(worthTaking));
+        const pick = rich?.gear.find(worthTaking)?.id;
+        if (rich && pick !== undefined) offer(8, { type, card: card.id, target: rich.seat, pick });
+      }
+      if (card.effect === 'bell_tower')
+        play(shots > 0 && !view.shotLimit && !foes.some((p) => p.inReach) ? 6 : 0);
+      continue;
+    }
+    // Tokens make most cards better, so they are spent as soon as there are some.
+    const { boost } = move;
+    if (boost && target && (card.effect === 'shot' || card.effect === 'flintlock')) {
+      offer(card.effect === 'shot' ? 7.5 : 9, {
+        type: 'play',
+        card: card.id,
+        target: target.seat,
+        boost: 1,
+      });
+      continue;
+    }
+    if (boost?.seats && target) {
+      const also = foes
+        .filter((p) => p !== target && move.targets?.includes(p.seat))
+        .slice(0, boost.max)
+        .map((p) => p.seat);
+      offer(10, {
+        type: 'play',
+        card: card.id,
+        target: target.seat,
+        ...(also.length > 0 && { also }),
+      });
+      continue;
+    }
     // Gear that works on a later turn is always worth laying down.
     if (!worn && isDelayed(card.effect)) {
       play(15);
@@ -162,6 +210,57 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     }
 
     switch (card.effect) {
+      case 'arrow':
+        at(target, 9);
+        break;
+      case 'little_nip':
+        offer(me.maxHp > me.hp ? 11 : 0, {
+          type: 'play',
+          card: card.id,
+          ...(boost && me.maxHp - me.hp > 1 && { boost: 1 }),
+        });
+        break;
+      case 'caravan':
+        offer(20, { type: 'play', card: card.id, ...(boost && { boost: 1 }) });
+        break;
+      case 'reloading':
+        play(tokens < 4 ? 10 : 5);
+        break;
+      case 'rust':
+        play(8);
+        break;
+      case 'scout': {
+        const rich = foes.find((p) => move.targets?.includes(p.seat) && p.gear.some(worthTaking));
+        const pick = rich?.gear.find(worthTaking)?.id;
+        if (rich && pick !== undefined)
+          offer(12, {
+            type: 'play',
+            card: card.id,
+            target: rich.seat,
+            pick,
+            ...(boost && { boost: 1 }),
+          });
+        break;
+      }
+      case 'ace_up_sleeve':
+      case 'bandolier':
+      case 'beer_keg':
+      case 'bell_tower':
+      case 'crate':
+      case 'lock_pick':
+      case 'tumbleweed':
+      case 'whip':
+        play(15);
+        break;
+      case 'bomb':
+        at(target, 11);
+        break;
+      case 'big_fifty':
+      case 'buntline':
+      case 'double_barrel':
+      case 'thunderer':
+        play((weaponRange(card.effect) ?? 0) >= reach && !hasRapid(me) ? 15 : 0);
+        break;
       case 'draw_two':
       case 'draw_three':
       case 'pony_express':
@@ -282,6 +381,15 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     };
     if (ability === 'bleed_to_draw') use(me.hp >= 4 && view.hand.length < 3 ? 5 : 0);
     if (ability === 'gear_for_cards') use(10);
+    if (ability === 'card_for_tokens') use(view.hand.length > me.hp ? 7 : 0);
+    if (ability === 'take_token') {
+      const foe = foes.find((p) => targets?.includes(p.seat));
+      if (foe) use(12, foe.seat);
+    }
+    if (ability === 'pay_shot') {
+      const foe = foes.find((p) => targets?.includes(p.seat));
+      if (foe) use(9, foe.seat);
+    }
     if (ability === 'buy_card' || ability === 'gold_pan') use(me.nuggets > 1 ? 8 : 3);
     if (ability === 'buy_top') use(5);
     if (ability === 'buy_shot') {
@@ -439,7 +547,7 @@ function respond(view: GameView, random: Random): GameAction {
   if (w.kind === 'strip') {
     const victim = must(view.players[must(w.victim)]);
     if (victim === me) {
-      const gear = me.gear.filter((c) => !isDelayed(c.effect));
+      const gear = me.gear.filter((c) => isBlue(c.effect));
       const least = gear.find((c) => !worthTaking(c)) ?? gear[0];
       return { type: 'strip', pending: w.id, pick: must(least).id };
     }
@@ -474,7 +582,10 @@ function respond(view: GameView, random: Random): GameAction {
     .sort((x, y) => Number(stopsShot(y.effect)) - Number(stopsShot(x.effect)));
   const enough = stops.length >= w.needed;
   const willing = me.hp <= w.damage + 1 || w.kind === 'roulette' || random() < 0.85;
-  if (stops[0] && enough && willing) return { type: 'answer', pending: w.id, card: stops[0].id };
+  if (stops[0] && enough && willing) {
+    const back = view.keeps.includes(stops[0].id);
+    return { type: 'answer', pending: w.id, card: stops[0].id, ...(back && { boost: 1 }) };
+  }
   const rescue = chooseBotRescue(view);
   if (rescue) return rescue;
   if (me.hp <= 1 && heals[0]) return { type: 'answer', pending: w.id, card: heals[0].id };

@@ -1,5 +1,6 @@
 import {
-  isDelayed,
+  isBlue,
+  takesGear,
   type Card,
   type CardEffect,
   type EventEffect,
@@ -110,6 +111,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const [gift, setGift] = useState(false);
   /** Goods that still need a target. */
   const [buying, setBuying] = useState<Buying | null>(null);
+  /** What tokens are paid for with one card: how often, and which players besides. */
+  const [extra, setExtra] = useState<{ card: number; boost: number; seats: number[] } | null>(null);
   const scene = useRef<TableScene | null>(null);
   const toast = useToast();
   const name = namesFor(view, seats);
@@ -232,6 +235,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     setPaid([]);
     setAbility(null);
     setBuying(null);
+    setExtra(null);
     setOpen(null);
     client.send({ type: 'game.action', action });
   };
@@ -243,6 +247,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const power = view.powers.find((p) => p.ability === ability && !p.blocked) ?? null;
   /** What is being planned, a card or an ability, and what it still costs. */
   const plan = power ?? (move?.blocked === null ? { ...move, cards: move.cost } : null);
+  const spent = extra?.card === card?.id ? extra : null;
+  const boost = Math.min(spent?.boost ?? 0, move?.boost?.max ?? 0);
+  /** Tokens let this card hit several players, so they are chosen first and played at together. */
+  const several = card && !power && move?.blocked === null && move.boost?.seats ? move.boost : null;
+  const aims = several ? (spent?.seats ?? []).filter((s) => move?.targets?.includes(s)) : [];
   const way = view.offers
     .find((o) => o.slot === buying?.slot)
     ?.ways.find((o) => o.as === buying?.as);
@@ -295,7 +304,14 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     const what = { card: card.id, ...at, ...(pick !== undefined && { pick }) };
     const [cost] = paid;
     if (me.gear.some((c) => c.id === card.id)) act({ type: 'use', ...what });
-    else act({ type: 'play', ...what, ...(cost !== undefined && { cost }) });
+    else
+      act({
+        type: 'play',
+        ...what,
+        ...(cost !== undefined && { cost }),
+        ...(boost > 0 && { boost }),
+        ...(several && aims.length > 1 && { also: aims.slice(1) }),
+      });
   };
 
   const tapSeat = (seat: number) => {
@@ -354,6 +370,12 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       const verb = move.loot === 'take' ? 'Take' : 'Remove';
       if (target.gear.length > 0) setOpen({ sheet: 'loot', card: card.id, seat, verb });
       else go(seat, 'hand');
+      return;
+    }
+    if (several && card) {
+      const rest = aims.filter((s) => s !== seat);
+      const seats = aims.includes(seat) ? rest : [...rest, seat].slice(-1 - several.max);
+      setExtra({ card: card.id, boost: 0, seats });
       return;
     }
     go(seat);
@@ -515,6 +537,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         members={members}
         seconds={seconds}
         lit={lit}
+        chosen={aims}
         canDraw={mayDraw && view.event !== 'peyote'}
         turned={turned}
         check={checking ? (myCheck ? 'mine' : 'theirs') : null}
@@ -558,6 +581,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       <Mine
         player={me}
         gold={view.market.length > 0}
+        armed={view.packs.includes('armed-dangerous')}
         selected={selected}
         live={asked && !trade ? view.answers : view.moves.map((m) => m.card)}
         onGear={tapCard}
@@ -620,6 +644,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         card={card}
         move={move}
         paid={paid.length}
+        boost={boost}
+        onBoost={(times) => {
+          if (card) setExtra({ card: card.id, boost: times, seats: [] });
+        }}
+        aims={several ? aims : null}
         buying={buying && way ? buyingText(view, buying) : null}
         onStopBuying={() => {
           setBuying(null);
@@ -665,7 +694,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         <Loot
           view={view}
           open={open}
-          hands={open.card !== null || power?.ability === 'repeat_card' || !!way}
+          hands={
+            (open.card !== null && !(card && takesGear(card.effect))) ||
+            power?.ability === 'repeat_card' ||
+            !!way
+          }
           title={name(open.seat)}
           onPick={(pick) => {
             if (open.card !== null || power || way) go(open.seat, pick);
@@ -819,11 +852,11 @@ function buyingText(view: GameView, { slot, as }: Buying): string {
   return as ? library.cards[as].text : effect ? library.goods[effect].text : '';
 }
 
-/** One event makes players choose among their own gear, but not the kind for a later turn. */
+/** One event makes players choose among their own gear, but not the loaded kind or the kind for a later turn. */
 const blueOnly = (p: PlayerView): PlayerView => ({
   ...p,
   handCount: 0,
-  gear: p.gear.filter((c) => !isDelayed(c.effect)),
+  gear: p.gear.filter((c) => isBlue(c.effect)),
 });
 
 function watchNote(room: RoomView, seats: { id: string }[]): string {

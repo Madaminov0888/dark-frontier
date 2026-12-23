@@ -1,11 +1,19 @@
 import { library } from '@dark-frontier/game-content';
-import { isDelayed, weaponRange, type PlayerView, type Role } from '@dark-frontier/game-domain';
+import {
+  isCharged,
+  isDelayed,
+  weaponRange,
+  type Card,
+  type PlayerView,
+  type Role,
+} from '@dark-frontier/game-domain';
 import type { MemberView, Person } from '@dark-frontier/shared-contracts';
 import { face, gearNote, picture } from '../../design/design';
 import { Avatar } from '../../ui/people';
 import { useScreen } from '../../ui/screen';
 import { Icon, Pips } from '../../ui/ui';
 import { Nuggets } from './Market';
+import { Tokens } from './Tokens';
 import { cardName, roleName } from './words';
 
 interface Row {
@@ -16,6 +24,8 @@ interface Row {
   /** Used up on a later turn. */
   later?: boolean;
   ready?: boolean;
+  /** Tokens on it. */
+  load?: number;
 }
 /** Roles that are usually nobody else's business. */
 export const HIDDEN: readonly (Role | null)[] = ['deputy', 'outlaw', 'renegade'];
@@ -24,6 +34,7 @@ export const HIDDEN: readonly (Role | null)[] = ['deputy', 'outlaw', 'renegade']
 export function Mine({
   player: p,
   gold,
+  armed,
   secret,
   person,
   selected,
@@ -35,6 +46,8 @@ export function Mine({
   player: PlayerView;
   /** Whether nuggets are in the game. */
   gold: boolean;
+  /** Whether load tokens are. */
+  armed: boolean;
   /** Nobody else knows this role. */
   secret: boolean;
   /** Who sits here, when somebody else watches. */
@@ -52,6 +65,7 @@ export function Mine({
   const others = p.gear.filter((c) => c !== weapon);
   const total = p.gear.length + p.goods.length + (weapon ? 0 : 1);
   const { name, range } = library.startingWeapon;
+  const loadOf = (c: Card) => (isCharged(c.effect) ? (p.loads[p.gear.indexOf(c)] ?? 0) : 0);
   const rows: Row[] = [
     weapon
       ? {
@@ -59,6 +73,7 @@ export function Mine({
           art: weapon.effect,
           name: cardName(weapon.effect),
           note: gearNote(weapon.effect),
+          load: loadOf(weapon),
         }
       : { key: -1, art: 'weapon_2', name, note: `Range ${String(range)}` },
     ...others.map((c) => ({
@@ -67,6 +82,7 @@ export function Mine({
       name: cardName(c.effect),
       note: p.fresh.includes(c.id) ? 'From your next turn' : gearNote(c.effect),
       later: isDelayed(c.effect),
+      load: loadOf(c),
       ready: live.includes(c.id) && !p.fresh.includes(c.id),
     })),
   ];
@@ -93,6 +109,7 @@ export function Mine({
         </b>
         <Pips value={p.hp} of={p.maxHp} />
         {gold && <Nuggets count={p.nuggets} />}
+        {armed && <Tokens count={p.tokens} />}
       </div>
       {(!person || p.role === 'sheriff' || p.role === 'legend') && (
         <button
@@ -128,6 +145,7 @@ export function Mine({
                 <b>{row.name}</b>
                 <small>{row.note}</small>
               </span>
+              {row.load ? <Tokens count={row.load} /> : null}
             </button>
           </li>
         ))}

@@ -4,7 +4,8 @@ import {
   cardEffectSchema,
   cardSchema,
   characterEffectSchema,
-  isDelayed,
+  isBlue,
+  isUsable,
   roleSchema,
 } from '../content/effects';
 import { isDark, modeIds, modeOf } from '../modes';
@@ -15,6 +16,7 @@ import { fateTests } from './events';
 import {
   abilitiesOf,
   answersFor,
+  boostFor,
   anyPlay,
   orderedCard,
   canMend,
@@ -32,6 +34,7 @@ import {
   hauntable,
   healsHit,
   moveFor,
+  mayShootAgain,
   powersFor,
   reachOf,
   savesFor,
@@ -60,6 +63,9 @@ export const playerViewSchema = z.strictObject({
   alive: z.boolean(),
   nuggets: z.int(),
   goods: z.array(goodsEffectSchema),
+  /** Load tokens on the character, and on each gear card in the same order. */
+  tokens: z.int(),
+  loads: z.array(z.int()),
   /** `null` while the role is hidden from this viewer. */
   role: roleSchema.nullable(),
   /** From the viewer, or `null` for a watcher and when either of them is out. */
@@ -135,6 +141,9 @@ export const moveSchema = z.strictObject({
   /** Hand cards that can pay for it. */
   from: z.array(cardId),
   loot: z.enum(['take', 'remove']).nullable(),
+  /** What tokens can add: `max` times, or as many more seats. */
+  boost: z.strictObject({ cost: z.int(), max: z.int(), seats: z.boolean() }).nullable(),
+  tokens: z.int(),
 });
 
 export const powerSchema = z.strictObject({
@@ -143,6 +152,7 @@ export const powerSchema = z.strictObject({
   from: z.array(cardId),
   targets: z.array(seat).nullable(),
   price: z.int(),
+  tokens: z.int(),
   loot: z.enum(['take', 'remove']).nullable(),
   blocked: z.enum(blockReasons).nullable(),
 });
@@ -185,6 +195,8 @@ export const gameViewSchema = z.strictObject({
   /** The same for the events that a card turns over. */
   show: eventEffectSchema.nullable(),
   showsLeft: z.int(),
+  /** Whether the one BANG! of this turn is played. */
+  shotLimit: z.boolean(),
   /** Cards played this turn. */
   played: z.int(),
   /** The card that the viewer can repeat now. */
@@ -211,6 +223,8 @@ export const gameViewSchema = z.strictObject({
   canPatch: z.boolean(),
   /** Cards the viewer may keep at the end of a turn. */
   handLimit: z.int(),
+  /** An answer that tokens can bring back to the hand. */
+  keeps: z.array(cardId),
   /** Hand cards that answer what the game is waiting for from the viewer. */
   answers: z.array(cardId),
   /** Hand cards that keep whoever is in danger from losing 1 health. */
@@ -258,6 +272,8 @@ export function viewFor(s: GameState, you: number | null): GameView {
         alive: p.alive,
         nuggets: p.nuggets,
         goods: p.goods,
+        tokens: p.tokens,
+        loads: p.gear.map((id) => s.loads[id] ?? 0),
         role:
           open || p.role === mode.leader || !p.alive || p.seat === you || s.result ? p.role : null,
         distance: away,
@@ -281,6 +297,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
     eventsLeft: s.events.length,
     show: s.show,
     showsLeft: s.shows.length,
+    shotLimit: !mayShootAgain(s, playerAt(s, s.turn)),
     played: s.played,
     echo: s.echo === null ? null : cardOf(s, s.echo),
     mustPlay: me && s.turn === you ? orderedCard(s, me) : null,
@@ -290,7 +307,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
     hand: cards(me?.hand ?? []),
     moves:
       me && s.turn === you && s.phase === 'play' && !w && !s.result
-        ? [...me.hand, ...me.gear.filter((id) => isDelayed(cardOf(s, id).effect))].map((card) => ({
+        ? [...me.hand, ...me.gear.filter((id) => isUsable(cardOf(s, id).effect))].map((card) => ({
             card,
             ...moveFor(s, me, card),
           }))
@@ -306,6 +323,9 @@ export function viewFor(s: GameState, you: number | null): GameView {
     canSell: s.packs.includes('gold-rush') && nuggetsLeft(s) > 0,
     canPatch: me !== null && canPatch(s, me),
     handLimit: me ? handLimit(s, me) : 0,
+    keeps: me
+      ? answersFor(s, me).filter((id) => cardOf(s, id).effect === 'duck' && boostFor(s, me, id))
+      : [],
     answers: me ? answersFor(s, me) : [],
     saves: me ? savesFor(s, me) : [],
     draws: me ? drawsPerTurn(s, me) + extraDraw(s, me) : 0,
@@ -329,9 +349,11 @@ export function viewFor(s: GameState, you: number | null): GameView {
           ? w.why
           : underFire?.attack === 'trick' && underFire.card !== null
             ? cardOf(s, underFire.card).effect
-            : w.kind === 'choose' && w.why !== 'borrow'
-              ? w.why
-              : null,
+            : underFire?.attack === 'mass_shot_discard' && underFire.card !== null
+              ? cardOf(s, underFire.card).effect
+              : w.kind === 'choose' && w.why !== 'borrow'
+                ? w.why
+                : null,
       count: w.kind === 'toss' ? w.count : 0,
       gear: w.kind === 'attack' ? (w.gear ?? null) : null,
       victim:
@@ -408,7 +430,7 @@ export function timeoutAction(
         pending: w.id,
         pick:
           w.card === null
-            ? must(gear.find((id) => !isDelayed(cardOf(s, id).effect)))
+            ? must(gear.find((id) => isBlue(cardOf(s, id).effect)))
             : hand.length > 0
               ? 'hand'
               : must(gear[0]),
@@ -421,7 +443,7 @@ export function timeoutAction(
     return {
       seat,
       action:
-        w.why === 'sip_along'
+        w.why === 'sip_along' || w.why === 'tokens_for_card'
           ? { type: 'pass', pending: w.id }
           : { type: 'toss', pending: w.id, cards },
     };

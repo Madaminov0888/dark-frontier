@@ -834,3 +834,71 @@ html:not(.wide) #table {
   gap: 8px;
   margin-top: 8px;
 }
+
+/* Load tokens */
+.load-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--bone);
+  font: 700 15px/1 var(--body);
+}
+.load-n i {
+  width: 7px;
+  height: 14px;
+  background: linear-gradient(var(--dust) 45%, var(--glow) 45%);
+  border-radius: 4px 4px 1px 1px;
+}
+.foe > .load-n {
+  position: absolute;
+  z-index: 2;
+  top: 20px;
+  left: calc(50% - 38px);
+  padding: 3px 5px;
+  background: var(--ink);
+}
+#mine > div > .load-n {
+  margin-left: 6px;
+}
+.rig .load-n {
+  position: absolute;
+  z-index: 1;
+  bottom: 2px;
+  left: 2px;
+  gap: 3px;
+  padding: 2px 4px;
+  background: var(--ink);
+}
+.rig li button {
+  position: relative;
+}
+.foe .fg .loaded img {
+  border-color: var(--bone);
+}
+.foe .fg i s {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  color: var(--ink);
+  background: var(--bone);
+  border-radius: 4px;
+  font: 700 12px/15px var(--body);
+  text-align: center;
+  text-decoration: none;
+}
+.list .load-n {
+  margin-left: 8px;
+}
+.foe.chosen img {
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 0 9px var(--bone);
+}
+.foe.chosen .ds {
+  background: var(--bone);
+}
+#act small.extra {
+  color: var(--dust);
+  font-size: 15px;
+}

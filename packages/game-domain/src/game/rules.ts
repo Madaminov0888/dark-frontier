@@ -1,5 +1,12 @@
 import {
+  boostOf,
+  chargeCost,
   extraCost,
+  isBlue,
+  isCharged,
+  MAX_LOAD,
+  TOKENS,
+  type Boost,
   isDelayed,
   isGear,
   isPlaced,
@@ -82,6 +89,7 @@ export interface DistanceParts {
 }
 
 export function distanceParts(s: GameState, from: number, to: number): DistanceParts {
+  if (s.tower && from === s.turn) return { seats: 1, further: [], closer: [] };
   const ring = s.order.filter((seat) => playerAt(s, seat).alive);
   const steps = Math.abs(ring.indexOf(from) - ring.indexOf(to));
   const a = playerAt(s, from);
@@ -116,13 +124,43 @@ export function countsAs(
 }
 
 export const mayShootAgain = (s: GameState, p: PlayerState): boolean =>
-  s.shotsThisTurn < (isOn(s, 'shootout') ? 2 : 1) ||
+  s.shotsThisTurn < (isOn(s, 'shootout') ? 2 : 1) + s.extraShots ||
   modeOf(s).freeShots(p.role) ||
   has(s, p, 'unlimited_shots') ||
   wears(s, p, 'weapon_rapid');
 
 /** Whether cards that take cards can be answered, so that everybody is asked, whatever they hold. */
 export const hasEscapes = (s: GameState): boolean => s.packs.includes('valley-of-shadows');
+
+const pays = (s: GameState, id: number): boolean =>
+  isCharged(cardOf(s, id).effect) && cardOf(s, id).effect !== 'bomb';
+
+/** Every token a player can pay with, from their character and from their own loaded gear. */
+export const tokensOf = (s: GameState, p: PlayerState): number =>
+  p.tokens + p.gear.reduce((sum, id) => sum + (pays(s, id) ? (s.loads[id] ?? 0) : 0), 0);
+/** Loaded gear that can pay, the fullest first. */
+export const payers = (s: GameState, p: PlayerState): number[] =>
+  p.gear.filter((id) => pays(s, id)).sort((a, b) => (s.loads[b] ?? 0) - (s.loads[a] ?? 0));
+/** Tokens that nobody has. */
+export const tokensLeft = (s: GameState): number =>
+  TOKENS -
+  s.players.reduce((sum, p) => sum + p.tokens, 0) -
+  Object.values(s.loads).reduce((sum, n) => sum + n, 0);
+
+/** What tokens can add to a card now, or `null` when there is nothing or not enough of them. */
+export function boostFor(s: GameState, p: PlayerState, id: number): Boost | null {
+  const { effect } = cardOf(s, id);
+  const weapon =
+    effect === 'shot' &&
+    ((wears(s, p, 'double_barrel') && suitOf(s, id) === 'D') ||
+      wears(s, p, 'big_fifty') ||
+      wears(s, p, 'buntline') ||
+      wears(s, p, 'thunderer'));
+  const boost = weapon ? { cost: 1, max: 1, seats: false } : boostOf(effect);
+  if (!boost) return null;
+  const max = Math.min(boost.max, Math.floor(tokensOf(s, p) / boost.cost));
+  return max > 0 ? { ...boost, max } : null;
+}
 
 /** Whether what the game waits for was started by a brown card that is not a shot. */
 function isBrownTrick(s: GameState): boolean {
@@ -150,7 +188,7 @@ export function extraDraw(s: GameState, p: PlayerState): number {
   return (
     modeOf(s).extraDraw(p.role, s.players.length) +
     Math.min(fallen, 2) +
-    (has(s, p, 'draw_bare') && !p.gear.some((id) => !isDelayed(cardOf(s, id).effect)) ? 2 : 0) +
+    (has(s, p, 'draw_bare') && !p.gear.some((id) => isBlue(cardOf(s, id).effect)) ? 2 : 0) +
     Number(isOn(s, 'train_arrival')) +
     Number(owns(p, 'pickaxe'))
   );
@@ -176,6 +214,7 @@ export const blockReasons = [
   'last_health',
   'event',
   'no_nuggets',
+  'no_tokens',
 ] as const;
 export type BlockReason = (typeof blockReasons)[number];
 export interface Move {
@@ -190,6 +229,10 @@ export interface Move {
   from: number[];
   /** Set when the player also chooses a card of the target. */
   loot: 'take' | 'remove' | null;
+  /** What tokens can add. */
+  boost: Boost | null;
+  /** Tokens that using it costs. */
+  tokens: number;
 }
 
 /** What the player whose turn it is may do with one hand card, or with gear laid down earlier. */
@@ -212,10 +255,18 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
     cost,
     from,
     loot: lootKind(effect),
+    boost: worn ? null : boostFor(s, p, cardId),
+    tokens: worn ? chargeCost(effect) : 0,
   });
+  /** One character is above high brown cards that are meant for them alone. */
+  const isAbove = (o: PlayerState) =>
+    !isGear(effect) && cardOf(s, cardId).rank >= 11 && has(s, o, 'ignore_high');
   const aim = (ok: (o: PlayerState) => boolean, range = Infinity): Move => {
     const targets = others
-      .filter((o) => !isImmune(s, o, cardId) && distance(s, p.seat, o.seat) <= range && ok(o))
+      .filter(
+        (o) =>
+          !isImmune(s, o, cardId) && !isAbove(o) && distance(s, p.seat, o.seat) <= range && ok(o),
+      )
       .map((o) => o.seat);
     return make(targets, targets.length ? null : 'no_target', range);
   };
@@ -223,8 +274,10 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
   const holds = (o: PlayerState) => o.hand.length + o.gear.length > 0;
   const hurt = (o: PlayerState) => o.hp < o.maxHp && !o.ghost;
 
-  if (worn && (!isDelayed(effect) || p.fresh.includes(cardId))) return free('fresh');
+  if (worn && ((!isDelayed(effect) && !isCharged(effect)) || p.fresh.includes(cardId)))
+    return free('fresh');
   if (worn && isSilenced(s, p)) return free('event');
+  if (worn && tokensOf(s, p) < chargeCost(effect)) return free('no_tokens');
   if (isGear(effect) && !worn && isOn(s, 'judge')) return free('event');
   // Any card can be a shot during one event, but that is started with a button.
   const shoots =
@@ -244,10 +297,25 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
   }
   const range = shotRange(effect);
   if (range !== undefined) return aim((o) => !o.ghost, range === 'reach' ? reachOf(s, p) : range);
+  if (worn)
+    switch (effect) {
+      case 'ace_up_sleeve':
+      case 'bandolier':
+      case 'bell_tower':
+        return free();
+      case 'beer_keg':
+        return free(hurt(p) ? null : 'full_health');
+      case 'lock_pick':
+        return aim((o) => o.hand.length > 0);
+      case 'whip':
+        return aim((o) => o.gear.length > 0);
+      default:
+    }
   if (stopsShot(effect) || effect === 'escape' || effect === 'saved') return free('response_only');
   switch (effect) {
     case 'heal':
       return free(!hurt(p) ? 'full_health' : canHealInPlay(s) ? null : 'two_left');
+    case 'little_nip':
     case 'whisky':
     case 'last_call':
     case 'canteen':
@@ -258,6 +326,10 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
         .map((o) => o.seat);
       return make(targets, targets.length ? null : 'full_health');
     }
+    case 'scout':
+      return aim((o) => o.gear.length > 0);
+    case 'rust':
+      return free(others.some((o) => tokensOf(s, o) > 0) ? null : 'no_target');
     case 'steal_near':
       return aim(holds, 1);
     case 'rag_time':
@@ -267,8 +339,16 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
       return aim(holds);
     case 'brawl':
       return free(others.some(holds) ? null : 'no_target');
+    case 'arrow':
     case 'duel':
       return aim((o) => !o.ghost);
+    case 'bomb':
+      return make(
+        living(s)
+          .filter((o) => !hasGear(s, o, 'bomb') && !o.ghost)
+          .map((o) => o.seat),
+        null,
+      );
     case 'poker':
       return free(others.some((o) => o.hand.length > 0) ? null : 'no_target');
     case 'bounty':
@@ -295,6 +375,8 @@ export interface Power {
   targets: number[] | null;
   /** Nuggets it costs. */
   price: number;
+  /** Load tokens it costs. */
+  tokens: number;
   /** Set when the player also chooses a card of the target. */
   loot: 'take' | 'remove' | null;
   blocked: BlockReason | null;
@@ -313,7 +395,12 @@ const PER_TURN: Partial<Record<PowerId, number>> = {
   swap_hand: 1,
   buy_card: 2,
   gold_pan: 2,
+  card_for_tokens: 1,
+  take_token: 1,
+  pay_shot: 1,
+  four_tokens: 2,
 };
+export const PREACH_PRICE = 2;
 /** What some abilities cost, in nuggets. */
 const PRICE: Partial<Record<PowerId, number>> = {
   buy_shot: 2,
@@ -326,12 +413,13 @@ export const PATCH_PRICE = 2;
 export function powersFor(s: GameState, p: PlayerState): Power[] {
   const powers: Power[] = [];
   const add = (
-    power: Omit<Power, 'blocked' | 'loot' | 'price'> & Partial<Pick<Power, 'loot'>>,
+    power: Omit<Power, 'blocked' | 'loot' | 'price' | 'tokens'> & Partial<Pick<Power, 'loot'>>,
     blocked: BlockReason | null,
   ) => {
     const { ability, cards, from, targets } = power;
     const event = eventPowers.find((e) => e === ability);
     const price = PRICE[ability] ?? 0;
+    const tokens = ability === 'pay_shot' ? 2 : 0;
     const allowed = event
       ? isOn(s, event)
       : ability === 'gold_pan'
@@ -344,17 +432,20 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
     powers.push({
       loot: null,
       price,
+      tokens,
       ...power,
       blocked: usedUp
         ? 'used_up'
         : (blocked ??
-          (p.nuggets < price
-            ? 'no_nuggets'
-            : from.length < cards
-              ? 'no_cost'
-              : targets?.length === 0
-                ? 'no_target'
-                : null)),
+          (tokensOf(s, p) < tokens
+            ? 'no_tokens'
+            : p.nuggets < price
+              ? 'no_nuggets'
+              : from.length < cards
+                ? 'no_cost'
+                : targets?.length === 0
+                  ? 'no_target'
+                  : null)),
     });
   };
   const others = living(s).filter((o) => o.seat !== p.seat);
@@ -431,6 +522,24 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
     { ability: 'buy_top', ...free, targets: null },
     s.bargain !== null || s.market.length <= ON_OFFER ? 'used_up' : null,
   );
+  add({ ability: 'pay_shot', ...free, targets: near }, muted);
+  add({ ability: 'card_for_tokens', cards: 1, from: p.hand, targets: null }, null);
+  add(
+    {
+      ability: 'take_token',
+      ...free,
+      targets: others.filter((o) => tokensOf(s, o) > 0).map((o) => o.seat),
+    },
+    null,
+  );
+  add(
+    { ability: 'four_tokens', ...free, targets: null },
+    p.tokens === 0
+      ? 'no_tokens'
+      : payers(s, p).some((id) => (s.loads[id] ?? 0) < MAX_LOAD)
+        ? null
+        : 'no_target',
+  );
   add({ ability: 'buy_card', ...free, targets: null }, null);
   add({ ability: 'gold_pan', ...free, targets: null }, null);
   add({ ability: 'showdown', cards: 1, from: p.hand, targets: near }, muted ?? limit);
@@ -472,7 +581,7 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
   );
   const gear = p.hand.filter((id) => {
     const { effect } = cardOf(s, id);
-    return isGear(effect) && !isDelayed(effect);
+    return isBlue(effect);
   });
   add({ ability: 'gear_for_cards', cards: 1, from: gear, targets: null }, null);
   return powers;
@@ -505,6 +614,7 @@ export function answersFor(s: GameState, p: PlayerState): number[] {
         ? 'shot'
         : 'dodge';
   // One event takes away shots during the player's own turn, even in a duel.
+  const bare = w.kind === 'attack' && w.bare === true;
   const muted =
     (as === 'shot' && isOn(s, 'sermon') && p.seat === s.turn) ||
     (w.kind === 'attack' && w.sure === true);
@@ -512,12 +622,22 @@ export function answersFor(s: GameState, p: PlayerState): number[] {
     const { effect } = cardOf(s, id);
     return (
       slips.includes(id) ||
-      (as !== null && !muted && countsAs(s, p, effect, as)) ||
+      (as !== null &&
+        !muted &&
+        (bare && as === 'dodge'
+          ? stopsShot(effect) && !isGear(effect)
+          : countsAs(s, p, effect, as))) ||
       (lastHit && effect === 'heal')
     );
   });
   const worn = p.gear.filter(
-    (id) => as === 'dodge' && !muted && stopsShot(cardOf(s, id).effect) && !p.fresh.includes(id),
+    (id) =>
+      as === 'dodge' &&
+      !muted &&
+      !bare &&
+      stopsShot(cardOf(s, id).effect) &&
+      !p.fresh.includes(id) &&
+      tokensOf(s, p) >= chargeCost(cardOf(s, id).effect),
   );
   return isSilenced(s, p) ? hand : [...hand, ...worn];
 }

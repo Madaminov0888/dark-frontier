@@ -15,6 +15,7 @@ import { Icon, Pips } from '../../ui/ui';
 import { baseSeat, gearSide, othersFrom, spotOf } from './table-layout';
 import { drawRing } from './turn-ring';
 import { Nuggets } from './Market';
+import { Tokens } from './Tokens';
 import { cardName, goodsName, presence, roleName, type NameOf } from './words';
 
 const FAN_MAX = 8;
@@ -26,6 +27,7 @@ export function Table({
   members,
   seconds,
   lit,
+  chosen,
   canDraw,
   check,
   turned,
@@ -46,6 +48,8 @@ export function Table({
   seconds: number | null;
   /** Seats that can be chosen now, or `null` when nothing is being aimed. */
   lit: number[] | null;
+  /** Seats picked so far for a card that hits several. */
+  chosen: number[];
   canDraw: boolean;
   /** Whose tap turns over the top card, while a barrel, jail or dynamite waits for it. */
   check: 'mine' | 'theirs' | null;
@@ -115,6 +119,7 @@ export function Table({
                   : null
               }
               lit={lit?.includes(seat) ?? null}
+              chosen={chosen.includes(seat)}
               onClick={() => {
                 onSeat(seat);
               }}
@@ -164,6 +169,7 @@ function Foe({
   ghost,
   seconds,
   lit,
+  chosen,
   onClick,
 }: {
   player: PlayerView;
@@ -180,6 +186,8 @@ function Foe({
   ghost: boolean;
   seconds: number | null;
   lit: boolean | null;
+  /** One of several players that a card will be played at. */
+  chosen: boolean;
   onClick: () => void;
 }) {
   const tag = presence(member);
@@ -190,6 +198,7 @@ function Foe({
     active ? 'now' : '',
     seconds === null ? '' : 'hit',
     lit === null ? '' : lit ? 'aim' : 'far',
+    chosen ? 'chosen' : '',
     ghost ? 'ghost' : '',
     p.role === 'red' || p.role === 'blue' ? `sash-${p.role}` : '',
   ];
@@ -229,6 +238,7 @@ function Foe({
         </span>
       )}
       {gold && p.alive && <Nuggets count={p.nuggets} />}
+      {p.tokens > 0 && <Tokens count={p.tokens} />}
       {seconds !== null && <i className="ct">{seconds}</i>}
       <span
         className={`fg ${gearSide(spot, players, wide)}`}
@@ -236,8 +246,8 @@ function Foe({
           node?.style.setProperty('--n', String(p.gear.length + p.goods.length));
         }}
       >
-        {p.gear.map((c) => (
-          <GearTag key={c.id} effect={c.effect} />
+        {p.gear.map((c, i) => (
+          <GearTag key={c.id} effect={c.effect} load={p.loads[i] ?? 0} />
         ))}
         {p.goods.map((effect) => (
           <i key={effect} title={goodsName(effect)} className="goods">
@@ -247,8 +257,8 @@ function Foe({
       </span>
       {lit !== null && p.distance !== null && (
         <em className="ds">
-          Distance {p.distance}
-          {p.parts && p.parts.further.length + p.parts.closer.length > 0 && (
+          {chosen ? 'Picked' : `Distance ${String(p.distance)}`}
+          {!chosen && p.parts && p.parts.further.length + p.parts.closer.length > 0 && (
             <small>
               {' '}
               ({[...p.parts.further.map(() => '+1'), ...p.parts.closer.map(() => '−1')].join(' ')})
@@ -274,11 +284,13 @@ function Foe({
   );
 }
 
-function GearTag({ effect }: { effect: CardEffect }) {
+/** `load` is how many tokens lie on it. */
+function GearTag({ effect, load }: { effect: CardEffect; load: number }) {
   return (
-    <i title={cardName(effect)} className={isDelayed(effect) ? 'later' : ''}>
+    <i title={cardName(effect)} className={isDelayed(effect) ? 'later' : load > 0 ? 'loaded' : ''}>
       <img src={picture(`card-${effect}`)} alt="" />
       <u>{gearMark(effect)}</u>
+      {load > 0 && <s>{load}</s>}
     </i>
   );
 }

@@ -1,5 +1,6 @@
 import { library } from '@dark-frontier/game-content';
 import type { Card, CardEffect, FateTest, GameAction, GameView } from '@dark-frontier/game-domain';
+import { weaponRange } from '@dark-frontier/game-domain';
 import type { ReactNode } from 'react';
 import { Button } from '../../ui/ui';
 import { can, cardName, eventName, powerWords, testName, type NameOf } from './words';
@@ -20,6 +21,7 @@ const BLOCKED: Record<NonNullable<Move['blocked']>, string> = {
   last_health: 'You can’t give up your last health.',
   event: 'The event on the table does not allow it.',
   no_nuggets: 'You do not have enough nuggets.',
+  no_tokens: 'You do not have enough tokens.',
 };
 const CHECKS: Record<FateTest, string> = {
   barrel: 'A heart stops the shot.',
@@ -31,9 +33,17 @@ const CHECKS: Record<FateTest, string> = {
   cheat_death: 'Anything but spades keeps them in the game.',
   red_again: 'Hearts or diamonds give another turn.',
   rhum: '',
+  bomb: 'Red passes it on. Black burns 2 of its tokens.',
+  shoot_back: 'Hearts or diamonds shoot back.',
   helena_zontero: 'Red deals the hidden roles again.',
 };
 const cards = (n: number) => (n === 1 ? '1 card' : `${String(n)} cards`);
+const tokens = (n: number) => (n === 1 ? '1 token' : `${String(n)} tokens`);
+/** The card that says what tokens do: the weapon for a BANG!, or the card itself. */
+const strengthOf = (card: Card, gear: readonly Card[]): CardEffect =>
+  card.effect === 'shot'
+    ? (gear.find((c) => weaponRange(c.effect) !== undefined)?.effect ?? 'shot')
+    : card.effect;
 const sentence = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
 
 /** One line of help and the buttons that fit the moment. */
@@ -54,6 +64,11 @@ export function ActBar(props: {
   move: Move | null;
   /** Cards already chosen to be discarded for it. */
   paid: number;
+  /** How often tokens are paid to make the card stronger. */
+  boost: number;
+  onBoost: (times: number) => void;
+  /** Players picked so far for a card that tokens can play at several, or `null` for other cards. */
+  aims: readonly number[] | null;
   /** What is being bought and still needs a target, in words. */
   buying: string | null;
   onStopBuying: () => void;
@@ -142,6 +157,9 @@ function content({
   card,
   move,
   paid,
+  boost,
+  onBoost,
+  aims,
   buying,
   onStopBuying,
   power,
@@ -284,7 +302,7 @@ function content({
         : w.kind === 'duel'
           ? `${cardName('duel')} with ${who}. Your turn to shoot.`
           : w.attack === 'mass_shot_discard'
-            ? `${sentence(cardName('mass_shot_discard'))} Shoot back.`
+            ? `${sentence(cardName(w.by === 'arrow' ? 'arrow' : 'mass_shot_discard'))} Shoot back.`
             : w.kind === 'roulette'
               ? `${sentence(eventName('russian_roulette'))} Discard ${cardName('dodge')} or lose 2 health.`
               : w.attack === 'barrage'
@@ -331,6 +349,18 @@ function content({
         >
           End turn
         </Button>
+        {view.keeps.map((id) => (
+          <div className="extra" key={id}>
+            <Button
+              className="sm"
+              onClick={() => {
+                onAction({ type: 'answer', pending: w.id, card: id, boost: 1 });
+              }}
+            >
+              {cardName('duck')} and take it back for 2 tokens
+            </Button>
+          </div>
+        ))}
       </>
     );
   }
@@ -621,6 +651,16 @@ function content({
               ? `Tap the ${cardName('shot')} to play it with.`
               : 'Tap another card to discard with it.'}
           </em>
+        ) : aims ? (
+          <Button
+            className="main"
+            disabled={aims.length === 0}
+            onClick={() => {
+              onGo(aims[0]);
+            }}
+          >
+            {aims.length > 1 ? `Play at ${String(aims.length)}` : 'Play'}
+          </Button>
         ) : move.targets?.includes(me.seat) ? (
           <Button
             className="main"
@@ -643,6 +683,35 @@ function content({
           >
             {me.gear.includes(card) ? 'Use' : 'Play'}
           </Button>
+        )}
+        {aims && move.boost && (
+          <small className="extra">
+            {aims.length > 1
+              ? `This costs ${tokens((aims.length - 1) * move.boost.cost)}.`
+              : `Tap 1 player for free, and up to ${String(move.boost.max)} more for 1 token each.`}
+          </small>
+        )}
+        {!move.blocked && move.boost && !aims && (
+          <>
+            <small className="extra">
+              Tokens: {library.boosts[strengthOf(card, me.gear)]}
+              {move.boost.max > 1 && ' each time'}.
+            </small>
+            <span className="seg extra" role="group" aria-label="Tokens to pay">
+              {Array.from({ length: move.boost.max + 1 }, (_, times) => (
+                <button
+                  key={times}
+                  type="button"
+                  aria-pressed={boost === times}
+                  onClick={() => {
+                    onBoost(times);
+                  }}
+                >
+                  {times === 0 ? 'Pay none' : `Pay ${String(times * (move.boost?.cost ?? 0))}`}
+                </button>
+              ))}
+            </span>
+          </>
         )}
         {card.effect === 'heal' && view.canSell && view.hand.includes(card) && (
           <div className="extra">
@@ -725,6 +794,13 @@ function tossWords(
         title: `${library.characters.tribute.name} holds fewer cards.`,
         text: `Give ${who} one of yours.`,
         go: 'Give',
+      };
+    case 'tokens_for_card':
+      return {
+        title: `${who} puts down gear.`,
+        text: 'Pay 2 tokens to draw a card?',
+        skip: 'No',
+        go: 'Pay 2',
       };
     case 'sip_along':
       return {

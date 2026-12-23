@@ -24,6 +24,8 @@ export const fateTests = [
   'helena_zontero',
   'red_again',
   'rhum',
+  'bomb',
+  'shoot_back',
 ] as const;
 export type FateTest = (typeof fateTests)[number];
 
@@ -92,6 +94,13 @@ export type GameEvent =
   | { type: 'cracked'; seat: number; from: number; goods: GoodsEffect }
   /** One character turned over the next of the goods. */
   | { type: 'found'; seat: number; goods: GoodsEffect }
+  /** Load tokens gained, or paid if the number is below 0. */
+  | { type: 'tokens'; seat: number; count: number }
+  /** Charged gear ran out of tokens, or blew up. */
+  | { type: 'spent'; seat: number; card: Card }
+  | { type: 'bombPassed'; from: number; to: number; card: Card }
+  /** A card went back to the hand it was played from. */
+  | { type: 'kept'; seat: number; card: Card }
   | { type: 'reshuffled' }
   | { type: 'ended'; side: Side };
 
@@ -190,6 +199,10 @@ export const viewEventSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('cracked'), seat, from: seat, goods: goodsEffectSchema }),
   z.strictObject({ type: z.literal('found'), seat, goods: goodsEffectSchema }),
+  z.strictObject({ type: z.literal('tokens'), seat, count: z.int() }),
+  z.strictObject({ type: z.literal('spent'), seat, card: cardSchema }),
+  z.strictObject({ type: z.literal('bombPassed'), from: seat, to: seat, card: cardSchema }),
+  z.strictObject({ type: z.literal('kept'), seat, card: cardSchema }),
   z.strictObject({ type: z.literal('reshuffled') }),
   z.strictObject({ type: z.literal('ended'), side: z.enum(sides) }),
 ]);

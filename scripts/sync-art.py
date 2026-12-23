@@ -42,6 +42,9 @@ EXPANSION_CHARACTERS = {
     "shoot_takers": "enoch", "sip_along": "milo", "dodge_tricks": "nathan", "draw_bare": "diego",
     "big_body": "augustus", "swap_hand": "lucky", "take_excess": "emmett", "two_faces": "zeke",
     "take_fate": "harlan", "repeat_card": "vernon", "cheat_death": "lazlo", "tribute": "bram",
+    "tokens_for_card": "cale", "card_for_tokens": "marcus", "draw_when_dodged": "scarlet",
+    "take_token": "walt", "shoot_back": "jo", "pay_shot": "chico", "ignore_high": "abigail",
+    "four_tokens": "red",
     "red_again": "gus", "card_for_nugget": "pieter", "buy_shot": "rafael", "buy_top": "tobin",
     "draw_on_beer": "celeste", "cheaper_goods": "lucinda", "buy_card": "saul", "nugget_on_damage": "ike",
 }
@@ -57,6 +60,12 @@ EXPANSION_CARDS = {
     "fanning": "shot", "ghost": "jail", "last_call": "heal", "lemat": "weapon_2", "poker": "draw_two",
     "rattlesnake": "dynamite", "saved": "dodge", "shotgun": "weapon_2", "tomahawk": "shot",
     "tornado": "draw_two",
+    "little_nip": "heal", "arrow": "shot", "caravan": "draw_two", "duck": "dodge",
+    "flintlock": "weapon_2", "quick_shot": "shot", "reloading": "draw_two", "rust": "steal_near",
+    "scout": "force_discard", "ace_up_sleeve": "draw_two", "bandolier": "shot", "beer_keg": "heal",
+    "bell_tower": "scope", "bomb": "dynamite", "crate": "dodge", "lock_pick": "steal_near",
+    "tumbleweed": "draw_two", "whip": "force_discard", "big_fifty": "weapon_5",
+    "buntline": "weapon_2", "double_barrel": "weapon_2", "thunderer": "weapon_3",
 }
 # Event cards. Their keys start with `event-`, because one shares its name with a playing card.
 EVENTS = (
@@ -78,7 +87,7 @@ COVERS = {
     "dodge-city": "pack-base",
 }
 # Other expansions show one of their cards.
-CARD_COVERS = {"valley-of-shadows": "ghost"}
+CARD_COVERS = {"valley-of-shadows": "ghost", "armed-dangerous": "thunderer"}
 # Expansions of events show their last event.
 EVENT_COVERS = {"high-noon": "high_noon", "fistful-of-cards": "fistful_of_cards", "wild-west-show": "wild_west_show"}
 # The part of an 800x1000 portrait that holds the hat and face.

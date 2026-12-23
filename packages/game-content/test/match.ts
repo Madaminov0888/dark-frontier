@@ -10,6 +10,7 @@ import {
   gameViewSchema,
   goodsEffectSchema,
   nuggetsLeft,
+  tokensLeft,
   timeoutAction,
   viewEventSchema,
   viewFor,
@@ -48,6 +49,13 @@ function check(s: GameState): void {
     throw new Error('Goods were lost or copied');
   if (s.players.some((p) => p.nuggets < 0) || nuggetsLeft(s) < 0)
     throw new Error('The nuggets do not add up');
+  const loads = Object.entries(s.loads);
+  if (
+    tokensLeft(s) < 0 ||
+    s.players.some((p) => p.tokens < 0 || p.tokens > 4) ||
+    loads.some(([id, n]) => n < 1 || n > 4 || !s.players.some((p) => p.gear.includes(Number(id))))
+  )
+    throw new Error('The load tokens do not add up');
   for (const p of s.players)
     if (
       p.ghost
@@ -81,6 +89,7 @@ function walk(s: GameState, from: number, to: number): number {
     const worn = p?.gear.filter((id) => kinds.includes(s.cards[id]?.effect ?? '')).length ?? 0;
     return (silent ? 0 : worn) + (able(s, seat, `built_in_${what}`) ? 1 : 0);
   };
+  if (s.tower && from === s.turn) return 1;
   const steps = [1, -1].map((way) => {
     let seat = from;
     let taken = 0;
@@ -97,7 +106,16 @@ function walk(s: GameState, from: number, to: number): number {
 /** How far the weapon in front of a player shoots. Without one it is 1. */
 function weapon(s: GameState, seat: number): number {
   if (s.event === 'lasso') return 1;
-  const ranges: Record<string, number> = { weapon_2: 2, weapon_3: 3, weapon_4: 4, weapon_5: 5 };
+  const ranges: Record<string, number> = {
+    weapon_2: 2,
+    weapon_3: 3,
+    weapon_4: 4,
+    weapon_5: 5,
+    double_barrel: 1,
+    buntline: 2,
+    thunderer: 3,
+    big_fifty: 5,
+  };
   return Math.max(
     1,
     ...(s.players[seat]?.gear ?? []).map((id) => ranges[s.cards[id]?.effect ?? ''] ?? 1),
@@ -140,6 +158,7 @@ function checkTargets(s: GameState, seat: number): void {
           !isDiamond(s, move.card) ||
           !(able(s, p.seat, 'ignore_diamonds') || p.goods.includes('calumet')),
       )
+      .filter((p) => (s.cards[move.card]?.rank ?? 0) < 11 || !able(s, p.seat, 'ignore_high'))
       .map((p) => p.seat);
     expect(move.targets).toEqual(near);
   }
@@ -216,7 +235,15 @@ export function playExpansions(mode: ModeId): void {
 /** Expects that every card, event and started ability came up in the matches so far. */
 export function expectAllSeen(): void {
   // These only answer something.
-  const answers: string[] = ['dodge', 'dodge_draw', 'backfire', 'escape'];
+  const answers: string[] = [
+    'dodge',
+    'dodge_draw',
+    'backfire',
+    'escape',
+    'duck',
+    'crate',
+    'tumbleweed',
+  ];
   const unseen = expansions
     .flatMap((e): string[] => [
       ...e.deck.map((card) => card.effect),

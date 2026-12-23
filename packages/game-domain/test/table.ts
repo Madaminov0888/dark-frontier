@@ -50,6 +50,7 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
       skips: 'no',
       nuggets: 0,
       goods: [],
+      tokens: 0,
     };
   });
   return {
@@ -76,6 +77,9 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
     show: null,
     market: [],
     bargain: null,
+    loads: {},
+    extraShots: 0,
+    tower: false,
     eventRound: 0,
     fallen: [],
     returned: false,

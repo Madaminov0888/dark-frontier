@@ -78,6 +78,15 @@ export const characterEffectSchema = z.enum([
   'cheaper_goods',
   'buy_card',
   'nugget_on_damage',
+  // Armed & Dangerous
+  'tokens_for_card',
+  'card_for_tokens',
+  'draw_when_dodged',
+  'take_token',
+  'shoot_back',
+  'pay_shot',
+  'ignore_high',
+  'four_tokens',
   // Two characters of our own.
   'draw_when_stopped',
   'draw_for_fallen',
@@ -146,6 +155,29 @@ export const cardEffectSchema = z.enum([
   'shotgun',
   'tomahawk',
   'tornado',
+  // Armed & Dangerous
+  'little_nip',
+  'arrow',
+  'caravan',
+  'duck',
+  'flintlock',
+  'quick_shot',
+  'reloading',
+  'rust',
+  'scout',
+  'ace_up_sleeve',
+  'bandolier',
+  'beer_keg',
+  'bell_tower',
+  'bomb',
+  'crate',
+  'lock_pick',
+  'tumbleweed',
+  'whip',
+  'big_fifty',
+  'buntline',
+  'double_barrel',
+  'thunderer',
 ]);
 export type CardEffect = z.infer<typeof cardEffectSchema>;
 
@@ -185,6 +217,10 @@ const WEAPON_RANGE: Partial<Record<CardEffect, number>> = {
   weapon_5: 5,
   lemat: 1,
   shotgun: 1,
+  double_barrel: 1,
+  buntline: 2,
+  thunderer: 3,
+  big_fifty: 5,
 };
 export const weaponRange = (effect: CardEffect): number | undefined => WEAPON_RANGE[effect];
 
@@ -206,6 +242,60 @@ const DELAYED: ReadonlySet<CardEffect> = new Set([
 ]);
 export const isDelayed = (effect: CardEffect): boolean => DELAYED.has(effect);
 
+/** Gear that comes with load tokens and is gone without them. The number is what using it costs. */
+const CHARGED: Partial<Record<CardEffect, number>> = {
+  ace_up_sleeve: 2,
+  bandolier: 1,
+  beer_keg: 3,
+  bell_tower: 1,
+  bomb: 0,
+  crate: 2,
+  lock_pick: 3,
+  tumbleweed: 1,
+  whip: 3,
+  big_fifty: 1,
+  buntline: 1,
+  double_barrel: 1,
+  thunderer: 1,
+};
+export const isCharged = (effect: CardEffect): boolean => CHARGED[effect] !== undefined;
+export const chargeCost = (effect: CardEffect): number => CHARGED[effect] ?? 0;
+/** Charged gear that a player uses by choice in their own turn. The rest works when it is needed. */
+const STARTED: ReadonlySet<CardEffect> = new Set([
+  'ace_up_sleeve',
+  'bandolier',
+  'beer_keg',
+  'bell_tower',
+  'lock_pick',
+  'whip',
+]);
+/** Gear in front of a player that they can use in their own turn. */
+export const isUsable = (effect: CardEffect): boolean => isDelayed(effect) || STARTED.has(effect);
+export const LOAD = 3;
+/** The most tokens on a card or a character, and all there are. */
+export const MAX_LOAD = 4;
+export const TOKENS = 32;
+
+/**
+ * What tokens add to a brown card: `cost` for each time, up to `max` times. With `seats` each time
+ * adds a target.
+ */
+export interface Boost {
+  cost: number;
+  max: number;
+  seats: boolean;
+}
+const BOOSTS: Partial<Record<CardEffect, Boost>> = {
+  little_nip: { cost: 3, max: 3, seats: false },
+  caravan: { cost: 2, max: 1, seats: false },
+  duck: { cost: 2, max: 1, seats: false },
+  flintlock: { cost: 2, max: 1, seats: false },
+  scout: { cost: 2, max: 1, seats: false },
+  arrow: { cost: 1, max: 7, seats: true },
+  quick_shot: { cost: 1, max: 7, seats: true },
+};
+export const boostOf = (effect: CardEffect): Boost | null => BOOSTS[effect] ?? null;
+
 const GEAR: ReadonlySet<CardEffect> = new Set([
   'barrel',
   'mustang',
@@ -225,6 +315,7 @@ const GEAR: ReadonlySet<CardEffect> = new Set([
   'rattlesnake',
   'shotgun',
   ...DELAYED,
+  ...(Object.keys(CHARGED) as CardEffect[]),
 ]);
 /** A match for exactly this many people is a duel, whatever mode or expansions it uses. */
 export const DUEL_PLAYERS = 2;
@@ -254,6 +345,10 @@ export const isGear = (effect: CardEffect): boolean => GEAR.has(effect);
 /** The abilities of the base game's 16 characters. One character has two of them at a time. */
 export const baseAbilities: readonly CharacterEffect[] = characterEffectSchema.options.slice(0, 16);
 
+/** Gear that simply lies there and works: not the kind for a later turn, and not the loaded kind. */
+export const isBlue = (effect: CardEffect): boolean =>
+  isGear(effect) && !isDelayed(effect) && !isCharged(effect);
+
 /** How far cards other than the plain shot can shoot. `reach` stands for the weapon's own range. */
 const SHOOTS: Partial<Record<CardEffect, number | 'reach'>> = {
   punch: 1,
@@ -261,6 +356,8 @@ const SHOOTS: Partial<Record<CardEffect, number | 'reach'>> = {
   knife: 1,
   derringer: 1,
   pepperbox: 'reach',
+  flintlock: 'reach',
+  quick_shot: 'reach',
   springfield: Infinity,
   buffalo_rifle: Infinity,
 };
@@ -274,6 +371,8 @@ const STOPS: ReadonlySet<CardEffect> = new Set([
   'iron_plate',
   'sombrero',
   'ten_gallon_hat',
+  'duck',
+  'crate',
 ]);
 /** Cards that stop a shot. */
 export const stopsShot = (effect: CardEffect): boolean => STOPS.has(effect);
@@ -291,14 +390,21 @@ export const extraCost = (effect: CardEffect): number => (EXTRA_COST.has(effect)
 
 /** Gear that is put in front of somebody else. */
 export const isPlaced = (effect: CardEffect): boolean =>
-  effect === 'jail' || effect === 'bounty' || effect === 'rattlesnake' || effect === 'ghost';
+  effect === 'jail' ||
+  effect === 'bounty' ||
+  effect === 'rattlesnake' ||
+  effect === 'ghost' ||
+  effect === 'bomb';
 
 /** Cards that also draw one for their user. */
 export const drawsOne = (effect: CardEffect): boolean =>
   effect === 'dodge_draw' || effect === 'bible' || effect === 'derringer';
 
+/** Cards that only discard what lies in play. */
+export const takesGear = (effect: CardEffect): boolean => effect === 'scout' || effect === 'whip';
+
 /** Cards that take or remove a card, so the player has to say which. */
 export function lootKind(effect: CardEffect): 'take' | 'remove' | null {
   if (effect === 'steal_near' || effect === 'rag_time' || effect === 'conestoga') return 'take';
-  return effect === 'force_discard' || effect === 'can_can' ? 'remove' : null;
+  return effect === 'force_discard' || effect === 'can_can' || takesGear(effect) ? 'remove' : null;
 }

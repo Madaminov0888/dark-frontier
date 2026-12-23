@@ -1,5 +1,6 @@
 import { expansions, library } from '@dark-frontier/game-content';
 import {
+  isCharged,
   isDelayed,
   isGear,
   shotRange,
@@ -34,6 +35,19 @@ const GEAR_NOTE: Partial<Record<CardEffect, { mark: string; note: string }>> = {
   ghost: { mark: '~', note: 'Keeps a ghost here' },
   lemat: { mark: '1', note: 'Range 1, any card shoots' },
   shotgun: { mark: '1', note: 'Range 1, hits cost a card' },
+  ace_up_sleeve: { mark: '2', note: '2 tokens: draw a card' },
+  bandolier: { mark: '+', note: '1 token: one more shot' },
+  beer_keg: { mark: '♥', note: '3 tokens: 1 health' },
+  bell_tower: { mark: '1', note: '1 token: all are close' },
+  bomb: { mark: '!', note: 'May deal 2 damage' },
+  crate: { mark: '◆', note: '2 tokens: stop a shot' },
+  lock_pick: { mark: '↙', note: '3 tokens: take a card' },
+  tumbleweed: { mark: '↻', note: '1 token: check again' },
+  whip: { mark: '×', note: '3 tokens: discard gear' },
+  big_fifty: { mark: '5', note: 'Range 5, past gear' },
+  buntline: { mark: '2', note: 'Range 2, sure shots' },
+  double_barrel: { mark: '1', note: 'Range 1, sure diamonds' },
+  thunderer: { mark: '3', note: 'Range 3, shots come back' },
   weapon_rapid: { mark: '1+', note: 'Range 1, no shot limit' },
 };
 /** The tiny tag on a gear card at the table. */
@@ -46,7 +60,7 @@ export const gearMark = (effect: CardEffect) =>
       : String(weaponRange(effect) ?? ''));
 export function gearNote(effect: CardEffect): string {
   const range = shotRange(effect);
-  if (stopsShot(effect)) return 'Stops a shot';
+  if (stopsShot(effect) && !isCharged(effect)) return 'Stops a shot';
   if (range === 'reach') return 'Shoots in weapon range';
   if (range !== undefined && !GEAR_NOTE[effect])
     return Number.isFinite(range) ? `Shoots at distance ${String(range)}` : 'Shoots anyone';
@@ -71,6 +85,7 @@ window.DATA = {
 function kindOf(effect: CardEffect): string {
   if (weaponRange(effect) !== undefined) return 'Weapon';
   if (isDelayed(effect)) return 'Gear for a later turn';
+  if (isCharged(effect)) return 'Loaded gear';
   return isGear(effect) ? 'Gear' : 'Action';
 }
 

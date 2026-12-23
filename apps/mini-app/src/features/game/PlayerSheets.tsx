@@ -13,6 +13,7 @@ import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
 import { picture, pipText } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { ModeRules } from '../lobby/ModePicker';
+import { Tokens } from './Tokens';
 import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
 
 const { characters, cards, roles, startingWeapon } = library;
@@ -41,11 +42,12 @@ function GearList({ player }: { player: PlayerView }) {
             </span>
           </li>
         )}
-        {player.gear.map((c) => (
+        {player.gear.map((c, i) => (
           <li key={c.id}>
             <img src={picture(`card-${c.effect}`)} alt="" />
             <span>
               <b>{cardName(c.effect)}</b>
+              {(player.loads[i] ?? 0) > 0 && <Tokens count={player.loads[i] ?? 0} />}
               <small>
                 {player.fresh.includes(c.id) && 'Not ready until the next turn. '}
                 {cards[c.effect].text}

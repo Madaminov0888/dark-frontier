@@ -25,6 +25,10 @@ export interface Force {
   sure?: boolean;
   /** A real shot card, or a card played as one. */
   bang?: boolean;
+  /** Gear and characters do not help against it, only cards from the hand. */
+  bare?: boolean;
+  /** Its player pays to get the card back if it is stopped. */
+  back?: boolean;
   /** The card a trick is after. */
   pick?: number | 'hand';
 }
@@ -39,7 +43,9 @@ export type TossReason =
   /** The card goes to `source`. */
   | 'tribute'
   /** The card is worth a nugget. */
-  | 'card_for_nugget';
+  | 'card_for_nugget'
+  /** Pay tokens for a card. Nothing is thrown away. */
+  | 'tokens_for_card';
 export interface Toss {
   why: TossReason;
   source: number;
@@ -87,6 +93,8 @@ export interface PlayerState {
   nuggets: number;
   /** What they bought and keep. */
   goods: GoodsEffect[];
+  /** Load tokens on the character. */
+  tokens: number;
 }
 
 /** What a turn goes through before its player draws, in this order. */
@@ -96,6 +104,7 @@ export const TURN_STEPS = [
   'borrow',
   'night',
   'dynamite',
+  'bomb',
   'jail',
   'rattlesnake',
   'tribute',
@@ -162,7 +171,7 @@ export type Pending =
       kind: 'check';
       id: number;
       target: number;
-      test: 'dynamite' | 'jail' | 'rattlesnake' | 'vendetta' | 'red_again';
+      test: 'dynamite' | 'jail' | 'rattlesnake' | 'vendetta' | 'red_again' | 'bomb';
     }
   | (Force & {
       kind: 'check';
@@ -227,6 +236,12 @@ export interface GameState {
   /** The same for the events that a card turns over. */
   shows: EventEffect[];
   show: EventEffect | null;
+  /** Load tokens on gear, by card. */
+  loads: Record<number, number>;
+  /** BANG! cards allowed on top of the usual one this turn. */
+  extraShots: number;
+  /** The next card sees everybody at distance 1. */
+  tower: boolean;
   /** Goods for sale, the ones on offer first. Empty without that expansion. */
   market: GoodsEffect[];
   /** Goods that one character found and may use for free this turn. */

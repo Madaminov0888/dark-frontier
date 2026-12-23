@@ -118,6 +118,8 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         helena_zontero: event.good ? 'All hidden roles are dealt again.' : 'The roles stay.',
         red_again: event.good ? 'Another turn!' : 'The turn is over.',
         rhum: '',
+        bomb: event.good ? 'It goes to somebody else.' : 'The fuse gets shorter.',
+        shoot_back: event.good ? 'A shot goes back.' : 'No shot goes back.',
         vendetta: event.good ? 'Another turn!' : 'The turn is over.',
       }[event.test];
       return `${whose(event.seat)} fate: ${flips}. ${end}`.trim();
@@ -211,6 +213,19 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
       );
     case 'found':
       return `${does(event.seat, 'find', 'finds')} ${stop(goodsName(event.goods))}`;
+    case 'tokens': {
+      const n = Math.abs(event.count);
+      const what = n === 1 ? '1 token' : `${String(n)} tokens`;
+      return event.count > 0
+        ? `${does(event.seat, 'get', 'gets')} ${what}.`
+        : `${does(event.seat, 'pay', 'pays')} ${what}.`;
+    }
+    case 'spent':
+      return `${whose(event.seat)} ${cardName(event.card.effect)} is used up.`;
+    case 'bombPassed':
+      return `${cardName(event.card.effect)} moves on to ${them(event.to)}.`;
+    case 'kept':
+      return `${does(event.seat, 'take', 'takes')} ${cardName(event.card.effect)} back.`;
     case 'faded':
       return `${does(event.seat, 'fade', 'fades')} away.`;
     case 'saved':
