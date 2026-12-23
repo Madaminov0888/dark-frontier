@@ -42,6 +42,11 @@ export function animate(
           scene.fly(event.card, spot(event.from), spot(event.seat));
         });
         break;
+      case 'gave':
+        later(() => {
+          scene.fly(event.card, spot(event.seat), spot(event.to));
+        });
+        break;
       case 'removed':
         later(() => {
           scene.fly(event.card, spot(event.from), 'pile');

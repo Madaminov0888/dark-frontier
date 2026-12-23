@@ -47,6 +47,7 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
       haunted: false,
       ghost: false,
       bound: false,
+      skips: 'no',
     };
   });
   return {
@@ -55,6 +56,7 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
     mode: 'classic',
     packs: [],
     players,
+    order: players.map((p) => p.seat),
     deck: [...deck, ...Array.from({ length: 12 }, () => 'draw_two' as const)].map(add).reverse(),
     cards,
     discard: [],
@@ -63,9 +65,13 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
     round: 1,
     phase: 'play',
     shotsThisTurn: 0,
+    played: 0,
+    echo: null,
     used: {},
     events: [],
     event: null,
+    shows: [],
+    show: null,
     eventRound: 0,
     fallen: [],
     returned: false,

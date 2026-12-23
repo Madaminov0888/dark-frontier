@@ -14,12 +14,13 @@ import {
 import { eventPowers, type EventEffect } from '../content/events';
 import { modeOf } from '../modes';
 import type { GameAction, PowerId } from './actions';
-import { cardOf, living, playerAt, type GameState, type PlayerState } from './state';
+import { cardOf, living, playerAt, seatsAfter, type GameState, type PlayerState } from './state';
 
 /** Questions about the state. Nothing here changes it. */
 
 /** Whether this event card counts now. */
-export const isOn = (s: GameState, event: EventEffect): boolean => s.event === event;
+export const isOn = (s: GameState, event: EventEffect): boolean =>
+  s.event === event || s.show === event;
 
 /** The abilities a player has now, their own and borrowed ones. */
 export const abilitiesOf = (s: GameState, p: PlayerState): CharacterEffect[] =>
@@ -78,7 +79,7 @@ export interface DistanceParts {
 }
 
 export function distanceParts(s: GameState, from: number, to: number): DistanceParts {
-  const ring = living(s).map((p) => p.seat);
+  const ring = s.order.filter((seat) => playerAt(s, seat).alive);
   const steps = Math.abs(ring.indexOf(from) - ring.indexOf(to));
   const a = playerAt(s, from);
   const b = playerAt(s, to);
@@ -103,6 +104,9 @@ export function countsAs(
   effect: CardEffect,
   as: 'shot' | 'dodge',
 ): boolean {
+  if (as === 'shot' && isOn(s, 'showdown')) return true;
+  if (as === 'dodge' && isOn(s, 'showdown') && effect === 'shot') return true;
+  if (as === 'dodge' && effect === 'dodge' && has(s, p, 'big_body')) return false;
   if (as === 'shot' ? effect === 'shot' : stopsShot(effect) && !isGear(effect)) return true;
   if (as === 'dodge' && has(s, p, 'anything_dodges')) return true;
   return has(s, p, 'swap_shot_and_dodge') && (effect === 'shot' || effect === 'dodge');
@@ -217,7 +221,13 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
   if (worn && (!isDelayed(effect) || p.fresh.includes(cardId))) return free('fresh');
   if (worn && isSilenced(s, p)) return free('event');
   if (isGear(effect) && !worn && isOn(s, 'judge')) return free('event');
-  const shoots = countsAs(s, p, effect, 'shot') || effect === 'aim' || effect === 'fanning';
+  // Any card can be a shot during one event, but that is started with a button.
+  const shoots =
+    effect === 'shot' ||
+    effect === 'aim' ||
+    effect === 'fanning' ||
+    (effect === 'dodge' && has(s, p, 'swap_shot_and_dodge'));
+  if (isOn(s, 'gag') && !worn && s.played >= 2) return free('event');
   if (isOn(s, 'sermon') && !worn && shoots) return free('event');
   if (effect === 'heal' && isOn(s, 'reverend')) return free('event');
   // Laying gear down. Delayed gear does its work on a later turn.
@@ -278,8 +288,8 @@ export interface Power {
   /** Hand cards that may pay for it. */
   from: number[];
   targets: number[] | null;
-  /** Set when the player also chooses a gear card of the target. */
-  loot: 'remove' | null;
+  /** Set when the player also chooses a card of the target. */
+  loot: 'take' | 'remove' | null;
   blocked: BlockReason | null;
 }
 
@@ -290,6 +300,10 @@ const PER_TURN: Partial<Record<PowerId, number>> = {
   two_for_shot: 1,
   gear_for_cards: 2,
   blood_brothers: 1,
+  dorothy_rage: 1,
+  lady_rose: 1,
+  two_faces: 1,
+  swap_hand: 1,
 };
 
 export function powersFor(s: GameState, p: PlayerState): Power[] {
@@ -322,6 +336,17 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
     .map((o) => o.seat);
   const muted = isOn(s, 'sermon') ? 'event' : null;
   if (s.phase === 'draw') {
+    add({ ability: 'two_faces', cards: 0, from: [], targets: null }, null);
+    const right = seatsAfter(s, p.seat).at(-1);
+    add(
+      {
+        ability: 'lady_rose',
+        cards: 0,
+        from: [],
+        targets: right !== undefined && playerAt(s, right).skips === 'no' ? [right] : [],
+      },
+      null,
+    );
     add(
       {
         ability: 'shoot_for_cards',
@@ -373,6 +398,29 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
   );
   add({ ability: 'two_for_shot', cards: 2, from: p.hand, targets: near }, null);
   const limit = mayShootAgain(s, p) ? null : 'shot_limit';
+  add({ ability: 'showdown', cards: 1, from: p.hand, targets: near }, muted ?? limit);
+  add(
+    {
+      ability: 'dorothy_rage',
+      cards: 0,
+      from: [],
+      targets: others.filter((o) => o.hand.length > 0).map((o) => o.seat),
+    },
+    null,
+  );
+  add(
+    {
+      ability: 'swap_hand',
+      cards: 1,
+      from: p.hand,
+      targets: others.filter((o) => o.hand.length > 0).map((o) => o.seat),
+    },
+    null,
+  );
+  if (s.echo !== null && has(s, p, 'repeat_card')) {
+    const { targets, blocked, loot } = moveFor(s, p, s.echo);
+    add({ ability: 'repeat_card', cards: 1, from: shots, targets, loot }, blocked);
+  }
   add({ ability: 'lemat', cards: 1, from: p.hand, targets: near }, muted ?? limit);
   add(
     {

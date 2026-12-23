@@ -32,6 +32,17 @@ export const eventEffectSchema = z.enum([
   'judge',
   'vendetta',
   'fistful_of_cards',
+  // Wild West Show
+  'bone_orchard',
+  'darling_valentine',
+  'dorothy_rage',
+  'gag',
+  'helena_zontero',
+  'lady_rose',
+  'miss_susanna',
+  'sacagaway',
+  'showdown',
+  'wild_west_show',
 ]);
 export type EventEffect = z.infer<typeof eventEffectSchema>;
 
@@ -39,6 +50,8 @@ export type EventEffect = z.infer<typeof eventEffectSchema>;
 export interface EventDeck {
   cards: readonly EventEffect[];
   last: EventEffect;
+  /** What turns over the next one: a new round, or a card that draws 2 or 3. */
+  when?: 'round' | 'coach';
 }
 
 /**
@@ -53,6 +66,10 @@ const NOT_IN_DUELS: ReadonlySet<EventEffect> = new Set([
   'ambush',
   'blood_brothers',
   'russian_roulette',
+  'bone_orchard',
+  'helena_zontero',
+  'lady_rose',
+  'wild_west_show',
 ]);
 export const eventFitsDuel = (event: EventEffect): boolean => !NOT_IN_DUELS.has(event);
 
@@ -62,4 +79,7 @@ export const eventPowers = [
   'hard_liquor',
   'ricochet',
   'sniper',
+  'dorothy_rage',
+  'lady_rose',
+  'showdown',
 ] as const satisfies readonly EventEffect[];

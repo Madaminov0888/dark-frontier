@@ -40,6 +40,8 @@ EXPANSION_CHARACTERS = {
     "hold_ten": "barrow", "strong_heal": "otis", "copy_character": "sibyl",
     "clubs_shoot": "rosa", "sure_shot": "clay", "shot_hits_all": "viktor", "shoot_for_cards": "ada",
     "shoot_takers": "enoch", "sip_along": "milo", "dodge_tricks": "nathan", "draw_bare": "diego",
+    "big_body": "augustus", "swap_hand": "lucky", "take_excess": "emmett", "two_faces": "zeke",
+    "take_fate": "harlan", "repeat_card": "vernon", "cheat_death": "lazlo", "tribute": "bram",
 }
 # Card effect -> the base card whose picture stands in until its own is drawn (cards/card-<effect>.webp).
 EXPANSION_CARDS = {
@@ -61,6 +63,8 @@ EVENTS = (
     "abandoned_mine", "ambush", "blood_brothers", "dead_man", "hard_liquor", "lasso",
     "law_of_the_west", "peyote", "ranch", "ricochet", "russian_roulette", "sniper", "judge",
     "vendetta", "fistful_of_cards",
+    "bone_orchard", "darling_valentine", "dorothy_rage", "gag", "helena_zontero", "lady_rose",
+    "miss_susanna", "sacagaway", "showdown", "wild_west_show",
 )
 SCENES = {"town": "menu", "saloon": "lobby", "table": "game", "dusk": "results", "pack-canyon": "role"}
 COVERS = {
@@ -69,7 +73,7 @@ COVERS = {
 # Other expansions show one of their cards.
 CARD_COVERS = {"valley-of-shadows": "ghost"}
 # Expansions of events show their last event.
-EVENT_COVERS = {"high-noon": "high_noon", "fistful-of-cards": "fistful_of_cards"}
+EVENT_COVERS = {"high-noon": "high_noon", "fistful-of-cards": "fistful_of_cards", "wild-west-show": "wild_west_show"}
 # The part of an 800x1000 portrait that holds the hat and face.
 FACE = (100, 40, 700, 670)
 

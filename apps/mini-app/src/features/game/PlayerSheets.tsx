@@ -1,7 +1,16 @@
-import { library } from '@dark-frontier/game-content';
-import { PREY, weaponRange, type GameView, type PlayerView } from '@dark-frontier/game-domain';
+import { library, rulesFor } from '@dark-frontier/game-content';
+import {
+  extraCost,
+  PREY,
+  stopsShot,
+  weaponRange,
+  type Card,
+  type CardEffect,
+  type GameView,
+  type PlayerView,
+} from '@dark-frontier/game-domain';
 import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
-import { picture } from '../../design/design';
+import { picture, pipText } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { ModeRules } from '../lobby/ModePicker';
 import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
@@ -46,6 +55,65 @@ function GearList({ player }: { player: PlayerView }) {
         ))}
       </ul>
     </>
+  );
+}
+
+function CardList({ cards: list }: { cards: readonly Card[] }) {
+  return (
+    <ul className="list">
+      {list.map((c) => (
+        <li key={c.id}>
+          <img src={picture(`card-${c.effect}`)} alt="" />
+          <span>
+            <b>
+              {cardName(c.effect)} {pipText(c)}
+            </b>
+            <small>{cards[c.effect].text}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Cards that one player can make another one play. */
+export function NameSheet({
+  view,
+  name,
+  onPick,
+  onClose,
+}: {
+  view: GameView;
+  name: string;
+  onPick: (effect: CardEffect) => void;
+  onClose: () => void;
+}) {
+  const known = [...new Set(rulesFor(view.packs, view.mode).deck.map((c) => c.effect))].filter(
+    (effect) =>
+      !stopsShot(effect) &&
+      extraCost(effect) === 0 &&
+      effect !== 'escape' &&
+      effect !== 'saved' &&
+      effect !== 'ghost',
+  );
+  return (
+    <Sheet title={`What must ${name} play?`} onClose={onClose}>
+      <p>If they do not have it, or it does nothing now, everyone sees their hand.</p>
+      <div className="names">
+        {known.map((effect) => (
+          <button
+            key={effect}
+            type="button"
+            onClick={() => {
+              onPick(effect);
+            }}
+          >
+            <img src={picture(`card-${effect}`)} alt="" />
+            <b>{cardName(effect)}</b>
+          </button>
+        ))}
+      </div>
+    </Sheet>
   );
 }
 
@@ -97,7 +165,12 @@ export function PlayerSheet({
       <CharacterCard player={p} />
       {p.borrowed.map((ability) => (
         <p key={ability} className="state">
-          <b>Borrowed from {characters[ability].name}.</b> {characters[ability].text}
+          <b>
+            {p.character === 'two_faces' ? 'Can do what' : 'Borrowed from'}{' '}
+            {characters[ability].name}
+            {p.character === 'two_faces' ? ' can.' : '.'}
+          </b>{' '}
+          {characters[ability].text}
         </p>
       ))}
       {!you && (
@@ -117,6 +190,12 @@ export function PlayerSheet({
             distance {p.back} from them.
           </li>
         </ul>
+      )}
+      {p.open && p.open.length > 0 && (
+        <>
+          <h3>Hand</h3>
+          <CardList cards={p.open} />
+        </>
       )}
       <GearList player={p} />
     </Sheet>

@@ -978,6 +978,106 @@
       "use": "table",
       "source": "Original, drawn in code for this project"
     },
+    "event-bone_orchard": {
+      "path": "assets/event-bone_orchard.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-darling_valentine": {
+      "path": "assets/event-darling_valentine.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-dorothy_rage": {
+      "path": "assets/event-dorothy_rage.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-gag": {
+      "path": "assets/event-gag.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-helena_zontero": {
+      "path": "assets/event-helena_zontero.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-lady_rose": {
+      "path": "assets/event-lady_rose.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-miss_susanna": {
+      "path": "assets/event-miss_susanna.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-sacagaway": {
+      "path": "assets/event-sacagaway.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-showdown": {
+      "path": "assets/event-showdown.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-wild_west_show": {
+      "path": "assets/event-wild_west_show.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
     "pack-high-noon": {
       "path": "assets/event-high_noon.webp",
       "category": "cover",
@@ -990,6 +1090,16 @@
     },
     "pack-fistful-of-cards": {
       "path": "assets/event-fistful_of_cards.webp",
+      "category": "cover",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "pack-wild-west-show": {
+      "path": "assets/event-wild_west_show.webp",
       "category": "cover",
       "width": 480,
       "height": 435,
@@ -1820,6 +1930,166 @@
     },
     "face-draw_bare": {
       "path": "assets/face-draw_bare.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-big_body": {
+      "path": "assets/who-big_body.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-big_body": {
+      "path": "assets/face-big_body.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-swap_hand": {
+      "path": "assets/who-swap_hand.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-swap_hand": {
+      "path": "assets/face-swap_hand.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-take_excess": {
+      "path": "assets/who-take_excess.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-take_excess": {
+      "path": "assets/face-take_excess.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-two_faces": {
+      "path": "assets/who-two_faces.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-two_faces": {
+      "path": "assets/face-two_faces.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-take_fate": {
+      "path": "assets/who-take_fate.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-take_fate": {
+      "path": "assets/face-take_fate.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-repeat_card": {
+      "path": "assets/who-repeat_card.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-repeat_card": {
+      "path": "assets/face-repeat_card.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-cheat_death": {
+      "path": "assets/who-cheat_death.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-cheat_death": {
+      "path": "assets/face-cheat_death.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-tribute": {
+      "path": "assets/who-tribute.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-tribute": {
+      "path": "assets/face-tribute.webp",
       "category": "portrait",
       "width": 240,
       "height": 252,

@@ -565,7 +565,7 @@
 }
 
 /* The event that counts now: a strip above the table on phones, a card on the table when it is wide */
-#event {
+.event {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -577,21 +577,21 @@
   background: var(--coal);
   z-index: 2;
 }
-#event img {
+.event img {
   flex: none;
   width: 64px;
   height: 48px;
   object-fit: cover;
 }
-#event span {
+.event span {
   display: grid;
   line-height: 1.15;
 }
-#event b {
+.event b {
   color: var(--glow);
   font: 400 15px/1.2 var(--display);
 }
-#event small {
+.event small {
   font-size: 13px;
 }
 .newevent {
@@ -693,4 +693,30 @@ html:not(.wide) #table {
     padding-block: 4px;
     font-size: 15px;
   }
+}
+
+/* Two events at once share the strip, by name only. A tap shows the words. */
+#events {
+  display: flex;
+  gap: 2px;
+}
+#events.two small {
+  display: none;
+}
+.names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.names button {
+  display: grid;
+  gap: 4px;
+  min-height: 48px;
+  color: var(--bone);
+  text-align: center;
+}
+.names img {
+  width: 100%;
+  aspect-ratio: 1.12;
+  object-fit: cover;
 }

@@ -109,6 +109,8 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         dynamite: event.good ? 'The fuse burns on.' : 'It blows!',
         rattlesnake: event.good ? 'It does not bite.' : 'It bites!',
         sure_shot: event.good ? 'The shot can be stopped.' : 'Nothing can stop this shot.',
+        cheat_death: event.good ? 'Not dead yet.' : 'This is the end.',
+        helena_zontero: event.good ? 'All hidden roles are dealt again.' : 'The roles stay.',
         vendetta: event.good ? 'Another turn!' : 'The turn is over.',
       }[event.test];
       return `${whose(event.seat)} fate: ${flips}. ${end}`;
@@ -174,6 +176,20 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
       return event.ghost
         ? `${does(event.seat, 'come', 'comes')} back as a ghost for one turn.`
         : `${does(event.seat, 'climb', 'climbs')} out of the grave.`;
+    case 'gave':
+      return stop(
+        `${does(event.seat, 'give', 'gives')} ${event.card ? cardName(event.card.effect) : 'a card'} to ${them(event.to)}`,
+      );
+    case 'showed':
+      return stop(
+        `${does(event.seat, 'show', 'shows')} ${event.cards.map((c) => cardName(c.effect)).join(', ') || 'an empty hand'}`,
+      );
+    case 'roles':
+      return you === null ? 'The roles are new.' : 'Your role may be a new one. Look at it.';
+    case 'moved':
+      return `${does(event.seat, 'change', 'changes')} places with ${them(event.other)}.`;
+    case 'learned':
+      return `${does(event.seat, 'have', 'has')} the abilities of ${event.abilities.map(abilityName).join(' and ')}.`;
     case 'faded':
       return `${does(event.seat, 'fade', 'fades')} away.`;
     case 'saved':

@@ -24,6 +24,7 @@ import {
   extraDraw,
   blockReasons,
   handLimit,
+  isOn,
   hauntable,
   healsHit,
   moveFor,
@@ -42,6 +43,8 @@ export const playerViewSchema = z.strictObject({
   hp: z.int(),
   maxHp: z.int(),
   handCount: z.int(),
+  /** The hand itself, while an event keeps all of them open. */
+  open: z.array(cardSchema).nullable(),
   gear: z.array(cardSchema),
   /** Gear cards that cannot be used before the next turn. */
   fresh: z.array(cardId),
@@ -103,7 +106,7 @@ export const pendingViewSchema = z.strictObject({
   /** Nothing can stop it. */
   sure: z.boolean(),
   /** The card that caused the wait, for tricks and for throwing cards away. */
-  by: z.union([cardEffectSchema, characterEffectSchema]).nullable(),
+  by: z.union([cardEffectSchema, characterEffectSchema, eventEffectSchema]).nullable(),
   /** Hand cards that the target has to throw away. */
   count: z.int(),
   /** Who loses the card that the target chooses. */
@@ -133,7 +136,7 @@ export const powerSchema = z.strictObject({
   cards: z.int(),
   from: z.array(cardId),
   targets: z.array(seat).nullable(),
-  loot: z.literal('remove').nullable(),
+  loot: z.enum(['take', 'remove']).nullable(),
   blocked: z.enum(blockReasons).nullable(),
 });
 
@@ -145,6 +148,8 @@ export const gameViewSchema = z.strictObject({
   /** The viewer's seat, or `null` for somebody who only watches. */
   you: seat.nullable(),
   players: z.array(playerViewSchema),
+  /** Seats in the order people sit, to the left. */
+  order: z.array(seat),
   /** How far the viewer's weapon shoots. 0 for a watcher. */
   reach: z.int(),
   turn: seat,
@@ -156,6 +161,13 @@ export const gameViewSchema = z.strictObject({
   /** The event card that counts now, and how many are still to come. */
   event: eventEffectSchema.nullable(),
   eventsLeft: z.int(),
+  /** The same for the events that a card turns over. */
+  show: eventEffectSchema.nullable(),
+  showsLeft: z.int(),
+  /** Cards played this turn. */
+  played: z.int(),
+  /** The card that the viewer can repeat now. */
+  echo: cardSchema.nullable(),
   /** A hand card of the viewer that has to be played before the turn ends. */
   mustPlay: cardId.nullable(),
   deckCount: z.int(),
@@ -206,6 +218,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
         hp: p.hp,
         maxHp: p.maxHp,
         handCount: p.hand.length,
+        open: isOn(s, 'sacagaway') && p.alive ? cards(p.hand) : null,
         gear: cards(p.gear),
         fresh: p.fresh.filter((id) => p.gear.includes(id)),
         borrowed: p.borrowed,
@@ -224,6 +237,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
         drewBlood: p.drewBlood,
       };
     }),
+    order: s.order,
     reach,
     turn: s.turn,
     round: s.round,
@@ -232,6 +246,10 @@ export function viewFor(s: GameState, you: number | null): GameView {
     phase: s.phase,
     event: s.event,
     eventsLeft: s.events.length,
+    show: s.show,
+    showsLeft: s.shows.length,
+    played: s.played,
+    echo: s.echo === null ? null : cardOf(s, s.echo),
     mustPlay: me && s.turn === you ? orderedCard(s, me) : null,
     deckCount: s.deck.length,
     discardCount: s.discard.length,
@@ -270,12 +288,13 @@ export function viewFor(s: GameState, you: number | null): GameView {
           ? w.why
           : underFire?.attack === 'trick' && underFire.card !== null
             ? cardOf(s, underFire.card).effect
-            : w.kind === 'choose' && w.why === 'fanning'
+            : w.kind === 'choose' && w.why !== 'borrow'
               ? w.why
               : null,
       count: w.kind === 'toss' ? w.count : 0,
       gear: w.kind === 'attack' ? (w.gear ?? null) : null,
-      victim: w.kind === 'strip' ? w.victim : null,
+      victim:
+        w.kind === 'strip' || (w.kind === 'choose' && w.why === 'dorothy_rage') ? w.victim : null,
       seats: w.kind === 'choose' ? w.seats : [],
       cards: w.kind === 'draft' || (w.kind === 'keep' && w.target === you) ? cards(w.cards) : [],
     },

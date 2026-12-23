@@ -7,6 +7,7 @@ import type {
 } from '@dark-frontier/game-domain';
 import * as dodgeCity from './expansions/dodge-city/text';
 import * as valley from './expansions/valley-of-shadows/text';
+import * as show from './expansions/wild-west-show/text';
 import {
   cards,
   characters,
@@ -35,9 +36,15 @@ export const library: {
   startingWeapon: typeof startingWeapon;
 } = {
   roles: { ...roles, ...modeRoles },
-  characters: { ...characters, ...dodgeCity.characters, ...valley.characters, ...regulars },
+  characters: {
+    ...characters,
+    ...dodgeCity.characters,
+    ...valley.characters,
+    ...show.characters,
+    ...regulars,
+  },
   cards: { ...cards, ...dodgeCity.cards, ...valley.cards },
-  powers: { ...dodgeCity.powers, ...valley.powers, ...eventPowerTexts },
-  events: eventTexts,
+  powers: { ...dodgeCity.powers, ...valley.powers, ...show.powers, ...eventPowerTexts },
+  events: { ...eventTexts, ...show.events },
   startingWeapon,
 };

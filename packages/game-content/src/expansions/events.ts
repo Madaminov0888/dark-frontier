@@ -3,7 +3,7 @@ import type { CardText, PowerText } from '../base/text';
 import type { Expansion } from './types';
 
 /** Two expansions made of event cards. A new one is turned over in every round after the first. */
-export const eventTexts: Record<EventEffect, CardText> = {
+export const eventTexts = {
   blessing: { name: 'Blessing', text: 'Every card counts as hearts.' },
   curse: { name: 'Curse', text: 'Every card counts as spades.' },
   ghost_town: {
@@ -80,7 +80,7 @@ export const eventTexts: Record<EventEffect, CardText> = {
     name: 'A Fistful of Cards',
     text: 'At the start of your turn you are shot at once for every card in your hand. This stays until the end.',
   },
-};
+} satisfies Partial<Record<EventEffect, CardText>>;
 
 export const eventPowerTexts: Partial<Record<EventEffect, PowerText>> = {
   blood_brothers: { button: 'Give 1 health', ask: '' },

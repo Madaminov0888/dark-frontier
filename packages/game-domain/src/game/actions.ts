@@ -42,7 +42,9 @@ export const gameActionSchema = z.discriminatedUnion('type', [
     ability: powerIdSchema,
     cards: z.array(card).max(2),
     target: seat.optional(),
-    pick: card.optional(),
+    pick: z.union([z.literal('hand'), card]).optional(),
+    /** The card that somebody else has to play, for the event that allows it. */
+    name: cardEffectSchema.optional(),
   }),
   /** Guess the colour of the top card instead of drawing. */
   z.strictObject({ type: z.literal('guess'), red: z.boolean() }),

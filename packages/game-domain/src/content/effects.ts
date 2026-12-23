@@ -60,6 +60,15 @@ export const characterEffectSchema = z.enum([
   'sip_along',
   'dodge_tricks',
   'draw_bare',
+  // Wild West Show
+  'big_body',
+  'swap_hand',
+  'take_excess',
+  'two_faces',
+  'take_fate',
+  'repeat_card',
+  'cheat_death',
+  'tribute',
   // Two characters of our own.
   'draw_when_stopped',
   'draw_for_fallen',
@@ -222,11 +231,15 @@ const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
   'fanning',
   'ghost',
   'sip_along',
+  'big_body',
 ]);
 export const fitsDuel = (effect: CardEffect | CharacterEffect): boolean =>
   !NOT_IN_DUELS.has(effect);
 
 export const isGear = (effect: CardEffect): boolean => GEAR.has(effect);
+
+/** The abilities of the base game's 16 characters. One character has two of them at a time. */
+export const baseAbilities: readonly CharacterEffect[] = characterEffectSchema.options.slice(0, 16);
 
 /** How far cards other than the plain shot can shoot. `reach` stands for the weapon's own range. */
 const SHOOTS: Partial<Record<CardEffect, number | 'reach'>> = {

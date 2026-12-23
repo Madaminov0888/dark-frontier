@@ -86,4 +86,5 @@ export const endings: Record<Side, { title: string; text: string }> = {
   loner: { title: 'One left standing', text: 'The street is empty and the sun can rise.' },
   legend: { title: 'The Legend rides on', text: 'Nobody is left in the Posse to follow.' },
   posse: { title: 'The Legend is down', text: 'The Posse rides home with the reward.' },
+  last: { title: 'The show is over', text: 'Only one of them is left to take a bow.' },
 };

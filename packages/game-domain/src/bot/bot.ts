@@ -1,4 +1,4 @@
-import type { Card, CharacterEffect } from '../content/effects';
+import type { Card, CardEffect, CharacterEffect } from '../content/effects';
 import { isDelayed, shotRange, stopsShot, weaponRange } from '../content/effects';
 import type { GameAction } from '../game/actions';
 import { must, type Random } from '../game/state';
@@ -55,6 +55,11 @@ function drawFrom(view: GameView, me: PlayerView, random: Random): GameAction {
     const foe = enemies(view, me, random).find((p) => power?.targets?.includes(p.seat));
     if (foe) return { type: 'ability', ability: 'shoot_for_cards', cards: [], target: foe.seat };
   }
+  if (offers.includes('lady_rose') && random() < 0.25) {
+    const power = view.powers.find((p) => p.ability === 'lady_rose');
+    const foe = enemies(view, me, random).find((p) => power?.targets?.includes(p.seat));
+    if (foe) return { type: 'ability', ability: 'lady_rose', cards: [], target: foe.seat };
+  }
   if (view.event === 'peyote') return { type: 'guess', red: random() < 0.5 };
   if (can(me, 'draw_from_gear')) {
     const from = enemies(view, me, random).find((p) => p.gear.some((c) => worthTaking(c)));
@@ -82,6 +87,7 @@ function enemies(view: GameView, me: PlayerView, random: Random): PlayerView[] {
   const others = view.players.filter((p) => p.alive && p.seat !== me.seat);
   const score = (p: PlayerView): number => {
     const law = p.role === 'sheriff';
+    if (view.show === 'wild_west_show') return 1 + p.hp * 0.2;
     if (view.mode === 'classic' && view.players.length === 3)
       return p.role !== null && PREY[me.role ?? 'outlaw'] === p.role ? 5 : 1;
     if (p.role !== null && p.role === me.role && p.role !== 'loner') return -1;
@@ -256,40 +262,52 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
         break;
     }
   }
-  for (const { ability, from, cards, targets, blocked } of view.powers) {
+  for (const { ability, from, cards, targets, blocked, loot } of view.powers) {
     if (blocked) continue;
     const paid = view.hand
       .filter((c) => from.includes(c.id))
       .sort((x, y) => keepValue(x, me) - keepValue(y, me))
       .slice(0, cards);
     const price = paid.reduce((sum, c) => sum + keepValue(c, me), 0);
-    const use = (value: number, target?: number, pick?: number) => {
+    const use = (value: number, target?: number, pick?: number | 'hand', name?: CardEffect) => {
       offer(value - price, {
         type: 'ability',
         ability,
         cards: paid.map((c) => c.id),
         ...(target !== undefined && { target }),
         ...(pick !== undefined && { pick }),
+        ...(name && { name }),
       });
     };
     if (ability === 'bleed_to_draw') use(me.hp >= 4 && view.hand.length < 3 ? 5 : 0);
     if (ability === 'gear_for_cards') use(10);
     if (ability === 'shot_hits_all' && friends.length * 2 < others.length) use(11);
-    if (ability === 'clubs_shoot' || (ability === 'lemat' && view.hand.length > 2)) {
-      const foe = foes.find((p) => targets?.includes(p.seat));
-      if (foe) use(ability === 'lemat' ? 6 : 9, foe.seat);
+    const foe = foes.find((p) => targets?.includes(p.seat));
+    if (ability === 'dorothy_rage' && foe) use(6, foe.seat, undefined, 'shot');
+    if (ability === 'swap_hand' && foe && foe.handCount > 1) use(9, foe.seat);
+    if (ability === 'repeat_card' && view.echo) {
+      const { effect } = view.echo;
+      if (loot && foe) use(8, foe.seat, foe.handCount > 0 ? 'hand' : foe.gear[0]?.id);
+      else if (targets) {
+        if (foe && effect !== 'tequila') use(8, foe.seat);
+      } else if (effect === 'draw_two' || effect === 'draw_three') use(18);
+      else if (effect === 'heal' || effect === 'whisky') use(9);
+    }
+    if (
+      ability === 'clubs_shoot' ||
+      ((ability === 'lemat' || ability === 'showdown') && view.hand.length > 2)
+    ) {
+      if (foe) use(ability === 'clubs_shoot' ? 9 : 6, foe.seat);
     }
     if (ability === 'sniper' && shots > 2) {
-      const foe = foes.find((p) => targets?.includes(p.seat));
       if (foe) use(12, foe.seat);
     }
     if (ability === 'ricochet' && shots > 1) {
-      const foe = foes.find((p) => targets?.includes(p.seat) && p.gear.some(worthTaking));
-      const gear = foe?.gear.find(worthTaking);
-      if (foe && gear) use(8, foe.seat, gear.id);
+      const rich = foes.find((p) => targets?.includes(p.seat) && p.gear.some(worthTaking));
+      const gear = rich?.gear.find(worthTaking);
+      if (rich && gear) use(8, rich.seat, gear.id);
     }
     if (ability === 'two_for_shot') {
-      const foe = foes.find((p) => targets?.includes(p.seat));
       if (foe && view.hand.length > 2) use(9, foe.seat);
     }
   }
@@ -344,7 +362,7 @@ function respond(view: GameView, random: Random): GameAction {
       ? { type: 'pass', pending: w.id }
       : { type: 'toss', pending: w.id, cards: dull.slice(0, w.count).map((c) => c.id) };
   }
-  if (w.kind === 'choose' && w.by === 'fanning') {
+  if (w.kind === 'choose' && w.by !== null) {
     const foe = enemies(view, me, random).find((p) => w.seats.includes(p.seat));
     return { type: 'choose', pending: w.id, seat: foe?.seat ?? must(w.seats[0]) };
   }

@@ -60,4 +60,5 @@ export const SIDES: Record<Side, readonly Role[]> = {
   loner: ['loner'],
   legend: ['legend'],
   posse: ['posse'],
+  last: [],
 };

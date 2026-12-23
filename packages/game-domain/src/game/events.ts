@@ -19,6 +19,8 @@ export const fateTests = [
   'vendetta',
   'rattlesnake',
   'sure_shot',
+  'cheat_death',
+  'helena_zontero',
 ] as const;
 export type FateTest = (typeof fateTests)[number];
 
@@ -71,6 +73,15 @@ export type GameEvent =
   | { type: 'faded'; seat: number }
   /** `seat` kept `target` from losing 1 health. */
   | { type: 'saved'; seat: number; target: number; card: Card }
+  /** A hand card changes hands without being taken. */
+  | { type: 'gave'; seat: number; to: number; card: Card }
+  /** Everybody sees this player's hand. */
+  | { type: 'showed'; seat: number; cards: Card[] }
+  /** Hidden roles were dealt again. */
+  | { type: 'roles' }
+  /** Two players changed places. */
+  | { type: 'moved'; seat: number; other: number }
+  | { type: 'learned'; seat: number; abilities: CharacterEffect[] }
   | { type: 'reshuffled' }
   | { type: 'ended'; side: Side };
 
@@ -151,6 +162,15 @@ export const viewEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('returned'), seat, ghost: z.boolean() }),
   z.strictObject({ type: z.literal('faded'), seat }),
   z.strictObject({ type: z.literal('saved'), seat, target: seat, card: cardSchema }),
+  z.strictObject({ type: z.literal('gave'), seat, to: seat, card: cardSchema.nullable() }),
+  z.strictObject({ type: z.literal('showed'), seat, cards: z.array(cardSchema) }),
+  z.strictObject({ type: z.literal('roles') }),
+  z.strictObject({ type: z.literal('moved'), seat, other: seat }),
+  z.strictObject({
+    type: z.literal('learned'),
+    seat,
+    abilities: z.array(characterEffectSchema),
+  }),
   z.strictObject({ type: z.literal('reshuffled') }),
   z.strictObject({ type: z.literal('ended'), side: z.enum(sides) }),
 ]);
@@ -161,6 +181,8 @@ export function eventFor(event: GameEvent, viewer: number | null): ViewEvent {
   if (event.type === 'drew' && event.from !== 'discard' && event.from !== 'draft')
     return event.seat === viewer ? event : { ...event, cards: event.cards.map(() => null) };
   if (event.type === 'took' && event.hidden && event.seat !== viewer && event.from !== viewer)
+    return { ...event, card: null };
+  if (event.type === 'gave' && event.seat !== viewer && event.to !== viewer)
     return { ...event, card: null };
   return event;
 }

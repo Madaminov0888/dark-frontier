@@ -29,7 +29,14 @@ export interface Force {
 }
 
 /** Why players throw cards away one after the other. */
-export type TossReason = 'bandidos' | 'poker' | 'tornado' | 'shotgun' | 'sip_along';
+export type TossReason =
+  | 'bandidos'
+  | 'poker'
+  | 'tornado'
+  | 'shotgun'
+  | 'sip_along'
+  /** The card goes to `source`. */
+  | 'tribute';
 export interface Toss {
   why: TossReason;
   source: number;
@@ -42,7 +49,9 @@ export interface Toss {
 /** What still has to happen once nobody has to answer anything. */
 export type Task =
   | { do: 'shoot'; source: number; target: number; card: number | null; bang?: boolean }
-  | ({ do: 'toss' } & Toss);
+  | ({ do: 'toss' } & Toss)
+  /** Ends the turn of this seat, if it is still theirs. */
+  | { do: 'end'; seat: number };
 
 export interface PlayerState {
   seat: number;
@@ -70,6 +79,8 @@ export interface PlayerState {
   ghost: boolean;
   /** A ghost for as long as a card in front of them says so. */
   bound: boolean;
+  /** Has to sit out their next turn, or has done so since their last one. */
+  skips: 'no' | 'next' | 'done';
 }
 
 /** What a turn goes through before its player draws, in this order. */
@@ -81,6 +92,7 @@ export const TURN_STEPS = [
   'dynamite',
   'jail',
   'rattlesnake',
+  'tribute',
 ] as const;
 export type TurnStep = (typeof TURN_STEPS)[number];
 
@@ -109,6 +121,16 @@ export type Pending =
   | { kind: 'draft'; id: number; target: number; cards: number[]; queue: number[] }
   /** The target chooses whose ability to borrow, or whom the second shot of a card hits. */
   | { kind: 'choose'; id: number; target: number; seats: number[]; why: 'borrow' | 'fanning' }
+  /** The target chooses whom the card hits that `victim` has to play. */
+  | {
+      kind: 'choose';
+      id: number;
+      target: number;
+      seats: number[];
+      why: 'dorothy_rage';
+      victim: number;
+      card: number;
+    }
   /** The target chooses what `victim` discards. */
   | {
       kind: 'strip';
@@ -160,6 +182,8 @@ export const sides = [
   'loner',
   'legend',
   'posse',
+  // Whoever is left, whatever their role.
+  'last',
 ] as const;
 export type Side = (typeof sides)[number];
 export interface GameResult {
@@ -175,6 +199,8 @@ export interface GameState {
   /** Every card in the match. A card's ID is its index. */
   cards: Card[];
   players: PlayerState[];
+  /** Seats in the order people sit, to the left. An event can change it. */
+  order: number[];
   deck: number[];
   discard: number[];
   turn: number;
@@ -183,11 +209,18 @@ export interface GameState {
   round: number;
   phase: Phase;
   shotsThisTurn: number;
+  /** Cards played this turn. */
+  played: number;
+  /** The last brown card played this turn, until somebody repeats it. */
+  echo: number | null;
   /** How often each ability with a limit was used this turn. */
   used: Partial<Record<PowerId, number>>;
   /** Event cards still to come, the next one first, and the one that counts now. */
   events: EventEffect[];
   event: EventEffect | null;
+  /** The same for the events that a card turns over. */
+  shows: EventEffect[];
+  show: EventEffect | null;
   /** The round in which the last event card was turned over. */
   eventRound: number;
   /** Seats of the players who went out, in that order. */
@@ -227,8 +260,8 @@ export const playerAt = (s: GameState, seat: number): PlayerState => must(s.play
 export const living = (s: GameState): PlayerState[] => s.players.filter((p) => p.alive);
 /** Living seats after `seat`, in turn order. */
 export function seatsAfter(s: GameState, seat: number): number[] {
-  const n = s.players.length;
-  return Array.from({ length: n - 1 }, (_, i) => (seat + i + 1) % n).filter(
+  const at = s.order.indexOf(seat);
+  return [...s.order.slice(at + 1), ...s.order.slice(0, at)].filter(
     (other) => playerAt(s, other).alive,
   );
 }

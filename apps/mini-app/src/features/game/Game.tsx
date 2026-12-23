@@ -2,6 +2,7 @@ import {
   isDelayed,
   type Card,
   type CardEffect,
+  type EventEffect,
   type GameAction,
   type GameView,
   type PlayerView,
@@ -27,7 +28,7 @@ import { FaceOff } from './FaceOff';
 import { animate, REVEAL_MS } from './animate';
 import { ClosedHand, Hand } from './Hand';
 import { HIDDEN, Mine } from './Mine';
-import { LogSheet, LootSheet, PlayerSheet, RoleSheet } from './PlayerSheets';
+import { LogSheet, LootSheet, NameSheet, PlayerSheet, RoleSheet } from './PlayerSheets';
 import { playSounds } from './sound-cues';
 import { baseSeat, spotOf } from './table-layout';
 import { Table } from './Table';
@@ -46,7 +47,9 @@ type Open =
   | { sheet: 'book'; entry?: CardEffect }
   /** `card` is null when an ability takes gear instead of drawing. */
   | { sheet: 'loot'; card: number | null; seat: number; verb: 'Take' | 'Remove' }
-  | { sheet: 'event' };
+  | { sheet: 'event'; event: EventEffect }
+  /** Which card somebody else has to play. */
+  | { sheet: 'name'; seat: number };
 
 interface GameProps {
   client: RoomClient;
@@ -170,8 +173,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         playSounds(events, now.view);
         const fate = logged.findLast((l) => l.event.type === 'fate');
         if (fate?.event.type === 'fate') setTurned({ cards: fate.event.cards, key: fate.seq });
-        const spot = (seat: number) =>
-          spotOf(seat, baseSeat(now.view), now.view.players.length, wide);
+        const spot = (seat: number) => spotOf(seat, baseSeat(now.view), now.view.order, wide);
         if (scene.current)
           shooter.current = animate(scene.current, events, spot, shooter.current, wide);
         const names = namesFor(now.view, now.seats);
@@ -229,6 +231,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     client.send({ type: 'game.action', action });
   };
 
+  const onTable = [view.event, view.show].filter((e) => e !== null);
   const pool = choosing ? choosing.cards : [...view.hand, ...(watching ? [] : me.gear)];
   const card = pool.find((c) => c.id === selected) ?? null;
   const move = view.moves.find((m) => m.card === card?.id) ?? null;
@@ -264,7 +267,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         ability: power.ability,
         cards: paid,
         ...at,
-        ...(typeof pick === 'number' && { pick }),
+        ...(pick !== undefined && { pick }),
       });
       return;
     }
@@ -311,8 +314,14 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       );
       return;
     }
+    if (power?.ability === 'dorothy_rage') {
+      setOpen({ sheet: 'name', seat });
+      return;
+    }
     if (power?.loot) {
-      setOpen({ sheet: 'loot', card: null, seat, verb: 'Remove' });
+      const verb = power.loot === 'take' ? 'Take' : 'Remove';
+      if (target.gear.length > 0) setOpen({ sheet: 'loot', card: null, seat, verb });
+      else go(seat, 'hand');
       return;
     }
     if (card && !power && move?.loot) {
@@ -447,14 +456,18 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         />
       </header>
 
-      {view.event && (
-        <EventTag
-          key={view.event}
-          event={view.event}
-          onOpen={() => {
-            setOpen({ sheet: 'event' });
-          }}
-        />
+      {onTable.length > 0 && (
+        <div id="events" className={onTable.length > 1 ? 'two' : ''}>
+          {onTable.map((event) => (
+            <EventTag
+              key={event}
+              event={event}
+              onOpen={() => {
+                setOpen({ sheet: 'event', event });
+              }}
+            />
+          ))}
+        </div>
       )}
       <Table
         view={view}
@@ -607,6 +620,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         <Loot
           view={view}
           open={open}
+          hands={open.card !== null || power?.ability === 'repeat_card'}
           title={name(open.seat)}
           onPick={(pick) => {
             if (open.card !== null || power) go(open.seat, pick);
@@ -629,8 +643,29 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           }}
         />
       )}
-      {open?.sheet === 'event' && view.event && (
-        <EventSheet event={view.event} left={view.eventsLeft} onClose={close} />
+      {open?.sheet === 'event' && (
+        <EventSheet
+          event={open.event}
+          left={open.event === view.show ? view.showsLeft : view.eventsLeft}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'name' && power && (
+        <NameSheet
+          view={view}
+          name={name(open.seat)}
+          onPick={(effect) => {
+            const { seat } = open;
+            act({
+              type: 'ability',
+              ability: 'dorothy_rage',
+              cards: [],
+              target: seat,
+              name: effect,
+            });
+          }}
+          onClose={close}
+        />
       )}
       {open?.sheet === 'sound' && (
         <Sheet title="Settings" onClose={close}>
@@ -771,12 +806,15 @@ function PlayerInfo({
 function Loot({
   view,
   open,
+  hands,
   title,
   onPick,
   onClose,
 }: {
   view: GameView;
   open: Extract<Open, { sheet: 'loot' }>;
+  /** Whether a hand card can be chosen too. */
+  hands: boolean;
   title: string;
   onPick: (pick: 'hand' | number) => void;
   onClose: () => void;
@@ -787,7 +825,7 @@ function Loot({
   if (open.card !== null && !view.moves.some((m) => m.card === open.card)) return null;
   return (
     <LootSheet
-      player={open.card === null ? { ...player, handCount: 0 } : player}
+      player={hands ? player : { ...player, handCount: 0 }}
       name={title}
       verb={open.verb}
       onPick={onPick}

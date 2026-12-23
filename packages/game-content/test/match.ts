@@ -78,7 +78,8 @@ function walk(s: GameState, from: number, to: number): number {
     let seat = from;
     let taken = 0;
     do {
-      seat = (seat + way + s.players.length) % s.players.length;
+      const n = s.order.length;
+      seat = s.order[(s.order.indexOf(seat) + way + n) % n] ?? 0;
       if (s.players[seat]?.alive) taken++;
     } while (seat !== to);
     return s.event === 'ambush' ? 1 : taken;

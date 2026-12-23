@@ -94,15 +94,25 @@ const ACROSS: Spot = [0.5, 0.235];
 export const baseSeat = (view: Pick<GameView, 'you'>): number => view.you ?? 0;
 
 /** The place of a seat on the viewer's own table. The viewer sits just below its edge. */
-export function spotOf(seat: number, you: number, players: number, wide: boolean): Spot {
+export function spotOf(
+  seat: number,
+  you: number,
+  /** Seats in the order people sit. */
+  order: readonly number[],
+  wide: boolean,
+): Spot {
   if (seat === you) return OFF_TABLE;
+  const players = order.length;
+  const steps = order.indexOf(seat) - order.indexOf(you);
   const spots = wide ? WIDE_SPOTS : SPOTS;
-  return spots[players - 1]?.[((seat - you + players) % players) - 1] ?? ACROSS;
+  return spots[players - 1]?.[((steps + players) % players) - 1] ?? ACROSS;
 }
 
 /** Seats in turn order, starting after the viewer. */
-export const othersFrom = (you: number, players: number): number[] =>
-  Array.from({ length: players - 1 }, (_, i) => (you + 1 + i) % players);
+export function othersFrom(you: number, order: readonly number[]): number[] {
+  const at = order.indexOf(you);
+  return [...order.slice(at + 1), ...order.slice(0, at)];
+}
 
 /** Gear hangs on the side of the seat that has room. */
 export function gearSide([x, y]: Spot, players: number, wide: boolean): string {

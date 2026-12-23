@@ -62,10 +62,13 @@ export function Table({
   const you = baseSeat(view);
   const count = view.players.length;
   const { wide, unit } = useScreen();
-  const others = othersFrom(you, count);
+  const others = othersFrom(you, view.order);
   const aim =
     w?.source != null
-      ? { from: spotOf(w.source, you, count, wide), to: spotOf(w.target, you, count, wide) }
+      ? {
+          from: spotOf(w.source, you, view.order, wide),
+          to: spotOf(w.target, you, view.order, wide),
+        }
       : null;
 
   useScene(box, scene, view, wide);
@@ -100,7 +103,7 @@ export function Table({
               person={people[seat]}
               member={members[seat]}
               players={count}
-              spot={spotOf(seat, you, count, wide)}
+              spot={spotOf(seat, you, view.order, wide)}
               wide={wide}
               active={view.turn === seat && !view.result && w?.kind !== 'haunt'}
               ghost={p.ghost || (w?.kind === 'haunt' && w.target === seat)}
@@ -209,7 +212,12 @@ function Foe({
           {Array.from({ length: shown }, (_, k) => (
             <i
               key={k}
-              ref={(node) => node?.style.setProperty('--k', String(k - (shown - 1) / 2))}
+              ref={(node) => {
+                node?.style.setProperty('--k', String(k - (shown - 1) / 2));
+                const card = p.open?.[k];
+                if (node)
+                  node.style.backgroundImage = card ? `url(${picture(`card-${card.effect}`)})` : '';
+              }}
             />
           ))}
           <u>{p.handCount}</u>
@@ -338,7 +346,7 @@ function useRing(
       const seats = [you, ...others].flatMap((seat) => {
         const p = view.players[seat];
         if (!p?.alive) return [];
-        const [x, y] = spotOf(seat, you, view.players.length, wide);
+        const [x, y] = spotOf(seat, you, view.order, wide);
         const here: [number, number] = [x * width, y * height];
         const mine = seat === you;
         const edge = wide ? height * 0.7 : height - 8;

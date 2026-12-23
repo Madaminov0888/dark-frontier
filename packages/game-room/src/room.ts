@@ -114,7 +114,7 @@ export class Room {
     old.mode ??= 'classic';
     old.packs ??= [];
     const game: Partial<GameState> | null = state.game;
-    if (game && !(game.mode && game.events)) state.game = null;
+    if (game && !(game.mode && game.events && game.order && game.later)) state.game = null;
   }
 
   static create(

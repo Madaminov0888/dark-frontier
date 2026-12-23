@@ -27,6 +27,8 @@ const CHECKS: Record<FateTest, string> = {
   vendetta: 'A heart gives another turn.',
   rattlesnake: 'Spades cost 1 health.',
   sure_shot: 'On spades nothing can stop the shot.',
+  cheat_death: 'Anything but spades keeps them in the game.',
+  helena_zontero: 'Red deals the hidden roles again.',
 };
 const cards = (n: number) => (n === 1 ? '1 card' : `${String(n)} cards`);
 const sentence = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
@@ -175,7 +177,7 @@ function content({
     );
 
   if (w && toss) {
-    const { title, text, skip } = tossWords(w, w.source === null ? '' : name(w.source));
+    const { title, text, skip, go } = tossWords(w, w.source === null ? '' : name(w.source));
     const dodge = toss.length === 1 ? view.answers.find((id) => id === toss[0]) : undefined;
     const effect = view.hand.find((c) => c.id === dodge)?.effect;
     return (
@@ -200,7 +202,7 @@ function content({
             onAction({ type: 'toss', pending: w.id, cards: toss });
           }}
         >
-          {w.count > 1 ? `Discard ${String(w.count)}` : 'Discard'}
+          {go ?? (w.count > 1 ? `Discard ${String(w.count)}` : 'Discard')}
         </Button>
         {dodge !== undefined && effect && (
           <div className="extra">
@@ -359,7 +361,9 @@ function content({
         <b>Tap a player.</b>{' '}
         {w.by === 'fanning'
           ? 'The second shot hits them.'
-          : 'You have their ability until your next turn.'}
+          : w.by === 'dorothy_rage'
+            ? 'They are the one it is played on.'
+            : 'You have their ability until your next turn.'}
       </p>
     );
   if (w?.kind === 'strip' && w.target === view.you)
@@ -468,6 +472,9 @@ function content({
                 : 'Ready?'}
           </b>{' '}
           {powerWords(power.ability).text}
+          {power.ability === 'repeat_card' &&
+            view.echo &&
+            ` Your last card: ${sentence(cardName(view.echo.effect))}`}
         </p>
         <Button
           onClick={() => {
@@ -630,7 +637,9 @@ function content({
             ? 'You are a ghost, so nothing can hurt you. Your hand goes when the turn ends.'
             : view.dark && !me.drewBlood
               ? 'It is night. Cost somebody health before your next turn, or lose 1 yourself.'
-              : 'Tap a card to read it.'}
+              : view.show === 'miss_susanna' && view.played < 3
+                ? `Play ${cards(3 - view.played)} more, or lose 1 health.`
+                : 'Tap a card to read it.'}
       </p>
       <Button
         className="main"
@@ -650,7 +659,7 @@ function content({
 function tossWords(
   { by, count }: NonNullable<GameView['pending']>,
   who: string,
-): { title: string; text: string; skip?: string } {
+): { title: string; text: string; skip?: string; go?: string } {
   switch (by) {
     case 'bandidos':
       return {
@@ -665,6 +674,12 @@ function tossWords(
       };
     case 'tornado':
       return { title: sentence(cardName(by)), text: 'Discard a card, then draw 2.' };
+    case 'tribute':
+      return {
+        title: `${library.characters.tribute.name} holds fewer cards.`,
+        text: `Give ${who} one of yours.`,
+        go: 'Give',
+      };
     case 'sip_along':
       return {
         title: `${who} drinks.`,

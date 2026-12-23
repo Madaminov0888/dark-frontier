@@ -21,7 +21,12 @@ export function EventTag({ event, onOpen }: { event: EventEffect; onOpen: () => 
   }, []);
   return (
     <>
-      <button id="event" type="button" aria-label={`Event: ${name}. ${text}`} onClick={onOpen}>
+      <button
+        className="event"
+        type="button"
+        aria-label={`Event: ${name}. ${text}`}
+        onClick={onOpen}
+      >
         <img src={picture(`event-${event}`)} alt="" />
         <span>
           <b>{name}</b>

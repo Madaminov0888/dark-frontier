@@ -592,7 +592,7 @@
 }
 
 /* The event lies on the table, to the right of the pile */
-.wide #event {
+.wide .event {
   position: absolute;
   z-index: 2;
   left: 66.5%;
@@ -606,17 +606,17 @@
   outline: calc(var(--u) * 3) solid var(--ink);
   box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 18) var(--ink);
 }
-.wide #event img {
+.wide .event img {
   width: 100%;
   height: calc(var(--u) * 116);
 }
-.wide #event span {
+.wide .event span {
   padding: calc(var(--u) * 6) calc(var(--u) * 8) 0;
 }
-.wide #event b {
+.wide .event b {
   font-size: max(14px, calc(var(--u) * 19));
 }
-.wide #event small {
+.wide .event small {
   font-size: max(12px, calc(var(--u) * 14.5));
 }
 .wide .newevent img {
@@ -628,4 +628,13 @@
 .wide .newevent p {
   max-width: calc(var(--u) * 560);
   font-size: calc(var(--u) * 26);
+}
+
+/* A second event lies on the other side of the deck. */
+.wide #events {
+  display: contents;
+}
+.wide #events.two .event + .event {
+  left: 32%;
+  transform: translate(-50%, -50%) rotate(-2deg);
 }
