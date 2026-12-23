@@ -429,7 +429,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         <LogSheet log={state.log} you={view.you} name={name} onClose={close} />
       )}
       {open?.sheet === 'chat' && <ChatSheet client={client} room={room} onClose={close} />}
-      {open?.sheet === 'role' && <RoleSheet player={me} onClose={close} />}
+      {open?.sheet === 'role' && (
+        <RoleSheet player={me} duel={seats.length === 2} onClose={close} />
+      )}
       {open?.sheet === 'player' && (
         <PlayerInfo
           view={view}
