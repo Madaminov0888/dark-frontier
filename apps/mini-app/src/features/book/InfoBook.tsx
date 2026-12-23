@@ -1,6 +1,7 @@
 import { library } from '@dark-frontier/game-content';
 import {
   isGear,
+  isRailcar,
   type CardEffect,
   type CharacterEffect,
   type EventEffect,
@@ -166,9 +167,11 @@ function Page({
   const picture = pictureOf(chapter, entry);
   const kind =
     chapter === 'cards'
-      ? isGear(entry as CardEffect)
-        ? 'Gear, stays in front of you'
-        : 'Action, goes to the pile'
+      ? isRailcar(entry as CardEffect)
+        ? 'Railcar, taken from the train'
+        : isGear(entry as CardEffect)
+          ? 'Gear, stays in front of you'
+          : 'Action, goes to the pile'
       : chapter === 'characters'
         ? `Character, ${String(characters[entry as CharacterEffect].health)} health`
         : chapter === 'goods'

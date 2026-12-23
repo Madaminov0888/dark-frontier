@@ -902,3 +902,97 @@ html:not(.wide) #table {
   color: var(--dust);
   font-size: 15px;
 }
+
+/* The train, with the stations its railcars stand at */
+#train {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 2px;
+  padding: 0;
+  color: var(--bone);
+  background: var(--coal);
+  z-index: 2;
+}
+#train > span {
+  position: relative;
+  flex: 1;
+  height: 48px;
+  overflow: hidden;
+  border-bottom: 3px solid var(--gear);
+}
+#train img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#train b {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 2px 4px;
+  overflow: hidden;
+  background: var(--ink);
+  font: 700 12px/1.15 var(--body);
+  text-align: center;
+  white-space: nowrap;
+}
+#train .wait {
+  opacity: 0.55;
+}
+#train .engine {
+  border-color: var(--blood-red);
+}
+#train.open > span:not(.wait, .engine) {
+  border-color: var(--glow);
+}
+.list.cars em {
+  display: block;
+  margin-top: 4px;
+  color: var(--glow);
+  font-style: normal;
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.line li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--ink);
+}
+.line .past {
+  opacity: 0.6;
+}
+.line .here {
+  box-shadow: inset 0 -3px 0 var(--glow);
+}
+.line small {
+  color: var(--dust);
+}
+/* With events or the shop as well, the train is one line and the hand smaller, or the table
+   would have no room left. */
+:root:not(.wide) #events ~ #train {
+  min-height: 26px;
+}
+:root:not(.wide) #events ~ #train > span {
+  height: 26px;
+}
+:root:not(.wide) #events ~ #train ~ #hand {
+  height: 150px;
+}
+:root:not(.wide) #events ~ #train img {
+  display: none;
+}
+:root:not(.wide) #events ~ #train ~ #hand :is(.card, .iw) {
+  width: 98px;
+  height: 137px;
+  top: 9px;
+}

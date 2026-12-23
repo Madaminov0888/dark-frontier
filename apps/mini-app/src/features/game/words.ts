@@ -119,6 +119,7 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         red_again: event.good ? 'Another turn!' : 'The turn is over.',
         rhum: '',
         bomb: event.good ? 'It goes to somebody else.' : 'The fuse gets shorter.',
+        dining_car: event.good ? 'A warm meal.' : 'Nothing to eat.',
         shoot_back: event.good ? 'A shot goes back.' : 'No shot goes back.',
         vendetta: event.good ? 'Another turn!' : 'The turn is over.',
       }[event.test];
@@ -132,6 +133,8 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
       switch (event.attack) {
         case 'shot':
           return `${does(event.source, 'shoot', 'shoots')} at ${them(event.target)}.`;
+        case 'train':
+          return `Bullets fly from the train at ${them(event.target)}.`;
         case 'duel':
           return `${does(event.source, 'challenge', 'challenges')} ${them(event.target)} to a ${cardName('duel')}.`;
         case 'ricochet':
@@ -226,6 +229,18 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
       return `${cardName(event.card.effect)} moves on to ${them(event.to)}.`;
     case 'kept':
       return `${does(event.seat, 'take', 'takes')} ${cardName(event.card.effect)} back.`;
+    case 'train':
+      return event.seat === null
+        ? 'The train rolls on.'
+        : `${does(event.seat, 'move', 'moves')} the train.`;
+    case 'terminus':
+      return `The end of the line. ${library.engines[event.engine].name} does its work.`;
+    case 'boarded':
+      return `${does(event.seat, 'take', 'takes')} the ${cardName(event.card.effect)}${event.target === event.seat ? '' : ` for ${them(event.target)}`}.`;
+    case 'traded':
+      return stop(
+        `${does(event.seat, 'swap', 'swaps')} ${cardName(event.gave.effect)} for ${cardName(event.got.effect)} of ${them(event.other)}`,
+      );
     case 'faded':
       return `${does(event.seat, 'fade', 'fades')} away.`;
     case 'saved':

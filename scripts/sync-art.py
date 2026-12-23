@@ -45,6 +45,8 @@ EXPANSION_CHARACTERS = {
     "tokens_for_card": "cale", "card_for_tokens": "marcus", "draw_when_dodged": "scarlet",
     "take_token": "walt", "shoot_back": "jo", "pay_shot": "chico", "ignore_high": "abigail",
     "four_tokens": "red",
+    "many_cars": "boone", "pass_shot": "ellis", "draw_at_end": "jimmy", "draw_at_terminus": "paloma",
+    "free_ride": "paco", "swap_at_terminus": "declan", "spare_one": "hale", "double_advance": "theo",
     "red_again": "gus", "card_for_nugget": "pieter", "buy_shot": "rafael", "buy_top": "tobin",
     "draw_on_beer": "celeste", "cheaper_goods": "lucinda", "buy_card": "saul", "nugget_on_damage": "ike",
 }
@@ -60,6 +62,10 @@ EXPANSION_CARDS = {
     "fanning": "shot", "ghost": "jail", "last_call": "heal", "lemat": "weapon_2", "poker": "draw_two",
     "rattlesnake": "dynamite", "saved": "dodge", "shotgun": "weapon_2", "tomahawk": "shot",
     "tornado": "draw_two",
+    "map": "draw_two", "refund": "draw_two", "strongbox": "draw_two", "dragoon": "weapon_3", "cactus": "heal", "evaded": "dodge", "full_steam": "draw_two",
+    "knife_revolver": "shot", "money_bag": "draw_two", "most_wanted": "shot", "next_stop": "draw_two", "switch": "steal_near", "train_robbery": "shot", "water_tower": "draw_two",
+    "baggage_car": "mustang", "caboose": "mustang", "cattle_truck": "mustang", "circus_wagon": "mustang", "coal_hopper": "mustang", "dining_car": "mustang", "express_car": "mustang", "ghost_car": "mustang",
+    "lounge_car": "mustang", "lumber_flatcar": "mustang", "mail_car": "mustang", "observation_car": "mustang", "passenger_car": "mustang", "prisoner_car": "mustang", "private_car": "mustang", "sleeper_car": "mustang",
     "little_nip": "heal", "arrow": "shot", "caravan": "draw_two", "duck": "dodge",
     "flintlock": "weapon_2", "quick_shot": "shot", "reloading": "draw_two", "rust": "steal_near",
     "scout": "force_discard", "ace_up_sleeve": "draw_two", "bandolier": "shot", "beer_keg": "heal",
@@ -82,6 +88,8 @@ GOODS = (
     "shot_glass", "bottle", "pardner", "gold_rush", "rhum", "union_pacific", "calumet", "gun_belt",
     "horseshoe", "pickaxe", "wanted", "gold_pan", "boots", "lucky_charm", "rucksack",
 )
+# The two sides of the locomotive.
+ENGINES = ("ironhorse", "leland")
 SCENES = {"town": "menu", "saloon": "lobby", "table": "game", "dusk": "results", "pack-canyon": "role"}
 COVERS = {
     "dodge-city": "pack-base",
@@ -139,6 +147,11 @@ def main() -> None:
         image = Image.open(portraits / "cards" / f"card-{name}.webp").convert("RGB")
         image.thumbnail((480, 480))
         save(f"goods-{name}", image, "goods", "table")
+    for name in ENGINES:
+        image = Image.open(portraits / "cards" / f"card-{name}.webp").convert("RGB")
+        image.thumbnail((480, 480))
+        save(f"engine-{name}", image, "train", "table")
+    assets["pack-train-robbery"] = {**assets["engine-ironhorse"], "category": "cover", "use": "lobby"}
     assets["pack-gold-rush"] = {**assets["goods-gold_rush"], "category": "cover", "use": "lobby"}
     for namespace, event in EVENT_COVERS.items():
         assets[f"pack-{namespace}"] = {**assets[f"event-{event}"], "category": "cover", "use": "lobby"}

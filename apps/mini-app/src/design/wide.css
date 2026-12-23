@@ -569,8 +569,9 @@
   right: calc(var(--u) * 26);
   bottom: calc(var(--u) * 22);
   width: calc(var(--side) - var(--u) * 40);
-  height: calc(var(--u) * 150);
-  min-height: 0;
+  /* Long texts grow upwards, so no button leaves the screen. */
+  height: auto;
+  min-height: calc(var(--u) * 150);
   padding: 0;
   gap: calc(var(--u) * 10) calc(var(--u) * 14);
   align-content: flex-start;
@@ -689,4 +690,28 @@
 .wide #events.shop.two .event + .event {
   left: 67.5%;
   top: 55%;
+}
+
+/* The train rolls along the far side of the table. */
+.wide #train {
+  position: absolute;
+  left: 50%;
+  top: 27%;
+  width: calc(var(--u) * 400);
+  min-height: 0;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 calc(var(--u) * 6) calc(var(--u) * 16) var(--ink);
+}
+.wide #train > span {
+  height: calc(var(--u) * 66);
+}
+.wide #train b {
+  font-size: max(11px, calc(var(--u) * 14));
+}
+/* Beside the event and the shop it moves over to leave both readable. */
+.wide #events:has(.event) ~ #train {
+  left: 45%;
+  top: 25.5%;
 }

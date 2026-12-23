@@ -1,5 +1,6 @@
 import {
   isBlue,
+  canLoot,
   takesGear,
   type Card,
   type CardEffect,
@@ -35,6 +36,7 @@ import { playSounds } from './sound-cues';
 import { baseSeat, spotOf } from './table-layout';
 import { Table } from './Table';
 import { TimeBar } from './TimeBar';
+import { TrainSheet, TrainTag } from './Train';
 import { useCountdown } from './useCountdown';
 import { useSaid } from './useSaid';
 import { can, cardName, describe, distanceWhy, namesFor } from './words';
@@ -52,7 +54,8 @@ type Open =
   | { sheet: 'event'; event: EventEffect }
   /** Which card somebody else has to play. */
   | { sheet: 'name'; seat: number }
-  | { sheet: 'market' };
+  | { sheet: 'market' }
+  | { sheet: 'train' };
 
 interface GameProps {
   client: RoomClient;
@@ -111,6 +114,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const [gift, setGift] = useState(false);
   /** Goods that still need a target. */
   const [buying, setBuying] = useState<Buying | null>(null);
+  /** The railcar that is being paid for, counted from the locomotive. */
+  const [boarding, setBoarding] = useState<number | null>(null);
   /** What tokens are paid for with one card: how often, and which players besides. */
   const [extra, setExtra] = useState<{ card: number; boost: number; seats: number[] } | null>(null);
   const scene = useRef<TableScene | null>(null);
@@ -151,6 +156,18 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const haunting = w?.kind === 'haunt' ? w : null;
   const myHaunt = haunting !== null && view.haunt !== null;
   const myTurn = view.turn === view.you && !w && !view.result;
+
+  // What was being paid for is over once somebody else has to act, or the turn has moved on.
+  const moment = `${String(view.turn)} ${view.phase} ${String(w?.id)}`;
+  const [seen, setSeen] = useState(moment);
+  if (seen !== moment) {
+    setSeen(moment);
+    setPaid([]);
+    setAbility(null);
+    setBuying(null);
+    setBoarding(null);
+    setExtra(null);
+  }
 
   const current = useRef({ view, seats });
   useEffect(() => {
@@ -236,6 +253,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     setAbility(null);
     setBuying(null);
     setExtra(null);
+    setBoarding(null);
     setOpen(null);
     client.send({ type: 'game.action', action });
   };
@@ -246,12 +264,18 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const move = view.moves.find((m) => m.card === card?.id) ?? null;
   const power = view.powers.find((p) => p.ability === ability && !p.blocked) ?? null;
   /** What is being planned, a card or an ability, and what it still costs. */
-  const plan = power ?? (move?.blocked === null ? { ...move, cards: move.cost } : null);
+  const fare = view.fares.find((f) => f.car === boarding && !f.blocked) ?? null;
+  const plan = power ?? fare ?? (move?.blocked === null ? { ...move, cards: move.cost } : null);
   const spent = extra?.card === card?.id ? extra : null;
   const boost = Math.min(spent?.boost ?? 0, move?.boost?.max ?? 0);
   /** Tokens let this card hit several players, so they are chosen first and played at together. */
   const several = card && !power && move?.blocked === null && move.boost?.seats ? move.boost : null;
-  const aims = several ? (spent?.seats ?? []).filter((s) => move?.targets?.includes(s)) : [];
+  /** One character leaves somebody out of a card for many. */
+  const sparing = card !== null && !power && move?.blocked === null && move.spare;
+  const alive = view.players.filter((p) => p.alive && p.seat !== view.you).map((p) => p.seat);
+  const aims = (spent?.seats ?? []).filter((s) =>
+    several ? move?.targets?.includes(s) : sparing && alive.includes(s),
+  );
   const way = view.offers
     .find((o) => o.slot === buying?.slot)
     ?.ways.find((o) => o.as === buying?.as);
@@ -273,9 +297,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           ? way.targets
           : plan?.targets && settled
             ? plan.targets
-            : mayRob || mayLoot
-              ? robbed
-              : null;
+            : sparing
+              ? alive
+              : mayRob || mayLoot
+                ? robbed
+                : null;
 
   /** Plays the planned card, uses the laid-down gear or starts the ability. */
   const go = (target?: number, pick?: 'hand' | number) => {
@@ -300,6 +326,10 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       });
       return;
     }
+    if (fare) {
+      act({ type: 'board', car: fare.car, cards: paid, ...at });
+      return;
+    }
     if (!card) return;
     const what = { card: card.id, ...at, ...(pick !== undefined && { pick }) };
     const [cost] = paid;
@@ -311,6 +341,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         ...(cost !== undefined && { cost }),
         ...(boost > 0 && { boost }),
         ...(several && aims.length > 1 && { also: aims.slice(1) }),
+        ...(sparing && aims[0] !== undefined && { spare: aims[0] }),
       });
   };
 
@@ -333,7 +364,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       act({ type: 'draw', from: 'player', seat });
       return;
     }
-    if (!lit || mayRob || mayLoot || mySeat || haunting || !(card ?? power ?? way)) {
+    if (!lit || mayRob || mayLoot || mySeat || haunting || !(card ?? power ?? way ?? fare)) {
       setOpen({ sheet: 'player', seat });
       return;
     }
@@ -348,6 +379,10 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
             ? `Diamonds do nothing to ${name(seat)}.`
             : `${name(seat)} can’t be chosen for ${what}.`,
       );
+      return;
+    }
+    if (fare) {
+      go(seat);
       return;
     }
     if (way) {
@@ -372,9 +407,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       else go(seat, 'hand');
       return;
     }
-    if (several && card) {
+    if ((several || sparing) && card) {
       const rest = aims.filter((s) => s !== seat);
-      const seats = aims.includes(seat) ? rest : [...rest, seat].slice(-1 - several.max);
+      const seats = aims.includes(seat) ? rest : [...rest, seat].slice(-1 - (several?.max ?? 0));
       setExtra({ card: card.id, boost: 0, seats });
       return;
     }
@@ -401,7 +436,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       return;
     }
     if (plan && plan.cards > 0 && id !== selected) {
-      const from = (power ?? move)?.from ?? [];
+      const from = (power ?? fare ?? move)?.from ?? [];
       if (from.includes(id))
         setPaid(
           paid.includes(id) ? paid.filter((c) => c !== id) : [...paid, id].slice(-plan.cards),
@@ -410,6 +445,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     }
     setPaid([]);
     setBuying(null);
+    setBoarding(null);
     setSelected(selected === id ? null : id);
   };
 
@@ -421,6 +457,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       setPaid([]);
       setAbility(null);
       setBuying(null);
+      setBoarding(null);
     }
   };
 
@@ -530,6 +567,12 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           )}
         </div>
       )}
+      <TrainTag
+        view={view}
+        onOpen={() => {
+          setOpen({ sheet: 'train' });
+        }}
+      />
       <Table
         view={view}
         name={name}
@@ -538,6 +581,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         seconds={seconds}
         lit={lit}
         chosen={aims}
+        mark={sparing ? 'Left out' : 'Picked'}
         canDraw={mayDraw && view.event !== 'peyote'}
         turned={turned}
         check={checking ? (myCheck ? 'mine' : 'theirs') : null}
@@ -555,7 +599,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           <div className="spread">
             <p>
               {choosing.kind === 'keep'
-                ? 'Choose one to put back'
+                ? choosing.by === 'map'
+                  ? 'Your next cards'
+                  : 'Choose one to put back'
                 : myPick
                   ? 'Choose your card'
                   : `${name(choosing.target)} is choosing`}
@@ -582,8 +628,15 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         player={me}
         gold={view.market.length > 0}
         armed={view.packs.includes('armed-dangerous')}
-        selected={selected}
-        live={asked && !trade ? view.answers : view.moves.map((m) => m.card)}
+        selected={[...(selected === null ? [] : [selected]), ...paid]}
+        live={
+          asked && !trade
+            ? view.answers
+            : [
+                ...view.moves.map((m) => m.card),
+                ...((power ?? fare ?? (move?.blocked === null ? move : null))?.from ?? []),
+              ]
+        }
         onGear={tapCard}
         secret={secret}
         person={watching ? (people[base] ?? null) : null}
@@ -605,7 +658,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
               ? [...view.answers, ...view.saves]
               : view.saves.length > 0
                 ? view.saves
-                : null
+                : fare && fare.cards > 0
+                  ? fare.from
+                  : null
           }
           onCard={(id) => {
             if (!choosing) tapCard(id);
@@ -649,6 +704,15 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           if (card) setExtra({ card: card.id, boost: times, seats: [] });
         }}
         aims={several ? aims : null}
+        spared={sparing ? (aims[0] ?? -1) : null}
+        fare={fare}
+        onStopBoarding={() => {
+          setBoarding(null);
+          setPaid([]);
+        }}
+        onTrain={() => {
+          setOpen({ sheet: 'train' });
+        }}
         buying={buying && way ? buyingText(view, buying) : null}
         onStopBuying={() => {
           setBuying(null);
@@ -656,6 +720,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         power={power}
         onPower={(next) => {
           setBuying(null);
+          setBoarding(null);
           setSelected(null);
           setPaid([]);
           setAbility(next);
@@ -695,7 +760,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           view={view}
           open={open}
           hands={
-            (open.card !== null && !(card && takesGear(card.effect))) ||
+            (open.card !== null && !(card && takesGear(move?.as ?? card.effect))) ||
             power?.ability === 'repeat_card' ||
             !!way
           }
@@ -736,6 +801,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
             setSelected(null);
             setPaid([]);
             setAbility(null);
+            setBoarding(null);
             if (needsTarget) {
               setBuying(next);
               setOpen(null);
@@ -743,6 +809,27 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           }}
           onCrack={(seat, effect) => {
             act({ type: 'crack', seat, goods: effect });
+          }}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'train' && (
+        <TrainSheet
+          view={view}
+          onMove={() => {
+            act({ type: 'advance' });
+          }}
+          onBoard={(car) => {
+            const next = view.fares.find((f) => f.car === car);
+            setSelected(null);
+            setPaid([]);
+            setAbility(null);
+            setBuying(null);
+            if (next?.cards === 0 && !next.targets) act({ type: 'board', car, cards: [] });
+            else {
+              setBoarding(car);
+              setOpen(null);
+            }
           }}
           onClose={close}
         />
@@ -921,7 +1008,16 @@ function Loot({
   onPick: (pick: 'hand' | number) => void;
   onClose: () => void;
 }) {
-  const player = view.players[open.seat];
+  const whole = view.players[open.seat];
+  const move = view.moves.find((m) => m.card === open.card);
+  const effect =
+    move?.as ??
+    [...view.hand, ...(view.players[view.you ?? -1]?.gear ?? [])].find((c) => c.id === open.card)
+      ?.effect;
+  const player = whole && {
+    ...whole,
+    gear: whole.gear.filter((c) => !effect || canLoot(effect, c.effect)),
+  };
   // The turn can end while the sheet is open.
   if (!player || view.turn !== view.you) return null;
   if (open.card !== null && !view.moves.some((m) => m.card === open.card)) return null;

@@ -21,6 +21,8 @@ const BLOCKED: Record<NonNullable<Move['blocked']>, string> = {
   last_health: 'You can’t give up your last health.',
   event: 'The event on the table does not allow it.',
   no_nuggets: 'You do not have enough nuggets.',
+  no_echo: 'There is no brown card on the pile that it can copy.',
+  encore: 'You are already on an extra turn.',
   no_tokens: 'You do not have enough tokens.',
 };
 const CHECKS: Record<FateTest, string> = {
@@ -33,6 +35,7 @@ const CHECKS: Record<FateTest, string> = {
   cheat_death: 'Anything but spades keeps them in the game.',
   red_again: 'Hearts or diamonds give another turn.',
   rhum: '',
+  dining_car: 'A heart brings back 1 health.',
   bomb: 'Red passes it on. Black burns 2 of its tokens.',
   shoot_back: 'Hearts or diamonds shoot back.',
   helena_zontero: 'Red deals the hidden roles again.',
@@ -69,6 +72,12 @@ export function ActBar(props: {
   onBoost: (times: number) => void;
   /** Players picked so far for a card that tokens can play at several, or `null` for other cards. */
   aims: readonly number[] | null;
+  /** Who is left out of a card for many, -1 for nobody yet, or `null` when nobody can be. */
+  spared: number | null;
+  /** The railcar that is being paid for. */
+  fare: GameView['fares'][number] | null;
+  onStopBoarding: () => void;
+  onTrain: () => void;
   /** What is being bought and still needs a target, in words. */
   buying: string | null;
   onStopBuying: () => void;
@@ -160,6 +169,10 @@ function content({
   boost,
   onBoost,
   aims,
+  spared,
+  fare,
+  onStopBoarding,
+  onTrain,
   buying,
   onStopBuying,
   power,
@@ -176,6 +189,7 @@ function content({
   const about = card && (
     <>
       <b>{sentence(cardName(card.effect))}</b> {library.cards[card.effect].text}
+      {move?.as && ` Right now it is ${sentence(cardName(move.as))}`}
     </>
   );
 
@@ -215,7 +229,11 @@ function content({
     );
 
   if (w && toss) {
-    const { title, text, skip, go } = tossWords(w, w.source === null ? '' : name(w.source));
+    const { title, text, skip, go } = tossWords(
+      w,
+      w.source === null ? '' : name(w.source),
+      me?.gear.find((c) => c.id === w.gear)?.effect,
+    );
     const dodge = toss.length === 1 ? view.answers.find((id) => id === toss[0]) : undefined;
     const effect = view.hand.find((c) => c.id === dodge)?.effect;
     return (
@@ -297,21 +315,23 @@ function content({
     ];
     const who = w.source === null ? '' : name(w.source);
     const lead =
-      w.kind === 'dying'
-        ? 'You are about to go out.'
-        : w.kind === 'duel'
-          ? `${cardName('duel')} with ${who}. Your turn to shoot.`
-          : w.attack === 'mass_shot_discard'
-            ? `${sentence(cardName(w.by === 'arrow' ? 'arrow' : 'mass_shot_discard'))} Shoot back.`
-            : w.kind === 'roulette'
-              ? `${sentence(eventName('russian_roulette'))} Discard ${cardName('dodge')} or lose 2 health.`
-              : w.attack === 'barrage'
-                ? 'A bullet for every card you hold.'
-                : w.gear !== null
-                  ? `${who} shoots at your ${cardName(me?.gear.find((c) => c.id === w.gear)?.effect ?? 'shot')}.`
-                  : w.attack === 'trick'
-                    ? `${who} plays ${cardName(w.by as CardEffect)} on you.`
-                    : `${who} shoots at you.`;
+      w.attack === 'train'
+        ? 'The train shoots at everybody.'
+        : w.kind === 'dying'
+          ? 'You are about to go out.'
+          : w.kind === 'duel'
+            ? `${cardName('duel')} with ${who}. Your turn to shoot.`
+            : w.attack === 'mass_shot_discard'
+              ? `${sentence(cardName(w.by === 'arrow' ? 'arrow' : 'mass_shot_discard'))} Shoot back.`
+              : w.kind === 'roulette'
+                ? `${sentence(eventName('russian_roulette'))} Discard ${cardName('dodge')} or lose 2 health.`
+                : w.attack === 'barrage'
+                  ? 'A bullet for every card you hold.'
+                  : w.gear !== null
+                    ? `${who} shoots at your ${cardName(me?.gear.find((c) => c.id === w.gear)?.effect ?? 'shot')}.`
+                    : w.attack === 'trick'
+                      ? `${who} plays ${cardName(w.by as CardEffect)} on you.`
+                      : `${who} shoots at you.`;
     const need = w.needed > 1 ? ` It takes ${String(w.needed)} to stop this.` : '';
     const harm = w.sure
       ? ' Nothing can stop it.'
@@ -389,9 +409,11 @@ function content({
       <>
         <p>
           {about ??
-            (w.kind === 'keep'
-              ? 'Two of these are yours. One goes back.'
-              : 'Take one of these cards.')}
+            (w.by === 'map'
+              ? 'Your next cards. Discard one of them, or keep both.'
+              : w.kind === 'keep'
+                ? 'Two of these are yours. One goes back.'
+                : 'Take one of these cards.')}
         </p>
         <Button
           className="main"
@@ -400,8 +422,17 @@ function content({
             if (card) onAction({ type: 'pick', pending: w.id, card: card.id });
           }}
         >
-          {w.kind === 'keep' ? 'Put back' : 'Take'}
+          {w.by === 'map' ? 'Discard' : w.kind === 'keep' ? 'Put back' : 'Take'}
         </Button>
+        {w.by === 'map' && (
+          <Button
+            onClick={() => {
+              onAction({ type: 'pass', pending: w.id });
+            }}
+          >
+            Keep both
+          </Button>
+        )}
       </>
     );
 
@@ -411,9 +442,11 @@ function content({
         <b>Tap a player.</b>{' '}
         {w.by === 'fanning'
           ? 'The second shot hits them.'
-          : w.by === 'dorothy_rage'
-            ? 'They are the one it is played on.'
-            : 'You have their ability until your next turn.'}
+          : w.by === 'pass_shot'
+            ? 'The shot goes to them.'
+            : w.by === 'dorothy_rage'
+              ? 'They are the one it is played on.'
+              : 'You have their ability until your next turn.'}
       </p>
     );
   if (w?.kind === 'strip' && w.target === view.you)
@@ -548,6 +581,60 @@ function content({
     );
   }
 
+  if (fare) {
+    const left = fare.cards - paid;
+    const station = fare.station && library.stations[fare.station];
+    return (
+      <>
+        <p>
+          {fare.cards > 0 && station ? (
+            <>
+              <b>{station.name}.</b> Pay with {station.pay}
+              {left > 0 ? '. Tap a card that fits.' : '.'}
+            </>
+          ) : (
+            <b>This one is free.</b>
+          )}
+          {fare.targets && left <= 0 && ' Tap a player who is lit up to get it.'}
+        </p>
+        <Button onClick={onStopBoarding}>Back</Button>
+        {fare.targets?.includes(me.seat) && (
+          <Button
+            className="main"
+            disabled={left > 0}
+            onClick={() => {
+              onGo(me.seat);
+            }}
+          >
+            For me
+          </Button>
+        )}
+        {!fare.targets && (
+          <Button
+            className="main"
+            disabled={left > 0}
+            onClick={() => {
+              onGo();
+            }}
+          >
+            Take it
+          </Button>
+        )}
+      </>
+    );
+  }
+  if (view.train?.owes && view.phase === 'play')
+    return (
+      <>
+        <p>
+          <b>You moved the train.</b> Now you have to take a railcar.
+        </p>
+        <Button className="main" onClick={onTrain}>
+          Choose one
+        </Button>
+      </>
+    );
+
   if (view.phase === 'draw')
     return (
       <>
@@ -636,6 +723,8 @@ function content({
       <>
         <p>
           {about}
+          {spared === -1 && ' Tap a player to leave them out.'}
+          {spared !== null && spared >= 0 && ` ${name(spared)} is left out.`}
           {ofMine && ' Tap a player who is lit up, or use it on yourself.'}
         </p>
         {move.blocked ? (
@@ -649,7 +738,9 @@ function content({
           <em>
             {card.effect === 'aim'
               ? `Tap the ${cardName('shot')} to play it with.`
-              : 'Tap another card to discard with it.'}
+              : card.effect === 'switch'
+                ? 'Tap the gear you give away.'
+                : 'Tap another card to discard with it.'}
           </em>
         ) : aims ? (
           <Button
@@ -769,6 +860,7 @@ function content({
 function tossWords(
   { by, count }: NonNullable<GameView['pending']>,
   who: string,
+  gear?: CardEffect,
 ): { title: string; text: string; skip?: string; go?: string } {
   switch (by) {
     case 'bandidos':
@@ -801,6 +893,28 @@ function tossWords(
         text: 'Pay 2 tokens to draw a card?',
         skip: 'No',
         go: 'Pay 2',
+      };
+    case 'mail_car':
+      return {
+        title: sentence(cardName(by)),
+        text: `Give ${who} one of your cards.`,
+        go: 'Give',
+      };
+    case 'circus_wagon':
+      return { title: sentence(cardName(by)), text: 'Discard a hand card.' };
+    case 'train_robbery':
+      return {
+        title: sentence(cardName(by)),
+        text: `Hand over ${gear ? cardName(gear) : 'your gear'}, or be shot at?`,
+        skip: 'Be shot at',
+        go: 'Discard it',
+      };
+    case 'full_steam':
+      return {
+        title: 'The end of the line.',
+        text: 'How often does the locomotive do its work?',
+        skip: 'Not at all',
+        go: 'Twice',
       };
     case 'sip_along':
       return {

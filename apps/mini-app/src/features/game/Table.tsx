@@ -28,6 +28,7 @@ export function Table({
   seconds,
   lit,
   chosen,
+  mark,
   canDraw,
   check,
   turned,
@@ -48,8 +49,9 @@ export function Table({
   seconds: number | null;
   /** Seats that can be chosen now, or `null` when nothing is being aimed. */
   lit: number[] | null;
-  /** Seats picked so far for a card that hits several. */
+  /** Seats picked so far for a card that hits several, and what to call them. */
   chosen: number[];
+  mark: string;
   canDraw: boolean;
   /** Whose tap turns over the top card, while a barrel, jail or dynamite waits for it. */
   check: 'mine' | 'theirs' | null;
@@ -119,7 +121,7 @@ export function Table({
                   : null
               }
               lit={lit?.includes(seat) ?? null}
-              chosen={chosen.includes(seat)}
+              chosen={chosen.includes(seat) ? mark : null}
               onClick={() => {
                 onSeat(seat);
               }}
@@ -186,8 +188,8 @@ function Foe({
   ghost: boolean;
   seconds: number | null;
   lit: boolean | null;
-  /** One of several players that a card will be played at. */
-  chosen: boolean;
+  /** What the player was picked for, if they were. */
+  chosen: string | null;
   onClick: () => void;
 }) {
   const tag = presence(member);
@@ -257,7 +259,7 @@ function Foe({
       </span>
       {lit !== null && p.distance !== null && (
         <em className="ds">
-          {chosen ? 'Picked' : `Distance ${String(p.distance)}`}
+          {chosen ?? `Distance ${String(p.distance)}`}
           {!chosen && p.parts && p.parts.further.length + p.parts.closer.length > 0 && (
             <small>
               {' '}

@@ -2,6 +2,7 @@ import { expansions, library } from '@dark-frontier/game-content';
 import {
   isCharged,
   isDelayed,
+  isRailcar,
   isGear,
   shotRange,
   stopsShot,
@@ -48,6 +49,26 @@ const GEAR_NOTE: Partial<Record<CardEffect, { mark: string; note: string }>> = {
   buntline: { mark: '2', note: 'Range 2, sure shots' },
   double_barrel: { mark: '1', note: 'Range 1, sure diamonds' },
   thunderer: { mark: '3', note: 'Range 3, shots come back' },
+  map: { mark: '?', note: 'See your next cards' },
+  refund: { mark: '↺', note: 'Lost a card? Draw 1' },
+  strongbox: { mark: '1', note: 'Draw 1 as you finish' },
+  dragoon: { mark: '3', note: 'Range 3, 2 shots a turn' },
+  baggage_car: { mark: '◆', note: 'Missed!, Beer or a shot' },
+  caboose: { mark: '◆', note: 'Other gear stops shots' },
+  cattle_truck: { mark: '3', note: 'Take a discarded card' },
+  circus_wagon: { mark: '×', note: 'Others discard a card' },
+  coal_hopper: { mark: '×', note: 'Discard a railcar' },
+  dining_car: { mark: '♥', note: 'May bring 1 health' },
+  express_car: { mark: '»', note: 'Take another turn' },
+  ghost_car: { mark: '~', note: 'Keeps a ghost here' },
+  lounge_car: { mark: '2', note: 'Share 2 railcars' },
+  lumber_flatcar: { mark: '+1', note: 'Sees all 1 further' },
+  mail_car: { mark: '3', note: 'Draw 3, give 1' },
+  observation_car: { mark: '±1', note: 'Closer and further' },
+  passenger_car: { mark: '↙', note: 'Take a card' },
+  prisoner_car: { mark: '∅', note: 'No Duels, no Indians!' },
+  private_car: { mark: '0', note: 'Safe with no cards' },
+  sleeper_car: { mark: '◆', note: 'Gear stops one attack' },
   weapon_rapid: { mark: '1+', note: 'Range 1, no shot limit' },
 };
 /** The tiny tag on a gear card at the table. */
@@ -60,7 +81,7 @@ export const gearMark = (effect: CardEffect) =>
       : String(weaponRange(effect) ?? ''));
 export function gearNote(effect: CardEffect): string {
   const range = shotRange(effect);
-  if (stopsShot(effect) && !isCharged(effect)) return 'Stops a shot';
+  if (stopsShot(effect) && !GEAR_NOTE[effect]) return 'Stops a shot';
   if (range === 'reach') return 'Shoots in weapon range';
   if (range !== undefined && !GEAR_NOTE[effect])
     return Number.isFinite(range) ? `Shoots at distance ${String(range)}` : 'Shoots anyone';
@@ -86,6 +107,7 @@ function kindOf(effect: CardEffect): string {
   if (weaponRange(effect) !== undefined) return 'Weapon';
   if (isDelayed(effect)) return 'Gear for a later turn';
   if (isCharged(effect)) return 'Loaded gear';
+  if (isRailcar(effect)) return 'Railcar';
   return isGear(effect) ? 'Gear' : 'Action';
 }
 
@@ -135,7 +157,7 @@ export const loadExpansions = (packs?: readonly PackId[]) =>
   Promise.allSettled(
     expansions
       .filter((e) => !packs || packs.includes(e.manifest.id))
-      .flatMap((e) => [...new Set(e.deck.map((card) => card.effect))])
+      .flatMap((e) => [...new Set([...e.deck.map((card) => card.effect), ...(e.railcars ?? [])])])
       .map((effect) => window.Cards.addCard(effect, picture(`card-${effect}`))),
   );
 

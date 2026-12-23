@@ -70,6 +70,20 @@ export function animate(
           scene.fly(event.card, spot(event.seat), spot(event.target));
         });
         break;
+      case 'boarded':
+        later(() => {
+          scene.fly(event.card, 'deck', spot(event.target));
+        });
+        break;
+      case 'traded':
+        later(() => {
+          scene.fly(event.gave, spot(event.seat), spot(event.other));
+        });
+        later(() => {
+          scene.fly(event.got, spot(event.other), spot(event.seat));
+        });
+        break;
+      case 'bombPassed':
       case 'dynamitePassed':
         later(() => {
           scene.fly(event.card, spot(event.from), spot(event.to));
@@ -125,7 +139,8 @@ export function animate(
           cold = false;
           break;
         }
-        const from = event.source === null ? CENTER : spot(event.source);
+        const from =
+          event.source === null || event.source === event.seat ? CENTER : spot(event.source);
         later(() => {
           scene.shot(onTable(from), onTable(spot(event.seat)), true);
         });

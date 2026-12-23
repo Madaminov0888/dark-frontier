@@ -52,7 +52,7 @@ export function Mine({
   secret: boolean;
   /** Who sits here, when somebody else watches. */
   person: MemberView | Person | null;
-  selected: number | null;
+  selected: number[];
   /** Cards that can be used right now, from the hand or from here. */
   live: number[];
   onSelf: () => void;
@@ -126,12 +126,12 @@ export function Mine({
         {rows.map((row) => (
           <li
             key={row.key}
-            className={`${row.later ? 'later' : ''} ${row.ready ? 'ready' : ''} ${selected === row.key ? 'on' : ''}`}
+            className={`${row.later ? 'later' : ''} ${row.ready ? 'ready' : ''} ${selected.includes(row.key) ? 'on' : ''}`}
           >
             <button
               type="button"
               title={row.note}
-              aria-pressed={row.ready ? selected === row.key : undefined}
+              aria-pressed={row.ready ? selected.includes(row.key) : undefined}
               onClick={
                 row.ready
                   ? () => {
