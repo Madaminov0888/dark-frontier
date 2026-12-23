@@ -1,5 +1,6 @@
 export * from './bot/bot';
 export * from './content/effects';
+export * from './content/events';
 export * from './content/manifest';
 export * from './content/packs';
 export * from './game/actions';

@@ -1,4 +1,10 @@
-import type { Card, ContentPackManifest, GameRules, PackId } from '@dark-frontier/game-domain';
+import type {
+  Card,
+  ContentPackManifest,
+  EventDeck,
+  GameRules,
+  PackId,
+} from '@dark-frontier/game-domain';
 
 /** What one expansion adds. A room mixes any number of them into the base set. */
 export interface Expansion {
@@ -7,4 +13,6 @@ export interface Expansion {
   adds: string;
   deck: readonly Omit<Card, 'id'>[];
   characters: GameRules['characters'];
+  /** Event cards, if the expansion has a deck of them. */
+  events?: EventDeck;
 }

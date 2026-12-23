@@ -590,3 +590,42 @@
 .wide #act .seg.extra {
   flex: 3;
 }
+
+/* The event lies on the table, to the right of the pile */
+.wide #event {
+  position: absolute;
+  z-index: 2;
+  left: 66.5%;
+  top: 43%;
+  width: calc(var(--u) * 190);
+  flex-direction: column;
+  gap: 0;
+  padding: 0 0 calc(var(--u) * 8);
+  text-align: center;
+  transform: translate(-50%, -50%) rotate(2deg);
+  outline: calc(var(--u) * 3) solid var(--ink);
+  box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 18) var(--ink);
+}
+.wide #event img {
+  width: 100%;
+  height: calc(var(--u) * 116);
+}
+.wide #event span {
+  padding: calc(var(--u) * 6) calc(var(--u) * 8) 0;
+}
+.wide #event b {
+  font-size: max(14px, calc(var(--u) * 19));
+}
+.wide #event small {
+  font-size: max(12px, calc(var(--u) * 14.5));
+}
+.wide .newevent img {
+  width: calc(var(--u) * 420);
+}
+.wide .newevent b {
+  font-size: calc(var(--u) * 46);
+}
+.wide .newevent p {
+  max-width: calc(var(--u) * 560);
+  font-size: calc(var(--u) * 26);
+}

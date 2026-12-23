@@ -2,7 +2,7 @@ import { library } from '@dark-frontier/game-content';
 import type { Card, GameAction, GameView } from '@dark-frontier/game-domain';
 import type { ReactNode } from 'react';
 import { Button } from '../../ui/ui';
-import { can, cardName, type NameOf } from './words';
+import { can, cardName, eventName, powerWords, testName, type NameOf } from './words';
 
 type Move = GameView['moves'][number];
 type Power = GameView['powers'][number];
@@ -18,11 +18,13 @@ const BLOCKED: Record<NonNullable<Move['blocked']>, string> = {
   no_cost: 'You need another card to discard with it.',
   used_up: 'You used this as often as you can this turn.',
   last_health: 'You can’t give up your last health.',
+  event: 'The event on the table does not allow it.',
 };
-const CHECKS: Record<'barrel' | 'jail' | 'dynamite', string> = {
+const CHECKS: Record<'barrel' | 'jail' | 'dynamite' | 'vendetta', string> = {
   barrel: 'A heart stops the shot.',
   jail: 'A heart sets you free. Anything else skips this turn.',
   dynamite: 'A spade from 2 to 9 costs 3 health.',
+  vendetta: 'A heart gives another turn.',
 };
 const cards = (n: number) => (n === 1 ? '1 card' : `${String(n)} cards`);
 const sentence = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
@@ -54,6 +56,8 @@ export function ActBar(props: {
   onStrip: () => void;
   trade: number[] | null;
   onTrade: (trade: number[] | null) => void;
+  /** Hand cards chosen to be swapped for new ones, or `null` outside that choice. */
+  swap: number[] | null;
   onAction: (action: GameAction) => void;
   onResults: () => void;
 }) {
@@ -118,6 +122,7 @@ function content({
   onPower,
   onGo,
   onStrip,
+  swap,
   onAction,
   onResults,
 }: Parameters<typeof ActBar>[0]): ReactNode {
@@ -142,6 +147,28 @@ function content({
       </>
     );
 
+  if (w && swap)
+    return (
+      <>
+        <p>
+          <b>{sentence(eventName('ranch'))}</b> Tap the cards you want to swap for new ones. You can
+          do this once.
+        </p>
+        <Button
+          className="main"
+          onClick={() => {
+            onAction(
+              swap.length > 0
+                ? { type: 'swap', pending: w.id, cards: swap }
+                : { type: 'pass', pending: w.id },
+            );
+          }}
+        >
+          {swap.length > 0 ? `Swap ${cards(swap.length)}` : 'Keep all'}
+        </Button>
+      </>
+    );
+
   if (w && asked) {
     const holds = [
       ...new Set(
@@ -158,7 +185,13 @@ function content({
           ? `${cardName('duel')} with ${who}. Your turn to shoot.`
           : w.attack === 'mass_shot_discard'
             ? `${sentence(cardName('mass_shot_discard'))} Shoot back.`
-            : `${who} shoots at you.`;
+            : w.kind === 'roulette'
+              ? `${sentence(eventName('russian_roulette'))} Discard ${cardName('dodge')} or lose 2 health.`
+              : w.attack === 'barrage'
+                ? 'A bullet for every card you hold.'
+                : w.gear !== null
+                  ? `${who} shoots at your ${cardName(me?.gear.find((c) => c.id === w.gear)?.effect ?? 'shot')}.`
+                  : `${who} shoots at you.`;
     const need = w.needed > 1 ? ` It takes ${String(w.needed)} to stop this.` : '';
     return (
       <>
@@ -168,7 +201,11 @@ function content({
           </i>
         )}
         <p>
-          <b>{me && me.hp <= 1 && w.kind !== 'dying' ? 'This one would take you out.' : lead}</b>
+          <b>
+            {me && me.hp <= (w.kind === 'roulette' ? 2 : 1) && w.kind !== 'dying' && w.gear === null
+              ? 'This one would take you out.'
+              : lead}
+          </b>
           {need}{' '}
           {holds.length > 0
             ? `Tap ${holds.length > 3 ? 'a card that is lit' : holds.join(' or ')} to play it, or take the hit.`
@@ -197,7 +234,7 @@ function content({
         <p>
           <b>
             {w.source === null
-              ? `${sentence(cardName(w.test))} Tap the deck to check.`
+              ? `${sentence(testName(w.test))} Tap the deck to check.`
               : `${name(w.source)} shoots at you. Tap the deck to check.`}
           </b>{' '}
           {CHECKS[w.test]}
@@ -235,7 +272,15 @@ function content({
   if (w?.kind === 'strip' && w.target === view.you)
     return (
       <>
-        <p>Choose what {w.victim === null ? 'they lose' : `${name(w.victim)} loses`}.</p>
+        <p>
+          Choose what{' '}
+          {w.victim === null
+            ? 'they lose'
+            : w.victim === view.you
+              ? 'you lose'
+              : `${name(w.victim)} loses`}
+          .
+        </p>
         <Button className="main" onClick={onStrip}>
           Choose
         </Button>
@@ -297,7 +342,7 @@ function content({
     return (
       <p>
         <b>
-          {name(w.target)} checks {sentence(cardName(w.test))}
+          {name(w.target)} checks {sentence(testName(w.test))}
         </b>{' '}
         {w.test === 'jail' ? 'A heart opens it.' : CHECKS[w.test]}
       </p>
@@ -310,43 +355,99 @@ function content({
           ? 'is out, but not gone. The ghost chooses somebody.'
           : w.kind === 'draft' || w.kind === 'keep'
             ? 'is choosing a card.'
-            : w.kind === 'choose' || w.kind === 'strip'
+            : w.kind === 'choose' || w.kind === 'strip' || w.kind === 'swap'
               ? 'is choosing.'
               : 'has 5 seconds to answer.'}
       </p>
     );
   if (!myTurn) return <p>{name(view.turn)} is thinking.</p>;
 
+  if (power) {
+    const left = power.cards - paid;
+    return (
+      <>
+        <p>
+          <b>
+            {left > 0
+              ? library.powers[power.ability]?.ask
+              : power.targets
+                ? 'Tap a player who is lit up.'
+                : 'Ready?'}
+          </b>{' '}
+          {powerWords(power.ability).text}
+        </p>
+        <Button
+          onClick={() => {
+            onPower(null);
+          }}
+        >
+          Back
+        </Button>
+        {!power.targets && (
+          <Button
+            className="main"
+            disabled={left > 0}
+            onClick={() => {
+              onGo();
+            }}
+          >
+            Do it
+          </Button>
+        )}
+      </>
+    );
+  }
+
   if (view.phase === 'draw')
     return (
       <>
         <p>
-          {can(me, 'draw_from_player')
-            ? `Draw ${cards(view.draws)}, or tap a player to take your first card from them.`
-            : can(me, 'draw_from_gear')
-              ? `Draw ${cards(view.draws)}, or tap a player to take a gear card instead.`
-              : `Start by drawing ${cards(view.draws)}.`}
+          {view.event === 'peyote'
+            ? 'Is the next card red or black? Guess right to keep it and guess again.'
+            : can(me, 'draw_from_player')
+              ? `Draw ${cards(view.draws)}, or tap a player to take your first card from them.`
+              : can(me, 'draw_from_gear')
+                ? `Draw ${cards(view.draws)}, or tap a player to take a gear card instead.`
+                : `Start by drawing ${cards(view.draws)}.`}
         </p>
-        <Button
-          className="main"
-          onClick={() => {
-            onAction({ type: 'draw', from: 'deck' });
-          }}
-        >
-          Draw {view.draws}
-        </Button>
-        {can(me, 'draw_from_discard') && view.discardTop && (
-          <div className="extra">
+        {view.event === 'peyote' ? (
+          [true, false].map((red) => (
             <Button
-              className="sm"
+              key={String(red)}
+              className="main"
               onClick={() => {
-                onAction({ type: 'draw', from: 'discard' });
+                onAction({ type: 'guess', red });
               }}
             >
-              Take {cardName(view.discardTop.effect)} from the pile first
+              {red ? 'Red' : 'Black'}
             </Button>
-          </div>
+          ))
+        ) : (
+          <Button
+            className="main"
+            onClick={() => {
+              onAction({ type: 'draw', from: 'deck' });
+            }}
+          >
+            Draw {view.draws}
+          </Button>
         )}
+        <Powers view={view} onPower={onPower} />
+        {can(me, 'draw_from_discard') &&
+          view.discardTop &&
+          view.event !== 'peyote' &&
+          view.event !== 'abandoned_mine' && (
+            <div className="extra">
+              <Button
+                className="sm"
+                onClick={() => {
+                  onAction({ type: 'draw', from: 'discard' });
+                }}
+              >
+                Take {cardName(view.discardTop.effect)} from the pile first
+              </Button>
+            </div>
+          )}
       </>
     );
 
@@ -371,42 +472,6 @@ function content({
         >
           Discard
         </Button>
-      </>
-    );
-  }
-
-  if (power) {
-    const left = power.cards - paid;
-    return (
-      <>
-        <p>
-          <b>
-            {left > 0
-              ? library.powers[power.ability]?.ask
-              : power.targets
-                ? 'Tap a player who is lit up.'
-                : 'Ready?'}
-          </b>{' '}
-          {library.characters[power.ability].text}
-        </p>
-        <Button
-          onClick={() => {
-            onPower(null);
-          }}
-        >
-          Back
-        </Button>
-        {!power.targets && (
-          <Button
-            className="main"
-            disabled={left > 0}
-            onClick={() => {
-              onGo();
-            }}
-          >
-            Do it
-          </Button>
-        )}
       </>
     );
   }
@@ -458,38 +523,55 @@ function content({
       </>
     );
   }
+  const ordered = view.hand.find((c) => c.id === view.mustPlay);
   return (
     <>
       <p>
-        {view.dark && !me.drewBlood
-          ? 'It is night. Cost somebody health before your next turn, or lose 1 yourself.'
-          : 'Tap a card to read it.'}
+        {ordered
+          ? `You have to play ${cardName(ordered.effect)} before your turn ends.`
+          : me.ghost
+            ? 'You are back as a ghost for this turn. Nothing can hurt you.'
+            : view.dark && !me.drewBlood
+              ? 'It is night. Cost somebody health before your next turn, or lose 1 yourself.'
+              : 'Tap a card to read it.'}
       </p>
       <Button
         className="main"
+        disabled={ordered !== undefined}
         onClick={() => {
           onAction({ type: 'endTurn' });
         }}
       >
         End turn
       </Button>
-      {view.powers.some((p) => !p.blocked) && (
-        <div className="extra">
-          {view.powers
-            .filter((p) => !p.blocked)
-            .map((p) => (
-              <Button
-                key={p.ability}
-                className="sm"
-                onClick={() => {
-                  onPower(p.ability);
-                }}
-              >
-                {library.powers[p.ability]?.button}
-              </Button>
-            ))}
-        </div>
-      )}
+      <Powers view={view} onPower={onPower} />
     </>
+  );
+}
+
+/** Buttons for the abilities that can be used now. */
+function Powers({
+  view,
+  onPower,
+}: {
+  view: GameView;
+  onPower: (ability: Power['ability']) => void;
+}) {
+  const ready = view.powers.filter((p) => !p.blocked);
+  if (ready.length === 0) return null;
+  return (
+    <div className="extra">
+      {ready.map((p) => (
+        <Button
+          key={p.ability}
+          className="sm"
+          onClick={() => {
+            onPower(p.ability);
+          }}
+        >
+          {library.powers[p.ability]?.button}
+        </Button>
+      ))}
+    </div>
   );
 }

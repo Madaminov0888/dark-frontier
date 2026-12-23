@@ -1,0 +1,60 @@
+import { z } from 'zod';
+
+/** Event cards change the rules for everybody while they lie face up. */
+export const eventEffectSchema = z.enum([
+  // High Noon
+  'blessing',
+  'curse',
+  'ghost_town',
+  'gold_fever',
+  'hangover',
+  'shootout',
+  'daltons',
+  'doctor',
+  'reverend',
+  'sermon',
+  'thirst',
+  'train_arrival',
+  'high_noon',
+  // A Fistful of Cards
+  'abandoned_mine',
+  'ambush',
+  'blood_brothers',
+  'dead_man',
+  'hard_liquor',
+  'lasso',
+  'law_of_the_west',
+  'peyote',
+  'ranch',
+  'ricochet',
+  'russian_roulette',
+  'sniper',
+  'judge',
+  'vendetta',
+  'fistful_of_cards',
+]);
+export type EventEffect = z.infer<typeof eventEffectSchema>;
+
+/** The event cards of one expansion. The last one always comes at the very end. */
+export interface EventDeck {
+  cards: readonly EventEffect[];
+  last: EventEffect;
+}
+
+/** Events that would do nothing in a duel. */
+const NOT_IN_DUELS: ReadonlySet<EventEffect> = new Set([
+  'ghost_town',
+  'gold_fever',
+  'reverend',
+  'dead_man',
+  'ambush',
+]);
+export const eventFitsDuel = (event: EventEffect): boolean => !NOT_IN_DUELS.has(event);
+
+/** What the players of a round of events decide between, besides a character's ability. */
+export const eventPowers = [
+  'blood_brothers',
+  'hard_liquor',
+  'ricochet',
+  'sniper',
+] as const satisfies readonly EventEffect[];

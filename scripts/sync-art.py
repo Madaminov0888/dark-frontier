@@ -48,10 +48,20 @@ EXPANSION_CARDS = {
     "iron_plate": "dodge", "knife": "shot", "pepperbox": "weapon_2", "pony_express": "mustang",
     "sombrero": "dodge", "ten_gallon_hat": "dodge",
 }
+# Event cards. Their keys start with `event-`, because one shares its name with a playing card.
+EVENTS = (
+    "blessing", "curse", "ghost_town", "gold_fever", "hangover", "shootout", "daltons", "doctor",
+    "reverend", "sermon", "thirst", "train_arrival", "high_noon",
+    "abandoned_mine", "ambush", "blood_brothers", "dead_man", "hard_liquor", "lasso",
+    "law_of_the_west", "peyote", "ranch", "ricochet", "russian_roulette", "sniper", "judge",
+    "vendetta", "fistful_of_cards",
+)
 SCENES = {"town": "menu", "saloon": "lobby", "table": "game", "dusk": "results", "pack-canyon": "role"}
 COVERS = {
     "dodge-city": "pack-base",
 }
+# Expansions of events show their last event.
+EVENT_COVERS = {"high-noon": "high_noon", "fistful-of-cards": "fistful_of_cards"}
 # The part of an 800x1000 portrait that holds the hat and face.
 FACE = (100, 40, 700, 670)
 
@@ -93,6 +103,12 @@ def main() -> None:
         image = Image.open(site / f"{name}.webp").convert("RGB")
         image.thumbnail((640, 640))
         save(f"pack-{namespace}", image, "cover", "lobby")
+    for event in EVENTS:
+        image = Image.open(portraits / "cards" / f"card-{event}.webp").convert("RGB")
+        image.thumbnail((480, 480))
+        save(f"event-{event}", image, "event", "table")
+    for namespace, event in EVENT_COVERS.items():
+        assets[f"pack-{namespace}"] = {**assets[f"event-{event}"], "category": "cover", "use": "lobby"}
     for effect, name in (CHARACTERS | EXPANSION_CHARACTERS).items():
         found = portraits / f"portrait-{name}.webp"
         if not found.exists():

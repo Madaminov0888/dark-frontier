@@ -533,6 +533,306 @@
       "use": "lobby",
       "source": "Original, drawn in code for this project"
     },
+    "event-blessing": {
+      "path": "assets/event-blessing.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-curse": {
+      "path": "assets/event-curse.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-ghost_town": {
+      "path": "assets/event-ghost_town.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-gold_fever": {
+      "path": "assets/event-gold_fever.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-hangover": {
+      "path": "assets/event-hangover.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-shootout": {
+      "path": "assets/event-shootout.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-daltons": {
+      "path": "assets/event-daltons.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-doctor": {
+      "path": "assets/event-doctor.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-reverend": {
+      "path": "assets/event-reverend.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-sermon": {
+      "path": "assets/event-sermon.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-thirst": {
+      "path": "assets/event-thirst.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-train_arrival": {
+      "path": "assets/event-train_arrival.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-high_noon": {
+      "path": "assets/event-high_noon.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-abandoned_mine": {
+      "path": "assets/event-abandoned_mine.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-ambush": {
+      "path": "assets/event-ambush.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-blood_brothers": {
+      "path": "assets/event-blood_brothers.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-dead_man": {
+      "path": "assets/event-dead_man.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-hard_liquor": {
+      "path": "assets/event-hard_liquor.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-lasso": {
+      "path": "assets/event-lasso.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-law_of_the_west": {
+      "path": "assets/event-law_of_the_west.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-peyote": {
+      "path": "assets/event-peyote.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-ranch": {
+      "path": "assets/event-ranch.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-ricochet": {
+      "path": "assets/event-ricochet.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-russian_roulette": {
+      "path": "assets/event-russian_roulette.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-sniper": {
+      "path": "assets/event-sniper.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-judge": {
+      "path": "assets/event-judge.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-vendetta": {
+      "path": "assets/event-vendetta.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "event-fistful_of_cards": {
+      "path": "assets/event-fistful_of_cards.webp",
+      "category": "event",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "pack-high-noon": {
+      "path": "assets/event-high_noon.webp",
+      "category": "cover",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "pack-fistful-of-cards": {
+      "path": "assets/event-fistful_of_cards.webp",
+      "category": "cover",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
     "who-draw_on_damage": {
       "path": "assets/who-draw_on_damage.webp",
       "category": "portrait",

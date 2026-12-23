@@ -1,4 +1,4 @@
-import type { CardEffect, CharacterEffect, Role } from '@dark-frontier/game-domain';
+import type { CardEffect, CharacterEffect, EventEffect, Role } from '@dark-frontier/game-domain';
 import * as dodgeCity from './expansions/dodge-city/text';
 import {
   cards,
@@ -9,6 +9,7 @@ import {
   type PowerText,
 } from './base/text';
 import { regulars } from './expansions/lantern-regulars';
+import { eventPowerTexts, eventTexts } from './expansions/events';
 import { modeRoles } from './modes/text';
 
 type HandText = CardText & { short: string };
@@ -22,12 +23,14 @@ export const library: {
   characters: Record<CharacterEffect, CardText & { health: number }>;
   cards: Record<CardEffect, HandText>;
   /** For abilities that a player starts with a button. */
-  powers: Partial<Record<CharacterEffect, PowerText>>;
+  powers: Partial<Record<CharacterEffect | EventEffect, PowerText>>;
+  events: Record<EventEffect, CardText>;
   startingWeapon: typeof startingWeapon;
 } = {
   roles: { ...roles, ...modeRoles },
   characters: { ...characters, ...dodgeCity.characters, ...regulars },
   cards: { ...cards, ...dodgeCity.cards },
-  powers: { ...dodgeCity.powers },
+  powers: { ...dodgeCity.powers, ...eventPowerTexts },
+  events: eventTexts,
   startingWeapon,
 };

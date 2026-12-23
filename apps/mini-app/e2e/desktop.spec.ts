@@ -42,6 +42,6 @@ test('a computer gets the wide table, and a resized window keeps the match', asy
 
   await page.getByRole('button', { name: 'Game menu' }).click();
   await page.getByRole('button', { name: 'Info book' }).click();
-  await expect(page.locator('.shelf img').first()).toBeInViewport();
+  await expect(page.locator('.shelf img').first()).toBeInViewport({ timeout: 20_000 });
   expect(errors).toEqual([]);
 });

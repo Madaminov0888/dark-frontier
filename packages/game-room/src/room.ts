@@ -112,8 +112,8 @@ export class Room {
     const old: Partial<RoomSettings> = state.settings;
     old.mode ??= 'classic';
     old.packs ??= [];
-    const game: { mode?: RoomSettings['mode'] } | null = state.game;
-    if (game && !game.mode) state.game = null;
+    const game: Partial<GameState> | null = state.game;
+    if (game && !(game.mode && game.events)) state.game = null;
   }
 
   static create(
@@ -488,10 +488,10 @@ export class Room {
 
   // Time
 
-  private turnKey({ round, turn }: GameState): { seat: number; key: string } {
+  private turnKey({ round, turn, encore }: GameState): { seat: number; key: string } {
     return {
       seat: turn,
-      key: `turn-${String(this.state.match)}-${String(round)}-${String(turn)}`,
+      key: `turn-${String(this.state.match)}-${String(round)}-${String(turn)}${encore ? '-again' : ''}`,
     };
   }
 
@@ -529,7 +529,7 @@ export class Room {
         state.turnLeft = { key: turnKey, ms: state.clock.endsAt - now };
       if (w) {
         const ms =
-          w.kind === 'attack' || w.kind === 'duel'
+          w.kind === 'attack' || w.kind === 'duel' || w.kind === 'roulette'
             ? ANSWER_MS + GRACE_MS
             : w.kind === 'check'
               ? CHECK_MS + GRACE_MS
@@ -554,7 +554,7 @@ export class Room {
   /** Computer players take 1 to 4 seconds to answer a shot, whether or not they can stop it. */
   private botPause(game: GameState): number {
     const kind = game.pending?.kind;
-    if (kind === 'attack' || kind === 'duel' || kind === 'dying')
+    if (kind === 'attack' || kind === 'duel' || kind === 'roulette' || kind === 'dying')
       return 1_000 + this.random() * 3_000;
     // Two or three heartbeats.
     if (kind === 'check') return 2_200 + this.random() * 1_000;
