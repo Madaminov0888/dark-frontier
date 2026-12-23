@@ -1,5 +1,6 @@
 import type { Card, CharacterEffect, Role } from '../content/effects';
 import type { ModeId } from '../modes/mode';
+import type { PackId } from '../content/packs';
 
 export type Phase = 'draw' | 'play' | 'discard';
 export type AttackKind = 'shot' | 'mass_shot' | 'mass_shot_discard';
@@ -78,6 +79,7 @@ export interface GameState {
   contentId: string;
   contentVersion: string;
   mode: ModeId;
+  packs: PackId[];
   /** Every card in the match. A card's ID is its index. */
   cards: Card[];
   players: PlayerState[];

@@ -36,7 +36,7 @@ const REFUSED: Record<RoomError, string> = {
   not_host: 'Only the host can do that.',
   room_full: 'The table is full.',
   game_running: 'The game is already running.',
-  not_enough_players: 'You need at least 4 players.',
+  not_enough_players: 'There are not enough players yet.',
   not_ready: 'Not everyone is ready.',
   too_fast: 'Slow down a little.',
   illegal_action: 'You can’t do that now.',

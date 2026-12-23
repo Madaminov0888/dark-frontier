@@ -1,4 +1,4 @@
-import { basePack } from '@dark-frontier/game-content';
+import { library } from '@dark-frontier/game-content';
 import {
   isGear,
   type CardEffect,
@@ -10,7 +10,7 @@ import { loadCharacter } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { rulesOfPlay, tips } from './tips';
 
-const { cards, characters, roles } = basePack;
+const { cards, characters, roles } = library;
 type Entry = CardEffect | CharacterEffect | Role;
 
 const keys = <K extends string>(record: Record<K, unknown>) => Object.keys(record) as K[];

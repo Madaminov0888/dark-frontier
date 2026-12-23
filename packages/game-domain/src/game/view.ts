@@ -1,3 +1,4 @@
+import { packIdSchema } from '../content/packs';
 import { z } from 'zod';
 import { cardSchema, characterEffectSchema, roleSchema } from '../content/effects';
 import { isDark, modeIds, modeOf } from '../modes';
@@ -74,6 +75,7 @@ export const moveSchema = z.strictObject({
 export const gameViewSchema = z.strictObject({
   contentId: z.string(),
   mode: z.enum(modeIds),
+  packs: z.array(packIdSchema),
   /** The viewer's seat, or `null` for somebody who only watches. */
   you: seat.nullable(),
   players: z.array(playerViewSchema),
@@ -114,6 +116,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
   return {
     contentId: s.contentId,
     mode: s.mode,
+    packs: s.packs,
     you,
     players: s.players.map((p) => {
       const away = p.alive && me?.alive && p.seat !== you ? distance(s, me.seat, p.seat) : null;

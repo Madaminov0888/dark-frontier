@@ -34,7 +34,7 @@ export interface Step {
 
 /** Deals roles, characters and hands, then opens the first turn. */
 export function createGame(rules: GameRules, playerCount: number, random: Random): Step {
-  const mode = modes[rules.mode ?? 'classic'];
+  const mode = modes[rules.mode];
   if (
     !mode.players.includes(playerCount) ||
     playerCount < rules.minPlayers ||
@@ -68,6 +68,7 @@ export function createGame(rules: GameRules, playerCount: number, random: Random
     contentId: rules.contentId,
     contentVersion: rules.contentVersion,
     mode: mode.id,
+    packs: [...rules.packs],
     cards,
     players,
     deck: shuffle(

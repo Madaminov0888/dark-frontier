@@ -1,17 +1,18 @@
-import type { ContentPackManifest, Role } from '@dark-frontier/game-domain';
+import type { ContentPackManifest, PackId } from '@dark-frontier/game-domain';
 import { baseManifest } from './base/manifest';
-import { basePack, type BasePack } from './base/pack';
-import type { CardText } from './base/text';
-import { modeRoles } from './modes/text';
+import { expansions } from './expansions';
 
 export type { BasePack } from './base/pack';
 export { basePack } from './base/pack';
+export { expansions, type Expansion } from './expansions';
+export { library } from './library';
 export { endings, modeTexts, type ModeText } from './modes/text';
+export { inOrder, playerLimits, rulesFor } from './rules-for';
 
-/** Every role of every mode. */
-export const roleTexts: Record<Role, CardText> = { ...basePack.roles, ...modeRoles };
+export const contentPacks: readonly ContentPackManifest[] = [
+  baseManifest,
+  ...expansions.map(({ manifest }) => manifest),
+];
 
-export const contentPacks: readonly ContentPackManifest[] = [baseManifest];
-
-/** Base sets a room can play. A second edition is added here. */
-export const basePacks: ReadonlyMap<string, BasePack> = new Map([[baseManifest.id, basePack]]);
+/** Whether an expansion can be switched on. Its ID may be reserved before it is finished. */
+export const isReady = (id: PackId): boolean => expansions.some((e) => e.manifest.id === id);

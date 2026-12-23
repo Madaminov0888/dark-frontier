@@ -50,6 +50,7 @@ function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState> = {})
     contentId: 'test',
     contentVersion: '1.0.0',
     mode: 'classic',
+    packs: [],
     players,
     deck: [...deck, ...Array.from({ length: 12 }, () => 'draw_two' as const)].map(add).reverse(),
     cards,
@@ -106,6 +107,8 @@ describe('dealing', () => {
   const rules: GameRules = {
     contentId: 'test',
     contentVersion: '1.0.0',
+    mode: 'classic',
+    packs: [],
     minPlayers: 4,
     maxPlayers: 7,
     characters: Array.from({ length: 7 }, (_, i) => ({

@@ -1,4 +1,4 @@
-import { basePack } from '@dark-frontier/game-content';
+import { library } from '@dark-frontier/game-content';
 import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
 import type { MemberView, Person } from '@dark-frontier/shared-contracts';
 import { face, gearNote, picture } from '../../design/design';
@@ -23,7 +23,7 @@ export function Mine({
   const { wide } = useScreen();
   const weapon = p.gear.find((c) => weaponRange(c.effect) !== undefined);
   const others = p.gear.filter((c) => c !== weapon);
-  const { name, range } = basePack.startingWeapon;
+  const { name, range } = library.startingWeapon;
   const rows = [
     weapon
       ? {
@@ -58,7 +58,7 @@ export function Mine({
               {person.name}
             </>
           ) : (
-            basePack.characters[p.character].name
+            library.characters[p.character].name
           )}
         </b>
         <Pips value={p.hp} of={p.maxHp} />

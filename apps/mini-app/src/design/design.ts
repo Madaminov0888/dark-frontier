@@ -1,4 +1,4 @@
-import { basePack } from '@dark-frontier/game-content';
+import { library } from '@dark-frontier/game-content';
 import {
   isGear,
   weaponRange,
@@ -27,9 +27,9 @@ export const gearNote = (effect: CardEffect) =>
   GEAR_NOTE[effect]?.note ?? `Range ${String(weaponRange(effect) ?? 1)}`;
 
 window.DATA = {
-  characters: basePack.characters,
+  characters: library.characters,
   cards: Object.fromEntries(
-    Object.entries(basePack.cards).map(([effect, words]) => [
+    Object.entries(library.cards).map(([effect, words]) => [
       effect,
       { ...words, gear: isGear(effect as CardEffect), kind: kindOf(effect as CardEffect) },
     ]),

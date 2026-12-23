@@ -1,11 +1,10 @@
-import { basePack, basePacks } from '@dark-frontier/game-content';
+import { basePack, inOrder, isReady, playerLimits, rulesFor } from '@dark-frontier/game-content';
 import {
   actingSeat,
   applyAction,
   chooseBotAction,
   createGame,
   eventFor,
-  modes,
   RuleError,
   timeoutAction,
   viewFor,
@@ -68,7 +67,6 @@ interface Watcher extends Person {
 export interface RoomState {
   code: string;
   hostId: string;
-  contentId: string;
   settings: RoomSettings;
   /** In the order they sat down, which is also the order in which they become host. */
   members: Member[];
@@ -104,9 +102,10 @@ export class Room {
     readonly state: RoomState,
     private readonly random: Random,
   ) {
-    // A room that was stored before there were modes.
-    const old: { mode?: RoomSettings['mode'] } = state.settings;
+    // A room that was stored before there were modes and expansions.
+    const old: Partial<RoomSettings> = state.settings;
     old.mode ??= 'classic';
+    old.packs ??= [];
     const game: { mode?: RoomSettings['mode'] } | null = state.game;
     if (game && !game.mode) state.game = null;
   }
@@ -116,8 +115,12 @@ export class Room {
       {
         code,
         hostId: host.id,
-        contentId: basePack.rules.contentId,
-        settings: { turnSeconds: 45, maxPlayers: basePack.rules.maxPlayers, mode: 'classic' },
+        settings: {
+          turnSeconds: 45,
+          maxPlayers: basePack.rules.maxPlayers,
+          packs: [],
+          mode: 'classic',
+        },
         members: [],
         watchers: [],
         chat: [],
@@ -296,12 +299,7 @@ export class Room {
         m.ready = message.ready;
         return OK;
       case 'room.settings':
-        if (message.settings.maxPlayers < state.members.length) return no('room_full');
-        state.settings = message.settings;
-        for (const o of state.members) o.ready = o.bot;
-        this.say(null, 'Room', 'The setup changed. Ready up again.');
-        this.schedule(now);
-        return OK;
+        return this.change(message.settings, now);
       case 'room.addBot': {
         if (state.members.length >= state.settings.maxPlayers) return no('room_full');
         const name = BOT_NAMES.find((n) => !state.members.some((o) => o.name === n)) ?? 'Stranger';
@@ -338,6 +336,20 @@ export class Room {
     }
   }
 
+  /** Switching an expansion off can lower the number of seats, but never below the people here. */
+  private change(settings: RoomSettings, now: number): Outcome {
+    const { state } = this;
+    const packs = inOrder(settings.packs).filter(isReady);
+    const { min, max } = playerLimits(packs, settings.mode);
+    const maxPlayers = Math.min(Math.max(settings.maxPlayers, min), max);
+    if (maxPlayers < state.members.length) return no('room_full');
+    state.settings = { ...settings, packs, maxPlayers };
+    for (const o of state.members) o.ready = o.bot;
+    this.say(null, 'Room', 'The setup changed. Ready up again.');
+    this.schedule(now);
+    return OK;
+  }
+
   private handleWatcher(id: string, message: ClientMessage, now: number): Outcome {
     const { state } = this;
     const w = this.watcher(id);
@@ -370,11 +382,8 @@ export class Room {
 
   private start(now: number): Outcome {
     const { state } = this;
-    const pack = basePacks.get(state.contentId);
-    const { mode } = state.settings;
-    const count = state.members.length;
-    if (!pack || count < pack.rules.minPlayers || !modes[mode].players.includes(count))
-      return no('not_enough_players');
+    const rules = rulesFor(state.settings.packs, state.settings.mode);
+    if (state.members.length < rules.minPlayers) return no('not_enough_players');
     if (state.members.some((m) => !m.ready)) return no('not_ready');
 
     // Seats are drawn by lot. The browser turns the table so everyone sits at the bottom.
@@ -387,7 +396,7 @@ export class Room {
     state.missedIn = null;
     state.audience = [];
     for (const m of state.members) m.missed = 0;
-    const step = createGame({ ...pack.rules, mode }, state.seats.length, this.random);
+    const step = createGame(rules, state.seats.length, this.random);
     this.advance(step.state, step.events, now);
     return OK;
   }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ModeId } from '../modes/mode';
+import type { PackId } from './packs';
 
 /** What each role, character and card does. Names and text belong to a content pack. */
 export const roleSchema = z.enum([
@@ -79,8 +80,9 @@ export type Card = z.infer<typeof cardSchema>;
 export interface GameRules {
   readonly contentId: string;
   readonly contentVersion: string;
-  /** `classic` when left out. */
-  readonly mode?: ModeId;
+  readonly mode: ModeId;
+  /** The expansions mixed in, in a fixed order. */
+  readonly packs: readonly PackId[];
   readonly minPlayers: number;
   readonly maxPlayers: number;
   readonly characters: readonly { effect: CharacterEffect; health: number }[];

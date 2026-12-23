@@ -1,4 +1,4 @@
-import { basePack } from '@dark-frontier/game-content';
+import { library } from '@dark-frontier/game-content';
 import type { Card, GameAction, GameView } from '@dark-frontier/game-domain';
 import type { ReactNode } from 'react';
 import { Button } from '../../ui/ui';
@@ -100,7 +100,7 @@ function content({
   const me = view.you === null ? null : view.players[view.you];
   const about = card && (
     <>
-      <b>{sentence(cardName(card.effect))}</b> {basePack.cards[card.effect].text}
+      <b>{sentence(cardName(card.effect))}</b> {library.cards[card.effect].text}
     </>
   );
 
