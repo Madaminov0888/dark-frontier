@@ -184,6 +184,8 @@ mode whose `players` include 2, with any expansions.
 - Beer, Jail and the character who takes a fallen player's cards stay out, because they do nothing with
   2 players or work for only one side. The list is `NOT_IN_DUELS` in
   `packages/game-domain/src/content/effects.ts`.
+- Diego Salazar stays out too. With 5 health and up to 4 cards a turn he won 74% to 84% of the duels
+  between computer players that he was in.
 - Some event cards stay out as well (`NOT_IN_DUELS` in `packages/game-domain/src/content/events.ts`).
   Most would do nothing. Blood Brothers can only help the enemy. Russian Roulette asks in turn order,
   so whoever went first won only about 1 in 3 of the duels it appeared in. Without those two, whoever
