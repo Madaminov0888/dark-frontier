@@ -1,3 +1,4 @@
+import { packIdSchema } from '../content/packs';
 import { z } from 'zod';
 import { cardSchema, characterEffectSchema, roleSchema } from '../content/effects';
 import type { GameAction } from './actions';
@@ -69,6 +70,7 @@ export const moveSchema = z.strictObject({
 /** Everything one viewer may know. Hidden cards, roles and the deck are not in it. */
 export const gameViewSchema = z.strictObject({
   contentId: z.string(),
+  packs: z.array(packIdSchema),
   /** The viewer's seat, or `null` for somebody who only watches. */
   you: seat.nullable(),
   players: z.array(playerViewSchema),
@@ -103,6 +105,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
 
   return {
     contentId: s.contentId,
+    packs: s.packs,
     you,
     players: s.players.map((p) => {
       const away = p.alive && me?.alive && p.seat !== you ? distance(s, me.seat, p.seat) : null;

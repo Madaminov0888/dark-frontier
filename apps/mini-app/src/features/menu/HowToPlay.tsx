@@ -1,8 +1,8 @@
-import { basePack } from '@dark-frontier/game-content';
+import { library } from '@dark-frontier/game-content';
 import type { Role } from '@dark-frontier/game-domain';
 import { TopBar } from '../../ui/ui';
 
-const { cards, roles } = basePack;
+const { cards, roles } = library;
 
 export function HowToPlay({ onBack }: { onBack: () => void }) {
   return (

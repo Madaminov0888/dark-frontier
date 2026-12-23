@@ -1,12 +1,12 @@
-import { basePack } from '@dark-frontier/game-content';
+import { library } from '@dark-frontier/game-content';
 import type { CardEffect, GameView, PlayerView, Role, ViewEvent } from '@dark-frontier/game-domain';
 import type { MemberView } from '@dark-frontier/shared-contracts';
 import { pipText } from '../../design/design';
 
 export type NameOf = (seat: number) => string;
 
-export const cardName = (effect: CardEffect) => basePack.cards[effect].name;
-export const roleName = (role: Role) => basePack.roles[role].name;
+export const cardName = (effect: CardEffect) => library.cards[effect].name;
+export const roleName = (role: Role) => library.roles[role].name;
 /** Adds a full stop unless the words already end a sentence. */
 const stop = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
 const cardsText = (n: number) => (n === 1 ? 'a card' : `${String(n)} cards`);
@@ -17,7 +17,7 @@ export function distanceWhy({ parts }: PlayerView): string {
   const what = (effect: (typeof parts.further)[number]) =>
     effect === 'mustang' || effect === 'scope'
       ? cardName(effect)
-      : `${basePack.characters[effect].name}’s ability`;
+      : `${library.characters[effect].name}’s ability`;
   const least = parts.seats + parts.further.length - parts.closer.length < 1;
   return [
     parts.seats === 1 ? '1 seat' : `${String(parts.seats)} seats`,

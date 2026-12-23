@@ -1,11 +1,11 @@
-import { basePack } from '@dark-frontier/game-content';
+import { library } from '@dark-frontier/game-content';
 import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
 import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
 import { picture } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
 
-const { characters, cards, roles, startingWeapon } = basePack;
+const { characters, cards, roles, startingWeapon } = library;
 
 function CharacterCard({ player }: { player: PlayerView }) {
   const { name, text } = characters[player.character];

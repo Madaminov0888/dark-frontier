@@ -71,6 +71,7 @@ export function createGame(rules: GameRules, playerCount: number, random: Random
   const state: GameState = {
     contentId: rules.contentId,
     contentVersion: rules.contentVersion,
+    packs: [...rules.packs],
     cards,
     players,
     deck: shuffle(

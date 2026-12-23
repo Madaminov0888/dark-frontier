@@ -393,3 +393,30 @@
   color: inherit;
   font-size: inherit;
 }
+
+/* Expansions in the lobby */
+.expansions {
+  background: var(--dark-rust);
+  padding: 10px 12px;
+  min-height: 62px;
+}
+.expansions b {
+  font-size: 18px;
+}
+.sheet .pack {
+  background: var(--coal);
+}
+.sheet .pack[aria-checked='true'] {
+  background: var(--blood-red);
+}
+.pack:disabled {
+  opacity: 1;
+}
+.pack .tick {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--glow);
+}

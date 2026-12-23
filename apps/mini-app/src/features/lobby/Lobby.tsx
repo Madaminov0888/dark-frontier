@@ -1,3 +1,4 @@
+import { playerLimits } from '@dark-frontier/game-content';
 import type { MemberView, RoomSettings, RoomView } from '@dark-frontier/shared-contracts';
 import { useState } from 'react';
 import { picture } from '../../design/design';
@@ -8,10 +9,9 @@ import { telegram } from '../../net/telegram';
 import { useToast } from '../../ui/toast';
 import { Avatar, AvatarStack, WatchersSheet } from '../../ui/people';
 import { Button, Icon, IconButton, Sheet } from '../../ui/ui';
+import { Expansions } from './Expansions';
 import { timerLabel, TurnTimer } from './TurnTimer';
 import { ChatSheet } from '../chat/ChatSheet';
-
-const MIN_PLAYERS = 4;
 
 export function Lobby({
   client,
@@ -36,7 +36,8 @@ export function Lobby({
   const me = members.find((m) => m.id === room.you);
   const host = room.hostId === room.you;
   const waiting = members.filter((m) => !m.ready).length;
-  const missing = MIN_PLAYERS - members.length;
+  const limits = playerLimits(settings.packs);
+  const missing = limits.min - members.length;
   const free = settings.maxPlayers - members.length;
   const status =
     missing > 0
@@ -70,7 +71,7 @@ export function Lobby({
     else if (last) client.send({ type: 'room.remove', memberId: last.id });
   };
   const count = practice ? members.length : settings.maxPlayers;
-  const fewest = practice ? MIN_PLAYERS : Math.max(MIN_PLAYERS, members.length);
+  const fewest = practice ? limits.min : Math.max(limits.min, members.length);
   const setCount = practice
     ? setPlayers
     : (maxPlayers: number) => {
@@ -121,7 +122,9 @@ export function Lobby({
             <div>
               <span>
                 <b>{practice ? 'Players' : 'Seats'}</b>
-                <small>4 to 7</small>
+                <small>
+                  {limits.min} to {limits.max}
+                </small>
               </span>
               {host ? (
                 <span className="step">
@@ -139,7 +142,7 @@ export function Lobby({
                   <button
                     type="button"
                     aria-label={practice ? 'More players' : 'More seats'}
-                    disabled={count >= 7}
+                    disabled={count >= limits.max}
                     onClick={() => {
                       setCount(count + 1);
                     }}
@@ -151,6 +154,16 @@ export function Lobby({
                 <b>{settings.maxPlayers}</b>
               )}
             </div>
+            <Expansions
+              packs={settings.packs}
+              onChange={
+                host
+                  ? (packs) => {
+                      change({ packs });
+                    }
+                  : undefined
+              }
+            />
             <div className="timer-row">
               <span>
                 <b>Turn timer</b>
