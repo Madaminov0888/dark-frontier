@@ -74,8 +74,11 @@ export function Lobby({
   /** Alone, every seat but one belongs to the computer, so one number says it all. */
   const setPlayers = (count: number) => {
     const last = members.findLast((m) => m.bot);
-    if (count > members.length) client.send({ type: 'room.addBot' });
-    else if (last) client.send({ type: 'room.remove', memberId: last.id });
+    if (count > members.length) {
+      // An expansion can allow more seats than the table was opened with.
+      if (count > settings.maxPlayers) change({ maxPlayers: count });
+      client.send({ type: 'room.addBot' });
+    } else if (last) client.send({ type: 'room.remove', memberId: last.id });
   };
   const setDuel = (on: boolean) => {
     if (on === duel) return;

@@ -543,3 +543,23 @@
   width: calc(var(--u) * 9);
   height: calc(var(--u) * 18);
 }
+
+/* Gear beside a seat overlaps when the column would run out of room. The marks stay in sight. */
+.fg {
+  --room: 144px;
+  gap: 0;
+}
+.fg.low {
+  --room: 107px;
+}
+.fg u {
+  z-index: 1;
+}
+.fg i + i {
+  margin-top: min(4px, calc((var(--room) - 33px) / (var(--n) - 1) - 33px));
+}
+@media (max-height: 700px) {
+  .fg.low {
+    --room: 88px;
+  }
+}

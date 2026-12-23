@@ -24,3 +24,15 @@ test('the host picks a mode, and the match is played by its rules', async ({ pag
   await expect(page.locator('.sheet')).toContainText('draws 2 cards');
   expect(errors).toEqual([]);
 });
+
+test('practice seats 8 players once an expansion allows it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Practice' }).tap();
+  await page.locator('.setup', { hasText: 'Expansions' }).tap();
+  await page.getByRole('checkbox', { name: 'Dodge City' }).tap();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'More players' }).tap();
+  await expect(page.locator('.seats li')).toHaveCount(8);
+  await page.getByRole('button', { name: 'Start game' }).tap();
+  await expect(page.locator('.foe')).toHaveCount(7);
+});

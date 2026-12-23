@@ -106,8 +106,8 @@ export const othersFrom = (you: number, players: number): number[] =>
 
 /** Gear hangs on the side of the seat that has room. */
 export function gearSide([x, y]: Spot, players: number, wide: boolean): string {
-  if (wide) return x > 0.5 ? 'l' : '';
+  if (wide) return `${x > 0.5 ? 'l' : ''} ${y > 0.5 ? 'low' : ''}`;
   const full = players === 7;
   const left = x > 0.5 !== (full && y < 0.25);
-  return `${left ? 'l' : ''} ${full && y === 0.42 ? 'lo' : ''}`;
+  return `${left ? 'l' : ''} ${full && y === 0.42 ? 'lo' : ''} ${y > 0.7 ? 'low' : ''}`;
 }
