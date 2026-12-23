@@ -1,6 +1,7 @@
 export * from './bot/bot';
 export * from './content/effects';
 export * from './content/events';
+export * from './content/goods';
 export * from './content/manifest';
 export * from './content/packs';
 export * from './game/actions';
@@ -9,3 +10,4 @@ export * from './game/events';
 export * from './game/state';
 export * from './game/view';
 export * from './modes';
+export { nuggetsLeft } from './game/rules';

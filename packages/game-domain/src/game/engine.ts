@@ -15,6 +15,7 @@ import {
   type CharacterEffect,
   type GameRules,
 } from '../content/effects';
+import { CRACK_FEE, goods, ON_OFFER, type GoodsEffect } from '../content/goods';
 import { eventFitsDuel, type EventDeck, type EventEffect } from '../content/events';
 import { isDark, modeOf, modes } from '../modes';
 import { SIDES } from '../modes/mode';
@@ -37,6 +38,11 @@ import {
   isImmune,
   isOn,
   isRed,
+  canPatch,
+  nuggetsLeft,
+  offersFor,
+  owns,
+  PATCH_PRICE,
   orderedCard,
   moveFor,
   type Move,
@@ -119,6 +125,8 @@ export function createGame(
       ghost: false,
       bound: false,
       skips: 'no',
+      nuggets: 0,
+      goods: [],
     };
   });
   const leader = players.find((p) => p.role === (mode.leader ?? null)) ?? mode.starter?.(players);
@@ -157,6 +165,8 @@ export function createGame(
       random,
     ),
     show: null,
+    market: rules.packs.includes('gold-rush') ? stackGoods(random) : [],
+    bargain: null,
     eventRound: 0,
     fallen: [],
     returned: false,
@@ -189,6 +199,14 @@ function stackEvents(decks: readonly EventDeck[], duel: boolean, random: Random)
   const end = !duel || eventFitsDuel(last) ? [last] : [];
   return [...shuffle(cards, random).slice(0, count), ...end];
 }
+
+const stackGoods = (random: Random): GoodsEffect[] =>
+  shuffle(
+    (Object.keys(goods) as GoodsEffect[]).flatMap((effect) =>
+      Array.from({ length: goods[effect].copies }, () => effect),
+    ),
+    random,
+  );
 
 /** The cards never change during a match, so every state shares them. */
 const copy = ({ cards, ...rest }: GameState): GameState => ({ ...structuredClone(rest), cards });
@@ -387,7 +405,8 @@ class Run {
   private testFate(p: PlayerState, test: FateTest, isGood: (card: Card) => boolean): boolean {
     const { s } = this;
     const cards: Card[] = [];
-    for (let i = 0; i < (has(s, p, 'double_fate') ? 2 : 1); i++) {
+    const tries = 1 + Number(has(s, p, 'double_fate')) + Number(owns(p, 'horseshoe'));
+    for (let i = 0; i < tries; i++) {
       const id = this.topOfDeck();
       if (id === undefined) break;
       s.discard.push(id);
@@ -425,6 +444,8 @@ class Run {
     s.echo = null;
     p.skips = 'no';
     s.marked = [];
+    if (s.bargain) s.market.push(s.bargain);
+    s.bargain = null;
     for (const o of s.players) o.fresh = [];
     p.haunted = false;
     s.encore = encore;
@@ -614,6 +635,11 @@ class Run {
           this.startTurn(p.seat, true);
         else this.nextTurn();
         return;
+      case 'red_again':
+        if (this.testFate(p, 'red_again', (c) => isRed(suitOf(s, c.id))))
+          this.startTurn(p.seat, true);
+        else this.nextTurn();
+        return;
       case 'barrel': {
         const stopped = this.testFate(p, 'barrel', (c) => suitOf(s, c.id) === 'H');
         this.face({ ...w, needed: w.needed - Number(stopped), tries: w.tries - 1 });
@@ -703,11 +729,16 @@ class Run {
       s.discard.push(...p.hand, ...p.gear);
       p.hand = [];
       p.gear = [];
+      this.dropGoods(p);
       p.alive = false;
       p.ghost = false;
     } else if (isOn(s, 'vendetta') && !s.encore) {
       s.phase = 'draw';
       s.pending = { kind: 'check', id: s.nextPendingId++, target: p.seat, test: 'vendetta' };
+      return;
+    } else if (has(s, p, 'red_again') && !s.encore) {
+      s.phase = 'draw';
+      s.pending = { kind: 'check', id: s.nextPendingId++, target: p.seat, test: 'red_again' };
       return;
     }
     this.nextTurn();
@@ -751,8 +782,33 @@ class Run {
   private afterHit(p: PlayerState, amount: number, source: number | null): void {
     const { s } = this;
     if (has(s, p, 'draw_on_damage')) this.drawCards(p, amount);
+    if (owns(p, 'boots')) this.drawCards(p, amount);
+    if (has(s, p, 'nugget_on_damage')) this.earn(p, amount);
+    if (owns(p, 'lucky_charm')) this.earn(p, amount);
     if (has(s, p, 'steal_from_attacker') && source !== null && source !== p.seat)
       for (let i = 0; i < amount; i++) this.takeRandom(p, playerAt(s, source));
+  }
+
+  /** Nuggets come from one pile that can run out. Without the expansion there are none. */
+  private earn(p: PlayerState, count: number): void {
+    if (!this.s.packs.includes('gold-rush') || !p.alive) return;
+    const got = Math.min(count, nuggetsLeft(this.s));
+    p.nuggets += got;
+    if (got > 0) this.emit({ type: 'nuggets', seat: p.seat, count: got });
+  }
+
+  private pay(p: PlayerState, count: number): void {
+    if (count === 0) return;
+    if (p.nuggets < count) throw new RuleError('cannot_play');
+    p.nuggets -= count;
+    this.emit({ type: 'nuggets', seat: p.seat, count: -count });
+  }
+
+  /** What a player bought goes back under the pile. */
+  private dropGoods(p: PlayerState): void {
+    this.s.market.push(...p.goods);
+    p.goods = [];
+    p.nuggets = 0;
   }
 
   private heal(p: PlayerState, amount: number): void {
@@ -767,13 +823,17 @@ class Run {
     if (p.ghost) return;
     p.hp -= damage;
     this.emit({ type: 'hit', seat: p.seat, source, amount: damage });
-    if (source !== p.seat) playerAt(this.s, source).drewBlood = true;
+    if (source !== p.seat) {
+      playerAt(this.s, source).drewBlood = true;
+      this.earn(playerAt(this.s, source), damage);
+    }
     if (savedBy !== null) {
       const card = this.leaveHand(p, savedBy);
       this.s.discard.push(savedBy);
       this.emit({ type: 'answered', seat: p.seat, card, safe: false });
       this.reacted(p);
       this.heal(p, healPower(this.s, p));
+      this.poured();
     }
     if (p.hp > 0) this.afterHit(p, damage, source);
     else if (damage > 1) this.dying(p, damage, source);
@@ -819,6 +879,8 @@ class Run {
     p.hand = [];
     p.gear = [];
     p.owed = 0;
+    const hunted = owns(p, 'wanted');
+    this.dropGoods(p);
     const heir = living(s).find((o) => has(s, o, 'inherit_cards'));
     if (heir) {
       heir.hand.push(...left);
@@ -850,6 +912,10 @@ class Run {
     }
     const { draws, penalty } = mode.payout(s, p, by);
     for (const { seat, count } of draws) this.drawCards(playerAt(s, seat), count, 'reward');
+    if (hunted && by?.alive && by !== p) {
+      this.drawCards(by, 2, 'reward');
+      this.earn(by, 1);
+    }
     if (penalty !== null) {
       const k = playerAt(s, penalty);
       s.discard.push(...k.hand, ...k.gear);
@@ -988,6 +1054,7 @@ class Run {
         this.emit({ type: 'discarded', seat: p.seat, cards: thrown });
       }
       if (why === 'tornado') this.drawCards(p, 2);
+      if (why === 'card_for_nugget') this.earn(p, 1);
       if (why === 'sip_along') this.heal(p, 1);
     }
     s.later.unshift({ do: 'toss', why, source, queue: w.queue, card: w.card, cards: pot });
@@ -1000,6 +1067,7 @@ class Run {
     p.hp -= 1;
     this.emit({ type: 'hit', seat: p.seat, source, amount: 1 });
     playerAt(this.s, source).drewBlood = true;
+    this.earn(playerAt(this.s, source), 1);
     if (p.hp > 0) this.afterHit(p, 1, source);
     else this.dying(p, 1, source);
   }
@@ -1099,6 +1167,11 @@ class Run {
       case 'save':
         this.save(p, action);
         return;
+      case 'patch':
+        if (!canPatch(s, p)) no('cannot_play');
+        this.pay(p, PATCH_PRICE);
+        this.mended(p);
+        return;
       case 'answer':
       case 'pass':
       case 'check':
@@ -1133,6 +1206,32 @@ class Run {
         if (s.phase !== 'play') no('wrong_phase');
         this.play(p, action);
         return;
+      case 'buy':
+        if (s.phase !== 'play') no('wrong_phase');
+        this.buy(p, action);
+        return;
+      case 'sell': {
+        if (s.phase !== 'play') no('wrong_phase');
+        if (!s.packs.includes('gold-rush') || nuggetsLeft(s) === 0) no('cannot_play');
+        if (!p.hand.includes(action.card)) no('not_your_card');
+        if (this.card(action.card).effect !== 'heal') no('cannot_play');
+        const card = this.leaveHand(p, action.card);
+        s.discard.push(card.id);
+        this.emit({ type: 'discarded', seat, cards: [card] });
+        this.earn(p, 1);
+        return;
+      }
+      case 'crack': {
+        if (s.phase !== 'play') no('wrong_phase');
+        const owner = s.players[action.seat];
+        if (!owner?.alive || owner === p || !owns(owner, action.goods))
+          throw new RuleError('bad_target');
+        this.pay(p, goods[action.goods].cost + CRACK_FEE);
+        owner.goods = owner.goods.filter((g) => g !== action.goods);
+        s.market.push(action.goods);
+        this.emit({ type: 'cracked', seat, from: owner.seat, goods: action.goods });
+        return;
+      }
       case 'use':
         if (s.phase !== 'play') no('wrong_phase');
         this.use(p, action);
@@ -1257,6 +1356,15 @@ class Run {
     const extra = extraDraw(s, p);
     if (extra > 0) this.drawCards(p, extra);
     s.phase = 'play';
+    if (has(s, p, 'card_for_nugget') && s.packs.includes('gold-rush'))
+      s.later.push({
+        do: 'toss',
+        why: 'card_for_nugget',
+        source: p.seat,
+        queue: [p.seat],
+        card: null,
+        cards: [],
+      });
     if (isOn(s, 'ranch') && p.hand.length > 0)
       s.pending = { kind: 'swap', id: s.nextPendingId++, target: p.seat };
   }
@@ -1340,6 +1448,96 @@ class Run {
           : card.id;
     this.emit({ type: 'played', seat: p.seat, card, ...(target && { target: target.seat }) });
     this.resolve(p, card, target, pick, paid);
+  }
+
+  /** Goods are used at once, or lie in front of a player from now on. */
+  private buy(p: PlayerState, action: Extract<GameAction, { type: 'buy' }>): void {
+    const { s } = this;
+    const offer = offersFor(s, p).find((o) => o.slot === action.slot);
+    if (!offer || offer.blocked) throw new RuleError('cannot_play');
+    const way = offer.ways.find((w) => w.as === (action.as ?? null));
+    if (!way) throw new RuleError('cannot_play');
+    if (way.targets ? !way.targets.includes(action.target ?? -1) : action.target !== undefined)
+      throw new RuleError('bad_target');
+    const target = action.target === undefined ? p : playerAt(s, action.target);
+    const { pick } = action;
+    if (way.loot && !(pick === 'hand' ? target.hand.length > 0 : target.gear.includes(pick ?? -1)))
+      throw new RuleError('bad_target');
+
+    const { goods: effect, price, slot } = offer;
+    this.pay(p, price);
+    if (slot < ON_OFFER) {
+      if (has(s, p, 'cheaper_goods')) s.used.cheaper_goods = 1;
+      const [next] = s.market.splice(ON_OFFER, 1);
+      s.market.splice(slot, 1, ...(next ? [next] : []));
+    } else s.bargain = null;
+    this.emit({ type: 'bought', seat: p.seat, goods: effect, target: action.target ?? null });
+    if (goods[effect].stays) {
+      target.goods.push(effect);
+      return;
+    }
+    s.market.push(effect);
+    if (target.role === 'sheriff' && target !== p && effect !== 'shot_glass') p.sheriffAttacks++;
+    switch (effect) {
+      case 'shot_glass':
+        this.heal(target, 1);
+        return;
+      case 'rhum': {
+        const cards = [1, 2, 3, 4]
+          .map(() => this.topOfDeck())
+          .filter((id) => id !== undefined)
+          .map((id) => this.card(id));
+        s.discard.push(...cards.map((c) => c.id));
+        this.emit({ type: 'fate', seat: p.seat, test: 'rhum', cards, good: true });
+        this.heal(p, new Set(cards.map((c) => suitOf(s, c.id))).size);
+        return;
+      }
+      case 'union_pacific':
+        this.drawCards(p, 4);
+        return;
+      case 'gold_rush':
+        this.heal(p, p.maxHp - p.hp);
+        this.startTurn(p.seat, true);
+        return;
+      default:
+    }
+    switch (way.as) {
+      case 'heal':
+        this.heal(p, 1);
+        return;
+      case 'shot':
+        p.shotsFired++;
+        this.nextTarget({ attack: 'shot', source: p.seat, queue: [target.seat], card: null });
+        return;
+      case 'duel':
+        this.challenge(p, target, null);
+        return;
+      case 'shared_draft':
+        this.openDraft(p);
+        return;
+      default:
+        this.trick(p, target, must(way.as), must(pick));
+    }
+  }
+
+  private challenge(p: PlayerState, { seat }: PlayerState, card: number | null): void {
+    const { s } = this;
+    this.emit({ type: 'attacked', source: p.seat, target: seat, attack: 'duel' });
+    const id = s.nextPendingId++;
+    s.pending = { kind: 'duel', id, source: p.seat, target: seat, other: p.seat, card };
+  }
+
+  /** One card for everybody, face up. */
+  private openDraft(p: PlayerState): void {
+    const seats = [p.seat, ...seatsAfter(this.s, p.seat)];
+    const cards = seats.map(() => this.topOfDeck()).filter((id) => id !== undefined);
+    this.emit({ type: 'draft', cards: cards.map((id) => this.card(id)) });
+    this.nextDraft(cards, seats);
+  }
+
+  /** Somebody drank a Beer. */
+  private poured(): void {
+    for (const o of living(this.s)) if (has(this.s, o, 'draw_on_beer')) this.drawCards(o, 1);
   }
 
   /** Uses up gear that was laid down on an earlier turn. */
@@ -1427,21 +1625,12 @@ class Run {
       case 'mass_shot_discard':
         this.shootAll(p, effect, card.id);
         return;
-      case 'duel': {
-        const { seat } = must(target);
-        this.emit({ type: 'attacked', source: p.seat, target: seat, attack: 'duel' });
-        s.pending = {
-          kind: 'duel',
-          id: s.nextPendingId++,
-          source: p.seat,
-          target: seat,
-          other: p.seat,
-          card: card.id,
-        };
+      case 'duel':
+        this.challenge(p, must(target), card.id);
         return;
-      }
       case 'heal':
         this.heal(p, healPower(s, p));
+        this.poured();
         this.cheers(p);
         return;
       case 'last_call':
@@ -1469,10 +1658,7 @@ class Run {
         this.drawCards(p, 3);
         return;
       case 'shared_draft': {
-        const seats = [p.seat, ...seatsAfter(s, p.seat)];
-        const cards = seats.map(() => this.topOfDeck()).filter((id) => id !== undefined);
-        this.emit({ type: 'draft', cards: cards.map((id) => this.card(id)) });
-        this.nextDraft(cards, seats);
+        this.openDraft(p);
         return;
       }
       case 'steal_near':
@@ -1519,7 +1705,7 @@ class Run {
   }
 
   /** A shot with a real shot card, or with one that is played like it. */
-  private bang(p: PlayerState, target: PlayerState, card: number, force: Force = {}): void {
+  private bang(p: PlayerState, target: PlayerState, card: number | null, force: Force = {}): void {
     const { s } = this;
     p.shotsFired++;
     const sure =
@@ -1699,10 +1885,27 @@ class Run {
       this.provoke(other, p);
       return;
     }
+    this.pay(p, power.price);
     const cards = ids.map((id) => this.leaveHand(p, id));
     s.discard.push(...ids);
     this.emit({ type: 'ability', seat: p.seat, ability, cards });
     switch (ability) {
+      case 'buy_card':
+      case 'gold_pan':
+        this.drawCards(p, 1);
+        return;
+      case 'buy_top': {
+        const [found] = s.market.splice(ON_OFFER, 1);
+        s.bargain = must(found);
+        this.emit({ type: 'found', seat: p.seat, goods: s.bargain });
+        return;
+      }
+      case 'buy_shot': {
+        const target = playerAt(s, must(action.target));
+        if (target.role === 'sheriff') p.sheriffAttacks++;
+        this.bang(p, target, null);
+        return;
+      }
       case 'two_faces':
         this.learn(p);
         return;
@@ -1895,6 +2098,7 @@ class Run {
       this.emit({ type: 'answered', seat: p.seat, card, safe: false });
       this.reacted(p);
       this.heal(p, healPower(s, p));
+      this.poured();
       this.stillDying(p, w);
       return;
     }
@@ -2019,6 +2223,12 @@ class Run {
     const cards = [this.leaveHand(p, a), this.leaveHand(p, b)];
     s.discard.push(a, b);
     this.emit({ type: 'mended', seat: p.seat, cards });
+    this.mended(p);
+  }
+
+  /** 1 health at any time, maybe the one that keeps the player in. */
+  private mended(p: PlayerState): void {
+    const { s } = this;
     this.heal(p, 1);
     if (s.pending?.kind === 'dying' && s.pending.target === p.seat) this.stillDying(p, s.pending);
     else if (

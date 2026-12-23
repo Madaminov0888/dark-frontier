@@ -11,6 +11,7 @@ import {
   type CharacterEffect,
   type Suit,
 } from '../content/effects';
+import { goods, NUGGETS, ON_OFFER, type GoodsEffect } from '../content/goods';
 import { eventPowers, type EventEffect } from '../content/events';
 import { modeOf } from '../modes';
 import type { GameAction, PowerId } from './actions';
@@ -46,13 +47,15 @@ export const isSilenced = (s: GameState, p: PlayerState): boolean =>
 export const wears = (s: GameState, p: PlayerState, effect: CardEffect): boolean =>
   hasGear(s, p, effect) && !isSilenced(s, p);
 
+export const owns = (p: PlayerState, effect: GoodsEffect): boolean => p.goods.includes(effect);
+
 /** Whether cards of one suit from other players do nothing to this player. */
 export const isImmune = (s: GameState, p: PlayerState, card: number | null): boolean =>
-  card !== null && has(s, p, 'ignore_diamonds') && suitOf(s, card) === 'D';
+  card !== null && (has(s, p, 'ignore_diamonds') || owns(p, 'calumet')) && suitOf(s, card) === 'D';
 
 export function handLimit(s: GameState, p: PlayerState): number {
   const limit = Math.min(p.hp, modeOf(s).handCap(p.role));
-  return has(s, p, 'hold_ten') ? Math.max(10, limit) : limit;
+  return Math.max(limit, has(s, p, 'hold_ten') ? 10 : 0, owns(p, 'gun_belt') ? 8 : 0);
 }
 
 export function reachOf(s: GameState, p: PlayerState): number {
@@ -148,7 +151,8 @@ export function extraDraw(s: GameState, p: PlayerState): number {
     modeOf(s).extraDraw(p.role, s.players.length) +
     Math.min(fallen, 2) +
     (has(s, p, 'draw_bare') && !p.gear.some((id) => !isDelayed(cardOf(s, id).effect)) ? 2 : 0) +
-    Number(isOn(s, 'train_arrival'))
+    Number(isOn(s, 'train_arrival')) +
+    Number(owns(p, 'pickaxe'))
   );
 }
 
@@ -171,6 +175,7 @@ export const blockReasons = [
   'used_up',
   'last_health',
   'event',
+  'no_nuggets',
 ] as const;
 export type BlockReason = (typeof blockReasons)[number];
 export interface Move {
@@ -288,6 +293,8 @@ export interface Power {
   /** Hand cards that may pay for it. */
   from: number[];
   targets: number[] | null;
+  /** Nuggets it costs. */
+  price: number;
   /** Set when the player also chooses a card of the target. */
   loot: 'take' | 'remove' | null;
   blocked: BlockReason | null;
@@ -304,30 +311,50 @@ const PER_TURN: Partial<Record<PowerId, number>> = {
   lady_rose: 1,
   two_faces: 1,
   swap_hand: 1,
+  buy_card: 2,
+  gold_pan: 2,
 };
+/** What some abilities cost, in nuggets. */
+const PRICE: Partial<Record<PowerId, number>> = {
+  buy_shot: 2,
+  buy_top: 2,
+  buy_card: 1,
+  gold_pan: 1,
+};
+export const PATCH_PRICE = 2;
 
 export function powersFor(s: GameState, p: PlayerState): Power[] {
   const powers: Power[] = [];
   const add = (
-    power: Omit<Power, 'blocked' | 'loot'> & Partial<Pick<Power, 'loot'>>,
+    power: Omit<Power, 'blocked' | 'loot' | 'price'> & Partial<Pick<Power, 'loot'>>,
     blocked: BlockReason | null,
   ) => {
     const { ability, cards, from, targets } = power;
     const event = eventPowers.find((e) => e === ability);
+    const price = PRICE[ability] ?? 0;
     const allowed = event
       ? isOn(s, event)
-      : ability === 'lemat'
-        ? wears(s, p, 'lemat')
-        : abilitiesOf(s, p).some((a) => a === ability);
+      : ability === 'gold_pan'
+        ? owns(p, 'gold_pan')
+        : ability === 'lemat'
+          ? wears(s, p, 'lemat')
+          : abilitiesOf(s, p).some((a) => a === ability);
     if (!allowed) return;
     const usedUp = (s.used[ability] ?? 0) >= (PER_TURN[ability] ?? Infinity);
     powers.push({
       loot: null,
+      price,
       ...power,
       blocked: usedUp
         ? 'used_up'
         : (blocked ??
-          (from.length < cards ? 'no_cost' : targets?.length === 0 ? 'no_target' : null)),
+          (p.nuggets < price
+            ? 'no_nuggets'
+            : from.length < cards
+              ? 'no_cost'
+              : targets?.length === 0
+                ? 'no_target'
+                : null)),
     });
   };
   const others = living(s).filter((o) => o.seat !== p.seat);
@@ -398,6 +425,14 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
   );
   add({ ability: 'two_for_shot', cards: 2, from: p.hand, targets: near }, null);
   const limit = mayShootAgain(s, p) ? null : 'shot_limit';
+  const free = { cards: 0, from: [] };
+  add({ ability: 'buy_shot', ...free, targets: near }, muted);
+  add(
+    { ability: 'buy_top', ...free, targets: null },
+    s.bargain !== null || s.market.length <= ON_OFFER ? 'used_up' : null,
+  );
+  add({ ability: 'buy_card', ...free, targets: null }, null);
+  add({ ability: 'gold_pan', ...free, targets: null }, null);
   add({ ability: 'showdown', cards: 1, from: p.hand, targets: near }, muted ?? limit);
   add(
     {
@@ -529,6 +564,95 @@ export function canMend(s: GameState, p: PlayerState): boolean {
     s.pending?.kind !== 'keep' &&
     s.pending?.kind !== 'toss'
   );
+}
+
+export const canPatch = (s: GameState, p: PlayerState): boolean =>
+  p.alive &&
+  !p.ghost &&
+  owns(p, 'rucksack') &&
+  p.nuggets >= PATCH_PRICE &&
+  p.hp < p.maxHp &&
+  s.result === null;
+
+/** Nuggets that nobody has. */
+export const nuggetsLeft = (s: GameState): number =>
+  NUGGETS - s.players.reduce((sum, p) => sum + p.nuggets, 0);
+
+/** One way to use goods. Some can stand for several cards. */
+export interface Way {
+  as: CardEffect | null;
+  targets: number[] | null;
+  loot: 'take' | 'remove' | null;
+}
+export interface Offer {
+  slot: number;
+  goods: GoodsEffect;
+  price: number;
+  ways: Way[];
+  blocked: BlockReason | null;
+}
+
+/** What the player whose turn it is can buy, and what for. */
+export function offersFor(s: GameState, p: PlayerState): Offer[] {
+  const others = living(s).filter((o) => o !== p);
+  const seats = (list: PlayerState[]) => list.map((o) => o.seat);
+  const holds = (o: PlayerState) => o.hand.length + o.gear.length > 0;
+  const near = (range: number) => (o: PlayerState) => distance(s, p.seat, o.seat) <= range;
+  const real = others.filter((o) => !o.ghost);
+  const way = (targets: PlayerState[] | null, as: Way['as'] = null, loot: Way['loot'] = null) => ({
+    as,
+    targets: targets && seats(targets),
+    loot,
+  });
+  const hurt = (o: PlayerState) => o.hp < o.maxHp && !o.ghost;
+  const waysOf = (effect: GoodsEffect): Way[] => {
+    switch (effect) {
+      case 'shot_glass':
+        return [way(living(s).filter(hurt))];
+      case 'bottle':
+        return [
+          ...(hurt(p) ? [way(null, 'heal')] : []),
+          ...(isOn(s, 'sermon') ? [] : [way(real.filter(near(reachOf(s, p))), 'shot')]),
+          way(others.filter(near(1)).filter(holds), 'steal_near', 'take'),
+        ];
+      case 'pardner':
+        return [
+          way(null, 'shared_draft'),
+          way(real, 'duel'),
+          way(others.filter(holds), 'force_discard', 'remove'),
+        ];
+      case 'wanted':
+        return [way(living(s).filter((o) => !owns(o, 'wanted') && !o.ghost))];
+      default:
+        return [way(null)];
+    }
+  };
+  const list = s.market.slice(0, ON_OFFER).map((effect, slot) => ({ effect, slot, free: false }));
+  if (s.bargain) list.push({ effect: s.bargain, slot: ON_OFFER, free: true });
+  return list.map(({ effect, slot, free }) => {
+    const { cost, stays } = goods[effect];
+    const less = has(s, p, 'cheaper_goods') && !s.used.cheaper_goods ? 1 : 0;
+    const price = free ? 0 : cost - less;
+    const ways = waysOf(effect).filter((w) => w.targets?.length !== 0);
+    return {
+      slot,
+      goods: effect,
+      price,
+      ways,
+      blocked:
+        p.nuggets < price
+          ? 'no_nuggets'
+          : p.ghost
+            ? 'event'
+            : stays && effect !== 'wanted' && owns(p, effect)
+              ? 'duplicate'
+              : effect === 'rhum' && !hurt(p)
+                ? 'full_health'
+                : ways.length === 0
+                  ? 'no_target'
+                  : null,
+    };
+  });
 }
 
 /** Some legal way to play a hand card or use gear, or `null`. For computer players and lost turns. */

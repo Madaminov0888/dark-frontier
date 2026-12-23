@@ -2,11 +2,13 @@ import type {
   CardEffect,
   CharacterEffect,
   EventEffect,
+  GoodsEffect,
   PowerId,
   Role,
 } from '@dark-frontier/game-domain';
 import * as dodgeCity from './expansions/dodge-city/text';
 import * as valley from './expansions/valley-of-shadows/text';
+import * as gold from './expansions/gold-rush/text';
 import * as show from './expansions/wild-west-show/text';
 import {
   cards,
@@ -33,6 +35,7 @@ export const library: {
   /** For abilities that a player starts with a button. */
   powers: Partial<Record<PowerId, PowerText>>;
   events: Record<EventEffect, CardText>;
+  goods: Record<GoodsEffect, HandText>;
   startingWeapon: typeof startingWeapon;
 } = {
   roles: { ...roles, ...modeRoles },
@@ -41,10 +44,18 @@ export const library: {
     ...dodgeCity.characters,
     ...valley.characters,
     ...show.characters,
+    ...gold.characters,
     ...regulars,
   },
   cards: { ...cards, ...dodgeCity.cards, ...valley.cards },
-  powers: { ...dodgeCity.powers, ...valley.powers, ...show.powers, ...eventPowerTexts },
+  powers: {
+    ...dodgeCity.powers,
+    ...valley.powers,
+    ...show.powers,
+    ...gold.powers,
+    ...eventPowerTexts,
+  },
   events: { ...eventTexts, ...show.events },
+  goods: gold.goodsTexts,
   startingWeapon,
 };

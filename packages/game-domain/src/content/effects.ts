@@ -69,6 +69,15 @@ export const characterEffectSchema = z.enum([
   'repeat_card',
   'cheat_death',
   'tribute',
+  // Gold Rush
+  'red_again',
+  'card_for_nugget',
+  'buy_shot',
+  'buy_top',
+  'draw_on_beer',
+  'cheaper_goods',
+  'buy_card',
+  'nugget_on_damage',
   // Two characters of our own.
   'draw_when_stopped',
   'draw_for_fallen',

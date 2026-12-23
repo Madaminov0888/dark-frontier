@@ -14,7 +14,8 @@ import { useScreen } from '../../ui/screen';
 import { Icon, Pips } from '../../ui/ui';
 import { baseSeat, gearSide, othersFrom, spotOf } from './table-layout';
 import { drawRing } from './turn-ring';
-import { cardName, presence, roleName, type NameOf } from './words';
+import { Nuggets } from './Market';
+import { cardName, goodsName, presence, roleName, type NameOf } from './words';
 
 const FAN_MAX = 8;
 
@@ -105,6 +106,7 @@ export function Table({
               players={count}
               spot={spotOf(seat, you, view.order, wide)}
               wide={wide}
+              gold={view.market.length > 0}
               active={view.turn === seat && !view.result && w?.kind !== 'haunt'}
               ghost={p.ghost || (w?.kind === 'haunt' && w.target === seat)}
               seconds={
@@ -157,6 +159,7 @@ function Foe({
   players,
   spot,
   wide,
+  gold,
   active,
   ghost,
   seconds,
@@ -170,6 +173,8 @@ function Foe({
   players: number;
   spot: readonly [number, number];
   wide: boolean;
+  /** Whether nuggets are in the game. */
+  gold: boolean;
   active: boolean;
   /** Out, but choosing somebody to help or haunt. */
   ghost: boolean;
@@ -223,15 +228,21 @@ function Foe({
           <u>{p.handCount}</u>
         </span>
       )}
+      {gold && p.alive && <Nuggets count={p.nuggets} />}
       {seconds !== null && <i className="ct">{seconds}</i>}
       <span
         className={`fg ${gearSide(spot, players, wide)}`}
         ref={(node) => {
-          node?.style.setProperty('--n', String(p.gear.length));
+          node?.style.setProperty('--n', String(p.gear.length + p.goods.length));
         }}
       >
         {p.gear.map((c) => (
           <GearTag key={c.id} effect={c.effect} />
+        ))}
+        {p.goods.map((effect) => (
+          <i key={effect} title={goodsName(effect)} className="goods">
+            <img src={picture(`goods-${effect}`)} alt="" />
+          </i>
         ))}
       </span>
       {lit !== null && p.distance !== null && (

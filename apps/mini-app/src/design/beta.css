@@ -720,3 +720,117 @@ html:not(.wide) #table {
   aspect-ratio: 1.12;
   object-fit: cover;
 }
+
+/* Gold nuggets and what they buy */
+.gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--glow);
+  font: 700 15px/1 var(--body);
+}
+.gold i {
+  width: 11px;
+  height: 11px;
+  background: var(--glow);
+  clip-path: polygon(30% 0, 80% 8%, 100% 50%, 75% 100%, 20% 90%, 0 40%);
+}
+.foe > .gold {
+  position: absolute;
+  z-index: 2;
+  top: -7px;
+  left: calc(50% - 46px);
+  padding: 3px 5px;
+  background: var(--ink);
+}
+#mine > div {
+  position: relative;
+}
+#mine .gold {
+  margin-left: 2px;
+}
+#market {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 10px 0 6px;
+  color: var(--bone);
+  background: var(--coal);
+  z-index: 2;
+}
+#market > span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+#market > span > b {
+  overflow: hidden;
+  font: 700 13px/1.1 var(--body);
+  text-align: left;
+}
+#market img {
+  flex: none;
+  width: 34px;
+  height: 40px;
+  object-fit: cover;
+  border: 2px solid var(--glow);
+  border-radius: 3px;
+}
+#market em {
+  display: none;
+}
+#market.open img {
+  animation: ready 2.4s ease-in-out infinite;
+}
+/* Next to an event there is room for the pictures and prices alone. */
+#events .event ~ #market > span > b,
+#events.shop .event small {
+  display: none;
+}
+#events.shop .event {
+  flex: 1;
+  padding-right: 4px;
+}
+#events.shop .event img {
+  width: 44px;
+}
+#events.shop .event b {
+  font-size: 13px;
+}
+#events .event ~ #market > span {
+  flex-direction: column;
+  gap: 0;
+}
+#events .event ~ #market img {
+  width: 34px;
+  height: 28px;
+}
+#events .event ~ #market {
+  flex: 0 1 42%;
+}
+.foe .fg .goods img,
+.rig li.goods:not(.none) img {
+  border-color: var(--glow);
+}
+.list .gold {
+  display: inline-flex;
+}
+.list.goods .gold {
+  margin-left: 6px;
+}
+.list.goods em {
+  display: block;
+  color: var(--glow);
+  font-style: normal;
+}
+.list .ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

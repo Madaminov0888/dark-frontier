@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cardEffectSchema, characterEffectSchema } from '../content/effects';
+import { goodsEffectSchema } from '../content/goods';
 import { eventEffectSchema } from '../content/events';
 
 const card = z.int().nonnegative().max(999);
@@ -7,7 +8,12 @@ const seat = z.int().nonnegative().max(7);
 const pending = z.int().nonnegative();
 
 /** What a player can start by a button: an ability, or something an event or gear allows. */
-export const powerIdSchema = z.union([characterEffectSchema, eventEffectSchema, cardEffectSchema]);
+export const powerIdSchema = z.union([
+  characterEffectSchema,
+  eventEffectSchema,
+  cardEffectSchema,
+  goodsEffectSchema,
+]);
 export type PowerId = z.infer<typeof powerIdSchema>;
 
 /** Everything a player can ask for during a match. */
@@ -76,6 +82,21 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   }),
   /** Trade two hand cards for 1 health. Only one character may. */
   z.strictObject({ type: z.literal('mend'), cards: z.tuple([card, card]) }),
+  /** Buy one of the goods on offer. The place after the last one is for goods found some other way. */
+  z.strictObject({
+    type: z.literal('buy'),
+    slot: z.int().min(0).max(3),
+    /** The card it is used as, when there is a choice. */
+    as: cardEffectSchema.optional(),
+    target: seat.optional(),
+    pick: z.union([z.literal('hand'), card]).optional(),
+  }),
+  /** Discard a healing card for a nugget. */
+  z.strictObject({ type: z.literal('sell'), card }),
+  /** Pay to discard goods that lie in front of somebody else. */
+  z.strictObject({ type: z.literal('crack'), seat, goods: goodsEffectSchema }),
+  /** Pay for 1 health, at any time. Only one of the goods allows it. */
+  z.strictObject({ type: z.literal('patch') }),
   /** A ghost gives a living player a card, or takes one away. */
   z.strictObject({ type: z.literal('haunt'), pending, seat, gift: z.boolean() }),
 ]);

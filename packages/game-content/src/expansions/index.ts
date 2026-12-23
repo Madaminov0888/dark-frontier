@@ -3,6 +3,7 @@ import { dodgeCity } from './dodge-city';
 import { fistfulOfCards, highNoon } from './events';
 import { valleyOfShadows } from './valley-of-shadows';
 import { wildWestShow } from './wild-west-show';
+import { goldRush } from './gold-rush';
 import type { Expansion } from './types';
 
 export type { Expansion } from './types';
@@ -13,6 +14,7 @@ export const expansions: readonly Expansion[] = [
   highNoon,
   fistfulOfCards,
   wildWestShow,
+  goldRush,
   valleyOfShadows,
   lanternRegulars,
 ];

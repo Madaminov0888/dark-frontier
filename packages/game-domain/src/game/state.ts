@@ -1,4 +1,5 @@
 import type { Card, CharacterEffect, Role } from '../content/effects';
+import type { GoodsEffect } from '../content/goods';
 import type { EventEffect } from '../content/events';
 import type { ModeId } from '../modes/mode';
 import type { PowerId } from './actions';
@@ -36,7 +37,9 @@ export type TossReason =
   | 'shotgun'
   | 'sip_along'
   /** The card goes to `source`. */
-  | 'tribute';
+  | 'tribute'
+  /** The card is worth a nugget. */
+  | 'card_for_nugget';
 export interface Toss {
   why: TossReason;
   source: number;
@@ -81,6 +84,9 @@ export interface PlayerState {
   bound: boolean;
   /** Has to sit out their next turn, or has done so since their last one. */
   skips: 'no' | 'next' | 'done';
+  nuggets: number;
+  /** What they bought and keep. */
+  goods: GoodsEffect[];
 }
 
 /** What a turn goes through before its player draws, in this order. */
@@ -115,7 +121,7 @@ export type Pending =
   | { kind: 'roulette'; id: number; target: number }
   /** The target may swap hand cards for new ones. */
   | { kind: 'swap'; id: number; target: number }
-  | { kind: 'duel'; id: number; source: number; target: number; other: number; card: number }
+  | { kind: 'duel'; id: number; source: number; target: number; other: number; card: number | null }
   /** The target throws away hand cards, or takes what comes instead. */
   | ({ kind: 'toss'; id: number; target: number; count: number } & Toss)
   | { kind: 'draft'; id: number; target: number; cards: number[]; queue: number[] }
@@ -156,7 +162,7 @@ export type Pending =
       kind: 'check';
       id: number;
       target: number;
-      test: 'dynamite' | 'jail' | 'rattlesnake' | 'vendetta';
+      test: 'dynamite' | 'jail' | 'rattlesnake' | 'vendetta' | 'red_again';
     }
   | (Force & {
       kind: 'check';
@@ -221,6 +227,10 @@ export interface GameState {
   /** The same for the events that a card turns over. */
   shows: EventEffect[];
   show: EventEffect | null;
+  /** Goods for sale, the ones on offer first. Empty without that expansion. */
+  market: GoodsEffect[];
+  /** Goods that one character found and may use for free this turn. */
+  bargain: GoodsEffect | null;
   /** The round in which the last event card was turned over. */
   eventRound: number;
   /** Seats of the players who went out, in that order. */

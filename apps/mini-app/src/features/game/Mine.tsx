@@ -5,6 +5,7 @@ import { face, gearNote, picture } from '../../design/design';
 import { Avatar } from '../../ui/people';
 import { useScreen } from '../../ui/screen';
 import { Icon, Pips } from '../../ui/ui';
+import { Nuggets } from './Market';
 import { cardName, roleName } from './words';
 
 interface Row {
@@ -22,6 +23,7 @@ export const HIDDEN: readonly (Role | null)[] = ['deputy', 'outlaw', 'renegade']
 /** The place at the bottom edge: face, health, role and roomy gear cards. */
 export function Mine({
   player: p,
+  gold,
   secret,
   person,
   selected,
@@ -31,6 +33,8 @@ export function Mine({
   onRole,
 }: {
   player: PlayerView;
+  /** Whether nuggets are in the game. */
+  gold: boolean;
   /** Nobody else knows this role. */
   secret: boolean;
   /** Who sits here, when somebody else watches. */
@@ -46,6 +50,7 @@ export function Mine({
   const { wide } = useScreen();
   const weapon = p.gear.find((c) => weaponRange(c.effect) !== undefined);
   const others = p.gear.filter((c) => c !== weapon);
+  const total = p.gear.length + p.goods.length + (weapon ? 0 : 1);
   const { name, range } = library.startingWeapon;
   const rows: Row[] = [
     weapon
@@ -87,6 +92,7 @@ export function Mine({
           )}
         </b>
         <Pips value={p.hp} of={p.maxHp} />
+        {gold && <Nuggets count={p.nuggets} />}
       </div>
       {(!person || p.role === 'sheriff' || p.role === 'legend') && (
         <button
@@ -99,7 +105,7 @@ export function Mine({
           <small>{p.role && (person || !secret) ? roleName(p.role) : 'Role'}</small>
         </button>
       )}
-      <ul className={`rig ${rows.length > (wide ? 2 : 4) ? 'many' : ''}`}>
+      <ul className={`rig ${total > (wide ? 2 : 4) ? 'many' : ''}`}>
         {rows.map((row) => (
           <li
             key={row.key}
@@ -125,7 +131,18 @@ export function Mine({
             </button>
           </li>
         ))}
-        {others.length === 0 && <li className="none">No passives yet</li>}
+        {p.goods.map((effect) => (
+          <li key={effect} className="goods">
+            <button type="button" title={library.goods[effect].text} onClick={onSelf}>
+              <img src={picture(`goods-${effect}`)} alt="" />
+              <span>
+                <b>{library.goods[effect].name}</b>
+                <small>{library.goods[effect].short}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+        {others.length + p.goods.length === 0 && <li className="none">No passives yet</li>}
       </ul>
     </div>
   );

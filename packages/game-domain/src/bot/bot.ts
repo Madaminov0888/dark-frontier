@@ -1,5 +1,6 @@
 import type { Card, CardEffect, CharacterEffect } from '../content/effects';
 import { isDelayed, shotRange, stopsShot, weaponRange } from '../content/effects';
+import { CRACK_FEE, goods } from '../content/goods';
 import type { GameAction } from '../game/actions';
 import { must, type Random } from '../game/state';
 import { PREY } from '../modes/classic';
@@ -281,6 +282,12 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     };
     if (ability === 'bleed_to_draw') use(me.hp >= 4 && view.hand.length < 3 ? 5 : 0);
     if (ability === 'gear_for_cards') use(10);
+    if (ability === 'buy_card' || ability === 'gold_pan') use(me.nuggets > 1 ? 8 : 3);
+    if (ability === 'buy_top') use(5);
+    if (ability === 'buy_shot') {
+      const foe = foes.find((p) => targets?.includes(p.seat));
+      if (foe) use(9, foe.seat);
+    }
     if (ability === 'shot_hits_all' && friends.length * 2 < others.length) use(11);
     const foe = foes.find((p) => targets?.includes(p.seat));
     if (ability === 'dorothy_rage' && foe) use(6, foe.seat, undefined, 'shot');
@@ -310,6 +317,58 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     if (ability === 'two_for_shot') {
       if (foe && view.hand.length > 2) use(9, foe.seat);
     }
+  }
+  for (const { slot, goods: effect, price, ways, blocked } of view.offers) {
+    if (blocked) continue;
+    const buy = (value: number, as: CardEffect | null = null, who?: PlayerView) => {
+      const way = ways.find((w) => w.as === as);
+      if (!way || (way.targets && !(who && way.targets.includes(who.seat)))) return;
+      offer(value - price * 0.5, {
+        type: 'buy',
+        slot,
+        ...(as && { as }),
+        ...(way.targets && who && { target: who.seat }),
+        ...(way.loot && who && { pick: who.handCount > 0 ? 'hand' : must(who.gear[0]).id }),
+      });
+    };
+    const wayTo = (as: CardEffect | null) =>
+      foes.find((p) => ways.find((w) => w.as === as)?.targets?.includes(p.seat));
+    const missing = me.maxHp - me.hp;
+    switch (effect) {
+      case 'shot_glass':
+        buy(missing > 0 ? 9 : 0, null, me);
+        break;
+      case 'bottle':
+        if (me.hp <= 2) buy(12, 'heal');
+        buy(8, 'shot', wayTo('shot'));
+        break;
+      case 'pardner':
+        buy(7, 'force_discard', wayTo('force_discard'));
+        break;
+      case 'rhum':
+        buy(missing >= 2 ? 11 : 0);
+        break;
+      case 'wanted':
+        buy(6, null, wayTo(null));
+        break;
+      case 'gold_rush':
+        buy(20);
+        break;
+      default:
+        buy(13);
+    }
+  }
+  // Nuggets to spare are best spent on what the others bought.
+  if (view.offers.length > 0)
+    for (const foe of foes)
+      for (const effect of foe.goods) {
+        const price = goods[effect].cost + CRACK_FEE;
+        if (effect !== 'wanted' && me.nuggets >= price + 2)
+          offer(7, { type: 'crack', seat: foe.seat, goods: effect });
+      }
+  if (view.canSell && me.hp === me.maxHp) {
+    const beer = view.hand.find((c) => c.effect === 'heal');
+    if (beer && view.hand.length > view.handLimit) offer(6, { type: 'sell', card: beer.id });
   }
   const chosen = best as { action: GameAction } | null;
   if (chosen) return chosen.action;
@@ -351,6 +410,8 @@ function respond(view: GameView, random: Random): GameAction {
   if (w.kind === 'check') return { type: 'check', pending: w.id };
   if (w.kind === 'haunt') return haunt(view, random);
   const me = must(view.players[must(view.you)]);
+  const danger = w.kind === 'attack' || w.kind === 'duel' || w.kind === 'dying';
+  if (danger && view.canPatch && me.hp <= w.damage) return { type: 'patch' };
   if (w.kind === 'toss') {
     const [escape] = view.answers;
     if (escape !== undefined) return { type: 'answer', pending: w.id, card: escape };

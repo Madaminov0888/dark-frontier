@@ -1,3 +1,4 @@
+import { goodsEffectSchema, type GoodsEffect } from '../content/goods';
 import { eventEffectSchema, type EventEffect } from '../content/events';
 import { powerIdSchema, type PowerId } from './actions';
 import { z } from 'zod';
@@ -21,6 +22,8 @@ export const fateTests = [
   'sure_shot',
   'cheat_death',
   'helena_zontero',
+  'red_again',
+  'rhum',
 ] as const;
 export type FateTest = (typeof fateTests)[number];
 
@@ -82,6 +85,13 @@ export type GameEvent =
   /** Two players changed places. */
   | { type: 'moved'; seat: number; other: number }
   | { type: 'learned'; seat: number; abilities: CharacterEffect[] }
+  /** Nuggets gained, or spent if the number is below 0. */
+  | { type: 'nuggets'; seat: number; count: number }
+  | { type: 'bought'; seat: number; goods: GoodsEffect; target: number | null }
+  /** `seat` paid to discard goods of `from`, or lost their own with their last health. */
+  | { type: 'cracked'; seat: number; from: number; goods: GoodsEffect }
+  /** One character turned over the next of the goods. */
+  | { type: 'found'; seat: number; goods: GoodsEffect }
   | { type: 'reshuffled' }
   | { type: 'ended'; side: Side };
 
@@ -171,6 +181,15 @@ export const viewEventSchema = z.discriminatedUnion('type', [
     seat,
     abilities: z.array(characterEffectSchema),
   }),
+  z.strictObject({ type: z.literal('nuggets'), seat, count: z.int() }),
+  z.strictObject({
+    type: z.literal('bought'),
+    seat,
+    goods: goodsEffectSchema,
+    target: seat.nullable(),
+  }),
+  z.strictObject({ type: z.literal('cracked'), seat, from: seat, goods: goodsEffectSchema }),
+  z.strictObject({ type: z.literal('found'), seat, goods: goodsEffectSchema }),
   z.strictObject({ type: z.literal('reshuffled') }),
   z.strictObject({ type: z.literal('ended'), side: z.enum(sides) }),
 ]);

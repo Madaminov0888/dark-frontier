@@ -3,6 +3,7 @@ import type {
   CardEffect,
   CharacterEffect,
   EventEffect,
+  GoodsEffect,
   GameView,
   PlayerView,
   Role,
@@ -16,14 +17,18 @@ export type NameOf = (seat: number) => string;
 
 export const cardName = (effect: CardEffect) => library.cards[effect].name;
 export const abilityName = (ability: CharacterEffect) => library.characters[ability].name;
+export const goodsName = (effect: GoodsEffect) => library.goods[effect].name;
 export const eventName = (event: EventEffect) => library.events[event].name;
-const WORDS: Record<PowerId, { name: string; text: string }> = {
+const WORDS: Partial<Record<PowerId, { name: string; text: string }>> = {
   ...library.cards,
   ...library.characters,
   ...library.events,
+  // The same name in two expansions, so only the one that has a button.
+  gold_pan: library.goods.gold_pan,
 };
 /** The name and words of something a player can start: an ability, or what an event allows. */
-export const powerWords = (ability: PowerId): { name: string; text: string } => WORDS[ability];
+export const powerWords = (ability: PowerId): { name: string; text: string } =>
+  WORDS[ability] ?? { name: '', text: '' };
 /** What the top card is turned over for. */
 export const testName = (test: NonNullable<NonNullable<GameView['pending']>['test']>) =>
   powerWords(test).name;
@@ -111,9 +116,11 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         sure_shot: event.good ? 'The shot can be stopped.' : 'Nothing can stop this shot.',
         cheat_death: event.good ? 'Not dead yet.' : 'This is the end.',
         helena_zontero: event.good ? 'All hidden roles are dealt again.' : 'The roles stay.',
+        red_again: event.good ? 'Another turn!' : 'The turn is over.',
+        rhum: '',
         vendetta: event.good ? 'Another turn!' : 'The turn is over.',
       }[event.test];
-      return `${whose(event.seat)} fate: ${flips}. ${end}`;
+      return `${whose(event.seat)} fate: ${flips}. ${end}`.trim();
     }
     case 'dynamitePassed':
       return `${cardName(event.card.effect)} moves on to ${them(event.to)}.`;
@@ -190,6 +197,20 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
       return `${does(event.seat, 'change', 'changes')} places with ${them(event.other)}.`;
     case 'learned':
       return `${does(event.seat, 'have', 'has')} the abilities of ${event.abilities.map(abilityName).join(' and ')}.`;
+    case 'nuggets':
+      return event.count > 0
+        ? `${does(event.seat, 'get', 'gets')} ${event.count === 1 ? 'a nugget' : `${String(event.count)} nuggets`}.`
+        : null;
+    case 'bought':
+      return stop(
+        `${does(event.seat, 'buy', 'buys')} ${goodsName(event.goods)}${event.target === null || event.target === event.seat ? '' : ` for ${them(event.target)}`}`,
+      );
+    case 'cracked':
+      return stop(
+        `${does(event.seat, 'pay', 'pays')} to discard ${goodsName(event.goods)} of ${them(event.from)}`,
+      );
+    case 'found':
+      return `${does(event.seat, 'find', 'finds')} ${stop(goodsName(event.goods))}`;
     case 'faded':
       return `${does(event.seat, 'fade', 'fades')} away.`;
     case 'saved':

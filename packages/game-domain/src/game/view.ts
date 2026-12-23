@@ -8,6 +8,7 @@ import {
   roleSchema,
 } from '../content/effects';
 import { isDark, modeIds, modeOf } from '../modes';
+import { goodsEffectSchema, ON_OFFER } from '../content/goods';
 import { eventEffectSchema } from '../content/events';
 import { powerIdSchema, type GameAction } from './actions';
 import { fateTests } from './events';
@@ -17,6 +18,9 @@ import {
   anyPlay,
   orderedCard,
   canMend,
+  canPatch,
+  offersFor,
+  nuggetsLeft,
   distance,
   distanceEffects,
   distanceParts,
@@ -54,6 +58,8 @@ export const playerViewSchema = z.strictObject({
   /** Back in the game for this one turn. */
   ghost: z.boolean(),
   alive: z.boolean(),
+  nuggets: z.int(),
+  goods: z.array(goodsEffectSchema),
   /** `null` while the role is hidden from this viewer. */
   role: roleSchema.nullable(),
   /** From the viewer, or `null` for a watcher and when either of them is out. */
@@ -136,7 +142,22 @@ export const powerSchema = z.strictObject({
   cards: z.int(),
   from: z.array(cardId),
   targets: z.array(seat).nullable(),
+  price: z.int(),
   loot: z.enum(['take', 'remove']).nullable(),
+  blocked: z.enum(blockReasons).nullable(),
+});
+
+export const offerSchema = z.strictObject({
+  slot: z.int(),
+  goods: goodsEffectSchema,
+  price: z.int(),
+  ways: z.array(
+    z.strictObject({
+      as: cardEffectSchema.nullable(),
+      targets: z.array(seat).nullable(),
+      loot: z.enum(['take', 'remove']).nullable(),
+    }),
+  ),
   blocked: z.enum(blockReasons).nullable(),
 });
 
@@ -178,6 +199,16 @@ export const gameViewSchema = z.strictObject({
   moves: z.array(moveSchema),
   /** Abilities the viewer can start now. */
   powers: z.array(powerSchema),
+  /** Goods on offer, or an empty list without that expansion. */
+  market: z.array(goodsEffectSchema),
+  /** Goods that somebody found and may use for free. */
+  bargain: goodsEffectSchema.nullable(),
+  /** What the viewer can buy now. */
+  offers: z.array(offerSchema),
+  /** Whether a Beer is worth a nugget. The nuggets can run out. */
+  canSell: z.boolean(),
+  /** Whether the viewer can pay for health now. */
+  canPatch: z.boolean(),
   /** Cards the viewer may keep at the end of a turn. */
   handLimit: z.int(),
   /** Hand cards that answer what the game is waiting for from the viewer. */
@@ -225,6 +256,8 @@ export function viewFor(s: GameState, you: number | null): GameView {
         abilities: abilitiesOf(s, p),
         ghost: p.ghost,
         alive: p.alive,
+        nuggets: p.nuggets,
+        goods: p.goods,
         role:
           open || p.role === mode.leader || !p.alive || p.seat === you || s.result ? p.role : null,
         distance: away,
@@ -264,6 +297,14 @@ export function viewFor(s: GameState, you: number | null): GameView {
         : [],
     powers:
       me && s.turn === you && s.phase !== 'discard' && !w && !s.result ? powersFor(s, me) : [],
+    market: s.market.slice(0, ON_OFFER),
+    bargain: s.bargain,
+    offers:
+      me && s.turn === you && s.phase === 'play' && !w && !s.result && s.market.length > 0
+        ? offersFor(s, me)
+        : [],
+    canSell: s.packs.includes('gold-rush') && nuggetsLeft(s) > 0,
+    canPatch: me !== null && canPatch(s, me),
     handLimit: me ? handLimit(s, me) : 0,
     answers: me ? answersFor(s, me) : [],
     saves: me ? savesFor(s, me) : [],

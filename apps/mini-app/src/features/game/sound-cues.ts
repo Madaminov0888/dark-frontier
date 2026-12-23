@@ -56,6 +56,13 @@ export function playSounds(events: ViewEvent[], view: GameView): void {
       case 'haunted':
         if (event.card) Sound.fx('steal');
         break;
+      case 'bought':
+      case 'found':
+        Sound.fx('gear');
+        break;
+      case 'cracked':
+        Sound.fx('steal');
+        break;
       case 'gave':
       case 'moved':
         Sound.fx('card');

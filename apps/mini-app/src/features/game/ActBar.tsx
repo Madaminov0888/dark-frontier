@@ -19,6 +19,7 @@ const BLOCKED: Record<NonNullable<Move['blocked']>, string> = {
   used_up: 'You used this as often as you can this turn.',
   last_health: 'You can’t give up your last health.',
   event: 'The event on the table does not allow it.',
+  no_nuggets: 'You do not have enough nuggets.',
 };
 const CHECKS: Record<FateTest, string> = {
   barrel: 'A heart stops the shot.',
@@ -28,6 +29,8 @@ const CHECKS: Record<FateTest, string> = {
   rattlesnake: 'Spades cost 1 health.',
   sure_shot: 'On spades nothing can stop the shot.',
   cheat_death: 'Anything but spades keeps them in the game.',
+  red_again: 'Hearts or diamonds give another turn.',
+  rhum: '',
   helena_zontero: 'Red deals the hidden roles again.',
 };
 const cards = (n: number) => (n === 1 ? '1 card' : `${String(n)} cards`);
@@ -51,6 +54,9 @@ export function ActBar(props: {
   move: Move | null;
   /** Cards already chosen to be discarded for it. */
   paid: number;
+  /** What is being bought and still needs a target, in words. */
+  buying: string | null;
+  onStopBuying: () => void;
   /** The ability being used. */
   power: Power | null;
   onPower: (ability: Power['ability'] | null) => void;
@@ -94,6 +100,18 @@ export function ActBar(props: {
   return (
     <div id="act">
       {content(props)}
+      {view.canPatch && !props.card && (
+        <div className="extra">
+          <Button
+            className="sm"
+            onClick={() => {
+              onAction({ type: 'patch' });
+            }}
+          >
+            Pay 2 nuggets for 1 health
+          </Button>
+        </div>
+      )}
       {view.canMend && !props.card && (
         <div className="extra">
           <Button
@@ -124,6 +142,8 @@ function content({
   card,
   move,
   paid,
+  buying,
+  onStopBuying,
   power,
   onPower,
   onGo,
@@ -624,9 +644,30 @@ function content({
             {me.gear.includes(card) ? 'Use' : 'Play'}
           </Button>
         )}
+        {card.effect === 'heal' && view.canSell && view.hand.includes(card) && (
+          <div className="extra">
+            <Button
+              className="sm"
+              onClick={() => {
+                onAction({ type: 'sell', card: card.id });
+              }}
+            >
+              Discard for 1 nugget
+            </Button>
+          </div>
+        )}
       </>
     );
   }
+  if (buying)
+    return (
+      <>
+        <p>
+          <b>Tap a player who is lit up.</b> {buying}
+        </p>
+        <Button onClick={onStopBuying}>Back</Button>
+      </>
+    );
   const ordered = view.hand.find((c) => c.id === view.mustPlay);
   return (
     <>
@@ -674,6 +715,11 @@ function tossWords(
       };
     case 'tornado':
       return { title: sentence(cardName(by)), text: 'Discard a card, then draw 2.' };
+    case 'card_for_nugget':
+      return {
+        title: 'A card for gold.',
+        text: 'Discard a hand card and get 1 nugget.',
+      };
     case 'tribute':
       return {
         title: `${library.characters.tribute.name} holds fewer cards.`,

@@ -638,3 +638,55 @@
   left: 32%;
   transform: translate(-50%, -50%) rotate(-2deg);
 }
+
+/* The counter takes the left of the deck, so a second event moves under the first. */
+.wide #market {
+  position: absolute;
+  left: 31.5%;
+  top: 43%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(var(--u) * 8);
+  width: calc(var(--u) * 200);
+  padding: calc(var(--u) * 10);
+  transform: translate(-50%, -50%) rotate(-1.5deg);
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 calc(var(--u) * 8) calc(var(--u) * 20) var(--ink);
+}
+.wide #events #market > span {
+  flex-direction: row;
+  gap: calc(var(--u) * 9);
+}
+.wide #events #market > span > b {
+  display: block;
+  flex: 1;
+  font-size: max(12px, calc(var(--u) * 16));
+}
+.wide #events #market img {
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 48);
+}
+.wide #market em {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  font-style: normal;
+  font-size: max(12px, calc(var(--u) * 15));
+}
+.wide #events.shop .event b {
+  font-size: max(14px, calc(var(--u) * 19));
+}
+.wide #events.shop:not(.two) .event small {
+  display: inline;
+}
+.wide #events.shop .event img {
+  width: 100%;
+}
+.wide #events.shop.two .event {
+  top: 34%;
+}
+.wide #events.shop.two .event + .event {
+  left: 67.5%;
+  top: 55%;
+}

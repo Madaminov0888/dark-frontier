@@ -53,6 +53,15 @@ function GearList({ player }: { player: PlayerView }) {
             </span>
           </li>
         ))}
+        {player.goods.map((effect) => (
+          <li key={effect}>
+            <img src={picture(`goods-${effect}`)} alt="" />
+            <span>
+              <b>{library.goods[effect].name}</b>
+              <small>{library.goods[effect].text}</small>
+            </span>
+          </li>
+        ))}
       </ul>
     </>
   );

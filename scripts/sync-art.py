@@ -42,6 +42,8 @@ EXPANSION_CHARACTERS = {
     "shoot_takers": "enoch", "sip_along": "milo", "dodge_tricks": "nathan", "draw_bare": "diego",
     "big_body": "augustus", "swap_hand": "lucky", "take_excess": "emmett", "two_faces": "zeke",
     "take_fate": "harlan", "repeat_card": "vernon", "cheat_death": "lazlo", "tribute": "bram",
+    "red_again": "gus", "card_for_nugget": "pieter", "buy_shot": "rafael", "buy_top": "tobin",
+    "draw_on_beer": "celeste", "cheaper_goods": "lucinda", "buy_card": "saul", "nugget_on_damage": "ike",
 }
 # Card effect -> the base card whose picture stands in until its own is drawn (cards/card-<effect>.webp).
 EXPANSION_CARDS = {
@@ -65,6 +67,11 @@ EVENTS = (
     "vendetta", "fistful_of_cards",
     "bone_orchard", "darling_valentine", "dorothy_rage", "gag", "helena_zontero", "lady_rose",
     "miss_susanna", "sacagaway", "showdown", "wild_west_show",
+)
+# Goods of the Gold Rush. Their keys start with `goods-` for the same reason.
+GOODS = (
+    "shot_glass", "bottle", "pardner", "gold_rush", "rhum", "union_pacific", "calumet", "gun_belt",
+    "horseshoe", "pickaxe", "wanted", "gold_pan", "boots", "lucky_charm", "rucksack",
 )
 SCENES = {"town": "menu", "saloon": "lobby", "table": "game", "dusk": "results", "pack-canyon": "role"}
 COVERS = {
@@ -119,6 +126,11 @@ def main() -> None:
         image = Image.open(portraits / "cards" / f"card-{event}.webp").convert("RGB")
         image.thumbnail((480, 480))
         save(f"event-{event}", image, "event", "table")
+    for name in GOODS:
+        image = Image.open(portraits / "cards" / f"card-{name}.webp").convert("RGB")
+        image.thumbnail((480, 480))
+        save(f"goods-{name}", image, "goods", "table")
+    assets["pack-gold-rush"] = {**assets["goods-gold_rush"], "category": "cover", "use": "lobby"}
     for namespace, event in EVENT_COVERS.items():
         assets[f"pack-{namespace}"] = {**assets[f"event-{event}"], "category": "cover", "use": "lobby"}
     for namespace, card in CARD_COVERS.items():

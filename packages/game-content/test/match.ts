@@ -8,6 +8,8 @@ import {
   eventPowers,
   gameActionSchema,
   gameViewSchema,
+  goodsEffectSchema,
+  nuggetsLeft,
   timeoutAction,
   viewEventSchema,
   viewFor,
@@ -41,6 +43,11 @@ function check(s: GameState): void {
   ];
   if (all.length !== s.cards.length || new Set(all).size !== all.length)
     throw new Error('Cards were lost or copied');
+  const owned = s.players.flatMap((p) => p.goods);
+  if (s.packs.includes('gold-rush') && s.market.length + owned.length + (s.bargain ? 1 : 0) !== 24)
+    throw new Error('Goods were lost or copied');
+  if (s.players.some((p) => p.nuggets < 0) || nuggetsLeft(s) < 0)
+    throw new Error('The nuggets do not add up');
   for (const p of s.players)
     if (
       p.ghost
@@ -128,7 +135,11 @@ function checkTargets(s: GameState, seat: number): void {
       .filter(
         (p) => p.alive && !p.ghost && p.seat !== seat && walk(s, seat, p.seat) <= weapon(s, seat),
       )
-      .filter((p) => !isDiamond(s, move.card) || !able(s, p.seat, 'ignore_diamonds'))
+      .filter(
+        (p) =>
+          !isDiamond(s, move.card) ||
+          !(able(s, p.seat, 'ignore_diamonds') || p.goods.includes('calumet')),
+      )
       .map((p) => p.seat);
     expect(move.targets).toEqual(near);
   }
@@ -173,6 +184,7 @@ export function match(
         event.card
       )
         used.add(event.card.effect);
+      if (type === 'bought' && 'goods' in event) used.add(`goods ${event.goods}`);
       if (type === 'event' && 'event' in event) used.add(event.event);
       if (type === 'ability' && 'ability' in event) used.add(event.ability);
     }
@@ -206,10 +218,11 @@ export function expectAllSeen(): void {
   // These only answer something.
   const answers: string[] = ['dodge', 'dodge_draw', 'backfire', 'escape'];
   const unseen = expansions
-    .flatMap((e) => [
+    .flatMap((e): string[] => [
       ...e.deck.map((card) => card.effect),
       ...(e.events ? [...e.events.cards, e.events.last, ...eventPowers] : []),
     ])
+    .concat(goodsEffectSchema.options.map((effect) => `goods ${effect}`))
     .filter((effect) => !used.has(effect) && !answers.includes(effect));
   expect([...new Set(unseen)]).toEqual([]);
 }

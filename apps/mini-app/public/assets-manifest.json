@@ -1078,6 +1078,166 @@
       "use": "table",
       "source": "Original, drawn in code for this project"
     },
+    "goods-shot_glass": {
+      "path": "assets/goods-shot_glass.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-bottle": {
+      "path": "assets/goods-bottle.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-pardner": {
+      "path": "assets/goods-pardner.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-gold_rush": {
+      "path": "assets/goods-gold_rush.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-rhum": {
+      "path": "assets/goods-rhum.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-union_pacific": {
+      "path": "assets/goods-union_pacific.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-calumet": {
+      "path": "assets/goods-calumet.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-gun_belt": {
+      "path": "assets/goods-gun_belt.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-horseshoe": {
+      "path": "assets/goods-horseshoe.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-pickaxe": {
+      "path": "assets/goods-pickaxe.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-wanted": {
+      "path": "assets/goods-wanted.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-gold_pan": {
+      "path": "assets/goods-gold_pan.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-boots": {
+      "path": "assets/goods-boots.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-lucky_charm": {
+      "path": "assets/goods-lucky_charm.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "goods-rucksack": {
+      "path": "assets/goods-rucksack.webp",
+      "category": "goods",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "table",
+      "source": "Original, drawn in code for this project"
+    },
+    "pack-gold-rush": {
+      "path": "assets/goods-gold_rush.webp",
+      "category": "cover",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
     "pack-high-noon": {
       "path": "assets/event-high_noon.webp",
       "category": "cover",
@@ -2090,6 +2250,166 @@
     },
     "face-tribute": {
       "path": "assets/face-tribute.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-red_again": {
+      "path": "assets/who-red_again.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-red_again": {
+      "path": "assets/face-red_again.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-card_for_nugget": {
+      "path": "assets/who-card_for_nugget.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-card_for_nugget": {
+      "path": "assets/face-card_for_nugget.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-buy_shot": {
+      "path": "assets/who-buy_shot.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-buy_shot": {
+      "path": "assets/face-buy_shot.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-buy_top": {
+      "path": "assets/who-buy_top.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-buy_top": {
+      "path": "assets/face-buy_top.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-draw_on_beer": {
+      "path": "assets/who-draw_on_beer.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-draw_on_beer": {
+      "path": "assets/face-draw_on_beer.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-cheaper_goods": {
+      "path": "assets/who-cheaper_goods.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-cheaper_goods": {
+      "path": "assets/face-cheaper_goods.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-buy_card": {
+      "path": "assets/who-buy_card.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-buy_card": {
+      "path": "assets/face-buy_card.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-nugget_on_damage": {
+      "path": "assets/who-nugget_on_damage.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-nugget_on_damage": {
+      "path": "assets/face-nugget_on_damage.webp",
       "category": "portrait",
       "width": 240,
       "height": 252,

@@ -18,7 +18,7 @@ import { AvatarStack, WatchersSheet } from '../../ui/people';
 import { useScreen } from '../../ui/screen';
 import { Button, Icon, IconButton, Sheet } from '../../ui/ui';
 import { InfoBook } from '../book/InfoBook';
-import { modeTexts } from '@dark-frontier/game-content';
+import { library, modeTexts } from '@dark-frontier/game-content';
 import { ModeRules } from '../lobby/ModePicker';
 import { ChatSheet } from '../chat/ChatSheet';
 import { SettingsList } from '../menu/Settings';
@@ -27,6 +27,7 @@ import { EventSheet, EventTag } from './EventCard';
 import { FaceOff } from './FaceOff';
 import { animate, REVEAL_MS } from './animate';
 import { ClosedHand, Hand } from './Hand';
+import { MarketSheet, MarketTag, type Buying } from './Market';
 import { HIDDEN, Mine } from './Mine';
 import { LogSheet, LootSheet, NameSheet, PlayerSheet, RoleSheet } from './PlayerSheets';
 import { playSounds } from './sound-cues';
@@ -49,7 +50,8 @@ type Open =
   | { sheet: 'loot'; card: number | null; seat: number; verb: 'Take' | 'Remove' }
   | { sheet: 'event'; event: EventEffect }
   /** Which card somebody else has to play. */
-  | { sheet: 'name'; seat: number };
+  | { sheet: 'name'; seat: number }
+  | { sheet: 'market' };
 
 interface GameProps {
   client: RoomClient;
@@ -106,6 +108,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const [putAway, setPutAway] = useState<number | null>(null);
   /** Whether the viewer's ghost gives a card or takes one. */
   const [gift, setGift] = useState(false);
+  /** Goods that still need a target. */
+  const [buying, setBuying] = useState<Buying | null>(null);
   const scene = useRef<TableScene | null>(null);
   const toast = useToast();
   const name = namesFor(view, seats);
@@ -227,6 +231,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     setTrade(null);
     setPaid([]);
     setAbility(null);
+    setBuying(null);
     setOpen(null);
     client.send({ type: 'game.action', action });
   };
@@ -238,6 +243,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const power = view.powers.find((p) => p.ability === ability && !p.blocked) ?? null;
   /** What is being planned, a card or an ability, and what it still costs. */
   const plan = power ?? (move?.blocked === null ? { ...move, cards: move.cost } : null);
+  const way = view.offers
+    .find((o) => o.slot === buying?.slot)
+    ?.ways.find((o) => o.as === buying?.as);
   const settled = plan !== null && paid.length === plan.cards;
   const mayDraw = myTurn && view.phase === 'draw';
   const mayTake = mayDraw && view.event !== 'peyote' && !power;
@@ -252,15 +260,27 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       ? view.haunt[gift ? 'gift' : 'loss']
       : mySeat
         ? mySeat.seats
-        : plan?.targets && settled
-          ? plan.targets
-          : mayRob || mayLoot
-            ? robbed
-            : null;
+        : way?.targets
+          ? way.targets
+          : plan?.targets && settled
+            ? plan.targets
+            : mayRob || mayLoot
+              ? robbed
+              : null;
 
   /** Plays the planned card, uses the laid-down gear or starts the ability. */
   const go = (target?: number, pick?: 'hand' | number) => {
     const at = target !== undefined && { target };
+    if (buying) {
+      act({
+        type: 'buy',
+        slot: buying.slot,
+        ...at,
+        ...(buying.as && { as: buying.as }),
+        ...(pick !== undefined && { pick }),
+      });
+      return;
+    }
     if (power) {
       act({
         type: 'ability',
@@ -297,7 +317,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       act({ type: 'draw', from: 'player', seat });
       return;
     }
-    if (!lit || mayRob || mayLoot || mySeat || haunting || !(card ?? power)) {
+    if (!lit || mayRob || mayLoot || mySeat || haunting || !(card ?? power ?? way)) {
       setOpen({ sheet: 'player', seat });
       return;
     }
@@ -312,6 +332,12 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
             ? `Diamonds do nothing to ${name(seat)}.`
             : `${name(seat)} can’t be chosen for ${what}.`,
       );
+      return;
+    }
+    if (way) {
+      const verb = way.loot === 'take' ? 'Take' : 'Remove';
+      if (way.loot && target.gear.length > 0) setOpen({ sheet: 'loot', card: null, seat, verb });
+      else go(seat, way.loot ? 'hand' : undefined);
       return;
     }
     if (power?.ability === 'dorothy_rage') {
@@ -361,6 +387,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       return;
     }
     setPaid([]);
+    setBuying(null);
     setSelected(selected === id ? null : id);
   };
 
@@ -371,6 +398,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       setSelected(null);
       setPaid([]);
       setAbility(null);
+      setBuying(null);
     }
   };
 
@@ -456,8 +484,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         />
       </header>
 
-      {onTable.length > 0 && (
-        <div id="events" className={onTable.length > 1 ? 'two' : ''}>
+      {(onTable.length > 0 || view.market.length > 0) && (
+        <div
+          id="events"
+          className={`${onTable.length > 1 ? 'two' : ''} ${view.market.length > 0 ? 'shop' : ''}`}
+        >
           {onTable.map((event) => (
             <EventTag
               key={event}
@@ -467,6 +498,14 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
               }}
             />
           ))}
+          {view.market.length > 0 && (
+            <MarketTag
+              view={view}
+              onOpen={() => {
+                setOpen({ sheet: 'market' });
+              }}
+            />
+          )}
         </div>
       )}
       <Table
@@ -518,6 +557,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
 
       <Mine
         player={me}
+        gold={view.market.length > 0}
         selected={selected}
         live={asked && !trade ? view.answers : view.moves.map((m) => m.card)}
         onGear={tapCard}
@@ -580,8 +620,13 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         card={card}
         move={move}
         paid={paid.length}
+        buying={buying && way ? buyingText(view, buying) : null}
+        onStopBuying={() => {
+          setBuying(null);
+        }}
         power={power}
         onPower={(next) => {
+          setBuying(null);
           setSelected(null);
           setPaid([]);
           setAbility(next);
@@ -620,10 +665,10 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         <Loot
           view={view}
           open={open}
-          hands={open.card !== null || power?.ability === 'repeat_card'}
+          hands={open.card !== null || power?.ability === 'repeat_card' || !!way}
           title={name(open.seat)}
           onPick={(pick) => {
-            if (open.card !== null || power) go(open.seat, pick);
+            if (open.card !== null || power || way) go(open.seat, pick);
             else if (pick !== 'hand')
               act({ type: 'draw', from: 'gear', seat: open.seat, card: pick });
           }}
@@ -647,6 +692,25 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         <EventSheet
           event={open.event}
           left={open.event === view.show ? view.showsLeft : view.eventsLeft}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'market' && (
+        <MarketSheet
+          view={view}
+          name={name}
+          onBuy={(next, needsTarget) => {
+            setSelected(null);
+            setPaid([]);
+            setAbility(null);
+            if (needsTarget) {
+              setBuying(next);
+              setOpen(null);
+            } else act({ type: 'buy', slot: next.slot, ...(next.as && { as: next.as }) });
+          }}
+          onCrack={(seat, effect) => {
+            act({ type: 'crack', seat, goods: effect });
+          }}
           onClose={close}
         />
       )}
@@ -748,6 +812,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       <img hidden src={picture(wide ? 'dusk-wide' : 'dusk')} alt="" />
     </section>
   );
+}
+
+function buyingText(view: GameView, { slot, as }: Buying): string {
+  const effect = view.offers.find((o) => o.slot === slot)?.goods;
+  return as ? library.cards[as].text : effect ? library.goods[effect].text : '';
 }
 
 /** One event makes players choose among their own gear, but not the kind for a later turn. */
