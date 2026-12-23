@@ -427,7 +427,7 @@
 }
 .mode-cover {
   width: 100%;
-  height: 170px;
+  height: 150px;
   object-fit: cover;
   object-position: 50% 30%;
   display: block;
@@ -444,6 +444,14 @@
   background: var(--coal);
   padding: 9px 12px;
   border-left: 4px solid var(--glow);
+}
+
+/* Choosing stays in reach while the rules scroll. */
+.mode-acts {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  background: var(--dark-rust);
 }
 
 /* The two gangs of Blood Feud */

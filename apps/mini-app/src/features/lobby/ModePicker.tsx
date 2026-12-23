@@ -46,7 +46,7 @@ export function ModePicker({
         }}
       >
         <span>
-          <b>{modeTexts[mode].name}</b>
+          <b>Mode: {modeTexts[mode].name}</b>
           <small>{modeTexts[mode].short}</small>
         </span>
         <u>{onChange ? 'Change' : 'Look'}</u>
@@ -83,7 +83,7 @@ export function ModePicker({
           <p className="hint">
             {playerLimits(packs, reading).min} to {playerLimits(packs, reading).max} players
           </p>
-          <div className="stack">
+          <div className="stack mode-acts">
             {onChange && reading !== mode && (
               <Button
                 className="main"
