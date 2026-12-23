@@ -71,7 +71,9 @@ async function load(): Promise<void> {
   assets = manifestSchema.parse(await response.json()).assets;
   const early = Object.entries(assets).filter(([key]) => key.startsWith('card-'));
   await window.Cards.init(Object.fromEntries(early), (effect) => `card-${effect}`);
-  document.documentElement.style.setProperty('--back', `url(${window.Cards.backUrl})`);
+  const { style } = document.documentElement;
+  style.setProperty('--town', `url(${new URL(picture('town-wide'), document.baseURI).href})`);
+  style.setProperty('--back', `url(${window.Cards.backUrl})`);
 }
 
 /** Portraits are large, so only the ones at the table are fetched. */

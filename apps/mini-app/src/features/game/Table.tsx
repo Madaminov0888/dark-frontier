@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
 import { face, gearMark, picture, pip } from '../../design/design';
 import type { TableScene } from '../../game-renderer/table-scene';
 import { Avatar } from '../../ui/people';
+import { useScreen } from '../../ui/screen';
 import { Icon, Pips } from '../../ui/ui';
 import { baseSeat, gearSide, othersFrom, spotOf } from './table-layout';
 import { drawRing } from './turn-ring';
@@ -54,14 +55,15 @@ export function Table({
   const { pending: w } = view;
   const you = baseSeat(view);
   const count = view.players.length;
+  const { wide, unit } = useScreen();
   const others = othersFrom(you, count);
   const aim =
     w?.source != null
-      ? { from: spotOf(w.source, you, count), to: spotOf(w.target, you, count) }
+      ? { from: spotOf(w.source, you, count, wide), to: spotOf(w.target, you, count, wide) }
       : null;
 
-  useScene(box, scene, view);
-  useRing(box, view, others);
+  useScene(box, scene, view, wide);
+  useRing(box, view, others, wide ? unit * 1.35 : 1, wide);
 
   return (
     <div id="table" ref={box}>
@@ -92,7 +94,8 @@ export function Table({
               person={people[seat]}
               member={members[seat]}
               players={count}
-              spot={spotOf(seat, you, count)}
+              spot={spotOf(seat, you, count, wide)}
+              wide={wide}
               active={view.turn === seat && !view.result}
               seconds={
                 w?.target === seat && w.kind !== 'draft' && w.kind !== 'keep' ? seconds : null
@@ -141,6 +144,7 @@ function Foe({
   member,
   players,
   spot,
+  wide,
   active,
   seconds,
   lit,
@@ -152,6 +156,7 @@ function Foe({
   member: MemberView | undefined;
   players: number;
   spot: readonly [number, number];
+  wide: boolean;
   active: boolean;
   seconds: number | null;
   lit: boolean | null;
@@ -197,7 +202,7 @@ function Foe({
         </span>
       )}
       {seconds !== null && <i className="ct">{seconds}</i>}
-      <span className={`fg ${gearSide(spot, players)}`}>
+      <span className={`fg ${gearSide(spot, players, wide)}`}>
         {p.gear.map((c) => (
           <GearTag key={c.id} effect={c.effect} />
         ))}
@@ -243,15 +248,19 @@ function useScene(
   box: RefObject<HTMLDivElement | null>,
   scene: RefObject<TableScene | null>,
   view: GameView,
+  wide: boolean,
 ) {
   const top = useRef(view.discardTop);
+  useEffect(() => {
+    top.current = view.discardTop;
+  });
   useEffect(() => {
     let gone = false;
     let mounted: TableScene | null = null;
     const host = box.current;
     if (!host) return;
     import('../../game-renderer/table-scene')
-      .then((module) => module.mountTableScene(host))
+      .then((module) => module.mountTableScene(host, wide))
       .then((ready) => {
         if (gone) {
           ready.destroy();
@@ -269,19 +278,26 @@ function useScene(
       scene.current = null;
       mounted?.destroy();
     };
-  }, [box, scene]);
+  }, [box, scene, wide]);
 }
 
 /** Redraws the turn arrows after every change, once the seats have their final places. */
-function useRing(box: RefObject<HTMLDivElement | null>, view: GameView, others: number[]) {
+function useRing(
+  box: RefObject<HTMLDivElement | null>,
+  view: GameView,
+  others: number[],
+  /** Pixels on screen for each pixel of the drawing. */
+  scale: number,
+  wide: boolean,
+) {
   const draw = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
     draw.current = () => {
       const table = box.current;
       const ring = table?.querySelector('#ring');
       if (!table || !ring || !table.clientWidth) return;
-      const width = table.clientWidth;
-      const height = table.clientHeight;
+      const width = table.clientWidth / scale;
+      const height = table.clientHeight / scale;
       const you = baseSeat(view);
       const origin = table.getBoundingClientRect();
       const taken = Array.from(
@@ -292,22 +308,23 @@ function useRing(box: RefObject<HTMLDivElement | null>, view: GameView, others: 
         .map(
           (r) =>
             [
-              r.left - origin.left,
-              r.top - origin.top,
-              r.right - origin.left,
-              r.bottom - origin.top,
+              (r.left - origin.left) / scale,
+              (r.top - origin.top) / scale,
+              (r.right - origin.left) / scale,
+              (r.bottom - origin.top) / scale,
             ] as const,
         );
       const seats = [you, ...others].flatMap((seat) => {
         const p = view.players[seat];
         if (!p?.alive) return [];
-        const [x, y] = spotOf(seat, you, view.players.length);
+        const [x, y] = spotOf(seat, you, view.players.length, wide);
         const here: [number, number] = [x * width, y * height];
         const mine = seat === you;
+        const edge = wide ? height * 0.7 : height - 8;
         return [
           {
-            from: mine ? ([width * 0.26, height - 8] as [number, number]) : here,
-            to: mine ? ([width * 0.74, height - 8] as [number, number]) : here,
+            from: mine ? ([width * 0.26, edge] as [number, number]) : here,
+            to: mine ? ([width * 0.74, edge] as [number, number]) : here,
             distance: p.distance,
             inReach: p.inReach,
             active: seat === view.turn,
@@ -315,7 +332,7 @@ function useRing(box: RefObject<HTMLDivElement | null>, view: GameView, others: 
         ];
       });
       ring.setAttribute('viewBox', `0 0 ${String(width)} ${String(height)}`);
-      ring.innerHTML = drawRing(width, height, seats, taken);
+      ring.innerHTML = drawRing(width, height, seats, taken, wide);
     };
     draw.current();
   });

@@ -390,5 +390,6 @@
   border-color: var(--glow);
 }
 .ds small {
+  color: inherit;
   font-size: inherit;
 }

@@ -1,5 +1,6 @@
 import type { GameView } from '@dark-frontier/game-domain';
 import { face, picture } from '../../design/design';
+import { useScreen } from '../../ui/screen';
 import { Button } from '../../ui/ui';
 import { endText, endTitle, roleName } from '../game/words';
 
@@ -18,13 +19,14 @@ export function Results({
   onLobby: () => void;
   onHome: () => void;
 }) {
+  const { wide } = useScreen();
   const { result } = view;
   if (!result) return null;
   const { you } = view;
   const won = you !== null && result.winners.includes(you);
   return (
     <section className="screen results">
-      <img className="bg" src={picture('dusk')} alt="" />
+      <img className="bg" src={picture(wide ? 'dusk-wide' : 'dusk')} alt="" />
       <header>
         <h1>{endTitle(result.side)}</h1>
         <p>

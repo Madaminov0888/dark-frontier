@@ -41,6 +41,46 @@
       "use": "results",
       "source": "Original, drawn in code for this project"
     },
+    "town-wide": {
+      "path": "assets/town-wide.webp",
+      "category": "background",
+      "width": 1920,
+      "height": 1080,
+      "format": "webp",
+      "transparent": false,
+      "use": "menu on wide screens",
+      "source": "Original, drawn in code for this project"
+    },
+    "planks-wide": {
+      "path": "assets/planks-wide.webp",
+      "category": "background",
+      "width": 1920,
+      "height": 1200,
+      "format": "webp",
+      "transparent": false,
+      "use": "game on wide screens",
+      "source": "Original, drawn in code for this project"
+    },
+    "table-wide": {
+      "path": "assets/table-wide.webp",
+      "category": "background",
+      "width": 1600,
+      "height": 960,
+      "format": "webp",
+      "transparent": true,
+      "use": "game on wide screens",
+      "source": "Original, drawn in code for this project"
+    },
+    "dusk-wide": {
+      "path": "assets/dusk-wide.webp",
+      "category": "background",
+      "width": 1920,
+      "height": 1200,
+      "format": "webp",
+      "transparent": false,
+      "use": "results on wide screens",
+      "source": "Original, drawn in code for this project"
+    },
     "pack-canyon": {
       "path": "assets/pack-canyon.webp",
       "category": "background",

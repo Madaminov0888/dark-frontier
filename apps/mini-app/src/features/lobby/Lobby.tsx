@@ -110,163 +110,168 @@ export function Lobby({
       </div>
 
       <div className="scroll grow">
-        {!practice && (
-          <Button className="main invite" disabled={sending} onClick={invite}>
-            Invite friends
-          </Button>
-        )}
-        <h2 className="sub">Table</h2>
-        <div className="opts">
-          <div>
-            <span>
-              <b>{practice ? 'Players' : 'Seats'}</b>
-              <small>4 to 7</small>
-            </span>
-            {host ? (
-              <span className="step">
-                <button
-                  type="button"
-                  aria-label={practice ? 'Fewer players' : 'Fewer seats'}
-                  disabled={count <= fewest}
-                  onClick={() => {
-                    setCount(count - 1);
-                  }}
-                >
-                  −
-                </button>
-                <b>{count}</b>
-                <button
-                  type="button"
-                  aria-label={practice ? 'More players' : 'More seats'}
-                  disabled={count >= 7}
-                  onClick={() => {
-                    setCount(count + 1);
-                  }}
-                >
-                  +
-                </button>
+        <div className="house">
+          {!practice && (
+            <Button className="main invite" disabled={sending} onClick={invite}>
+              Invite friends
+            </Button>
+          )}
+          <h2 className="sub">Table</h2>
+          <div className="opts">
+            <div>
+              <span>
+                <b>{practice ? 'Players' : 'Seats'}</b>
+                <small>4 to 7</small>
               </span>
-            ) : (
-              <b>{settings.maxPlayers}</b>
-            )}
-          </div>
-          <div className="timer-row">
-            <span>
-              <b>Turn timer</b>
-              <small>The turn ends when time runs out</small>
-            </span>
-            {host ? (
-              <TurnTimer
-                value={settings.turnSeconds}
-                onChange={(turnSeconds) => {
-                  change({ turnSeconds });
-                }}
-              />
-            ) : (
-              <b>{timerLabel(settings.turnSeconds)}</b>
-            )}
+              {host ? (
+                <span className="step">
+                  <button
+                    type="button"
+                    aria-label={practice ? 'Fewer players' : 'Fewer seats'}
+                    disabled={count <= fewest}
+                    onClick={() => {
+                      setCount(count - 1);
+                    }}
+                  >
+                    −
+                  </button>
+                  <b>{count}</b>
+                  <button
+                    type="button"
+                    aria-label={practice ? 'More players' : 'More seats'}
+                    disabled={count >= 7}
+                    onClick={() => {
+                      setCount(count + 1);
+                    }}
+                  >
+                    +
+                  </button>
+                </span>
+              ) : (
+                <b>{settings.maxPlayers}</b>
+              )}
+            </div>
+            <div className="timer-row">
+              <span>
+                <b>Turn timer</b>
+                <small>The turn ends when time runs out</small>
+              </span>
+              {host ? (
+                <TurnTimer
+                  value={settings.turnSeconds}
+                  onChange={(turnSeconds) => {
+                    change({ turnSeconds });
+                  }}
+                />
+              ) : (
+                <b>{timerLabel(settings.turnSeconds)}</b>
+              )}
+            </div>
           </div>
         </div>
-
-        <h2 className="sub">
-          At the bar{' '}
-          <small>
-            {practice
-              ? `${String(count)} players`
-              : `${String(members.length)} of ${String(count)}`}
-          </small>
-        </h2>
-        <ul className="seats">
-          {members.map((m) => (
-            <li key={m.id}>
-              <button
-                type="button"
-                className={m.ready || practice ? 'rdy' : ''}
-                onClick={() => {
-                  if (host && m.id !== room.you) setPicked(m);
-                }}
-              >
-                <span className="seatpic arrive">
-                  <Avatar person={m} size="big" bot={m.bot} />
-                </span>
-                <b>{m.id === room.you ? 'You' : m.name}</b>
-                <small>
-                  {m.bot
-                    ? 'Computer'
-                    : !m.connected
-                      ? 'Away'
-                      : m.ready || practice
-                        ? 'Ready'
-                        : 'Not ready'}
-                </small>
-                {m.id === room.hostId && (
-                  <i className="host arrive" title="Host">
-                    <Icon name="star" />
-                  </i>
-                )}
-              </button>
-            </li>
-          ))}
-          {free > 0 && !practice && (
-            <li>
-              <button type="button" className="empty" onClick={invite}>
-                <span>+</span>
-                <b>Invite</b>
-                <small>{free} free</small>
-              </button>
-            </li>
-          )}
-          {free > 0 && host && (
-            <li>
-              <button
-                type="button"
-                className="empty"
-                onClick={() => {
-                  client.send({ type: 'room.addBot' });
-                }}
-              >
-                <span>+</span>
-                <b>Computer</b>
-                <small>Add a player</small>
-              </button>
-            </li>
-          )}
-        </ul>
-        <p className="hint">Roles and characters are dealt when the game starts.</p>
-        {watchers.length > 0 && (
-          <button
-            type="button"
-            className="watchers"
-            onClick={() => {
-              setOpen('watchers');
-            }}
-          >
-            <AvatarStack people={watchers} />
-            <span>
-              <b>{watchers.length} watching</b>
-              <small>They sit down when a seat is free</small>
-            </span>
-          </button>
-        )}
-
-        {!practice && (
-          <button
-            type="button"
-            className="last"
-            onClick={() => {
-              setOpen('chat');
-            }}
-          >
-            <Icon name="chat" />{' '}
-            {lastLine ? (
-              <>
-                <b>{lastLine.by === null ? '' : lastLine.name}</b> {lastLine.text}
-              </>
-            ) : (
-              'Chat'
+        <div className="bar">
+          <h2 className="sub">
+            At the bar{' '}
+            <small>
+              {practice
+                ? `${String(count)} players`
+                : `${String(members.length)} of ${String(count)}`}
+            </small>
+          </h2>
+          <ul className="seats">
+            {members.map((m) => (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  className={m.ready || practice ? 'rdy' : ''}
+                  onClick={() => {
+                    if (host && m.id !== room.you) setPicked(m);
+                  }}
+                >
+                  <span className="seatpic arrive">
+                    <Avatar person={m} size="big" bot={m.bot} />
+                  </span>
+                  <b>{m.id === room.you ? 'You' : m.name}</b>
+                  <small>
+                    {m.bot
+                      ? 'Computer'
+                      : !m.connected
+                        ? 'Away'
+                        : m.ready || practice
+                          ? 'Ready'
+                          : 'Not ready'}
+                  </small>
+                  {m.id === room.hostId && (
+                    <i className="host arrive" title="Host">
+                      <Icon name="star" />
+                    </i>
+                  )}
+                </button>
+              </li>
+            ))}
+            {free > 0 && !practice && (
+              <li>
+                <button type="button" className="empty" onClick={invite}>
+                  <span>+</span>
+                  <b>Invite</b>
+                  <small>{free} free</small>
+                </button>
+              </li>
             )}
-          </button>
-        )}
+            {free > 0 && host && (
+              <li>
+                <button
+                  type="button"
+                  className="empty"
+                  onClick={() => {
+                    client.send({ type: 'room.addBot' });
+                  }}
+                >
+                  <span>+</span>
+                  <b>Computer</b>
+                  <small>Add a player</small>
+                </button>
+              </li>
+            )}
+          </ul>
+          <p className="hint">Roles and characters are dealt when the game starts.</p>
+        </div>
+        <div className="talk">
+          {watchers.length > 0 && (
+            <button
+              type="button"
+              className="watchers"
+              onClick={() => {
+                setOpen('watchers');
+              }}
+            >
+              <AvatarStack people={watchers} />
+              <span>
+                <b>{watchers.length} watching</b>
+                <small>They sit down when a seat is free</small>
+              </span>
+            </button>
+          )}
+
+          {!practice && (
+            <button
+              type="button"
+              className="last"
+              onClick={() => {
+                setOpen('chat');
+              }}
+            >
+              <Icon name="chat" />{' '}
+              {lastLine ? (
+                <>
+                  <b>{lastLine.by === null ? '' : lastLine.name}</b> {lastLine.text}
+                </>
+              ) : (
+                'Chat'
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {practice ? (
