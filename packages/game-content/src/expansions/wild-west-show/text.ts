@@ -3,7 +3,7 @@ import type { CardText, PowerText } from '../../base/text';
 
 export const characters = {
   big_body: {
-    name: 'Augustus Vane-Holloway',
+    name: 'Augustus Holloway',
     health: 9,
     text: 'Starts with 5 cards and can never use a Missed!.',
   },
