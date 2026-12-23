@@ -38,7 +38,7 @@ export function Lobby({
   const host = room.hostId === room.you;
   const waiting = members.filter((m) => !m.ready).length;
   const duel = settings.maxPlayers === DUEL_PLAYERS;
-  const limits = playerLimits(settings.packs, settings.maxPlayers);
+  const limits = playerLimits(settings.packs, settings.mode, settings.maxPlayers);
   const missing = limits.min - members.length;
   const free = settings.maxPlayers - members.length;
   const status =
@@ -78,7 +78,7 @@ export function Lobby({
   };
   const setDuel = (on: boolean) => {
     if (on === duel) return;
-    const { min, max } = playerLimits(settings.packs);
+    const { min, max } = playerLimits(settings.packs, settings.mode);
     change({ maxPlayers: on ? DUEL_PLAYERS : max });
     // A practice table is full from the start.
     if (practice && !on)

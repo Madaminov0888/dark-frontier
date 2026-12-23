@@ -33,6 +33,8 @@ const GRACE_MS = 700;
 /** Time to tap the deck for a barrel, jail or dynamite. Then the card turns over by itself. */
 export const CHECK_MS = 6_000;
 export const CHOICE_MS = 20_000;
+/** A ghost has less time, because everybody else waits between two turns. */
+export const HAUNT_MS = 12_000;
 /** A player who loses their connection gets this long before the computer plays for them. */
 export const COVER_AFTER_MS = 20_000;
 /** A host who is gone this long hands over the room. Long enough to send friends an invite. */
@@ -105,7 +107,14 @@ export class Room {
   constructor(
     readonly state: RoomState,
     private readonly random: Random,
-  ) {}
+  ) {
+    // A room that was stored before there were modes and expansions.
+    const old: Partial<RoomSettings> = state.settings;
+    old.mode ??= 'classic';
+    old.packs ??= [];
+    const game: { mode?: RoomSettings['mode'] } | null = state.game;
+    if (game && !game.mode) state.game = null;
+  }
 
   static create(
     code: string,
@@ -118,7 +127,7 @@ export class Room {
       {
         code,
         hostId: host.id,
-        settings: { turnSeconds: 45, maxPlayers, packs: [] },
+        settings: { turnSeconds: 45, maxPlayers, packs: [], mode: 'classic' },
         members: [],
         watchers: [],
         chat: [],
@@ -360,7 +369,7 @@ export class Room {
   private change(settings: RoomSettings, now: number): Outcome {
     const { state } = this;
     const packs = inOrder(settings.packs).filter(isReady);
-    const { min, max } = playerLimits(packs, settings.maxPlayers);
+    const { min, max } = playerLimits(packs, settings.mode, settings.maxPlayers);
     const maxPlayers = Math.min(Math.max(settings.maxPlayers, min), max);
     if (maxPlayers < state.members.filter((m) => !m.bot).length) return no('room_full');
     // Computer players make room, the last one first.
@@ -415,9 +424,9 @@ export class Room {
 
   private start(now: number): Outcome {
     const { state } = this;
-    const rules = rulesFor(state.settings.packs);
-    const { min } = playerLimits(state.settings.packs, state.settings.maxPlayers);
-    if (state.members.length < min) return no('not_enough_players');
+    const { packs, mode, maxPlayers } = state.settings;
+    const rules = rulesFor(packs, mode, maxPlayers);
+    if (state.members.length < rules.minPlayers) return no('not_enough_players');
     if (state.members.some((m) => !m.ready)) return no('not_ready');
 
     // Seats are drawn by lot. The browser turns the table so everyone sits at the bottom.
@@ -524,7 +533,9 @@ export class Room {
             ? ANSWER_MS + GRACE_MS
             : w.kind === 'check'
               ? CHECK_MS + GRACE_MS
-              : CHOICE_MS;
+              : w.kind === 'haunt'
+                ? HAUNT_MS
+                : CHOICE_MS;
         state.clock = { key, endsAt: now + ms };
       } else if (state.settings.turnSeconds === 0) {
         const waiting = !actor.bot && this.othersHere(actor.id);

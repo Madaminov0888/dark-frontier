@@ -1,9 +1,10 @@
+import { endings } from '@dark-frontier/game-content';
 import type { GameView } from '@dark-frontier/game-domain';
 import { Fragment } from 'react';
 import { face, picture } from '../../design/design';
 import { useScreen } from '../../ui/screen';
 import { Button } from '../../ui/ui';
-import { duelEnd, endText, endTitle, roleName } from '../game/words';
+import { duelEnd, roleName } from '../game/words';
 
 export function Results({
   view,
@@ -34,11 +35,11 @@ export function Results({
     <section className="screen results">
       <img className="bg" src={picture(wide ? 'dusk-wide' : 'dusk')} alt="" />
       <header>
-        <h1>{duel ? duelEnd(result.winners[0] ?? 0, nameOf) : endTitle(result.side)}</h1>
+        <h1>{duel ? duelEnd(result.winners[0] ?? 0, nameOf) : endings[result.side].title}</h1>
         <p>
           {duel
             ? 'The dust settles, and only one is standing.'
-            : `${you === null ? '' : won ? 'You win. ' : 'You lose. '}${endText(result.side)}`}
+            : `${you === null ? '' : won ? 'You win. ' : 'You lose. '}${endings[result.side].text}`}
         </p>
       </header>
       <div className="acts">
@@ -53,7 +54,7 @@ export function Results({
               <li className={result.winners.includes(p.seat) ? 'won' : ''}>
                 <img src={face(p.character)} alt="" />
                 <b>{nameOf(p.seat)}</b>
-                <small>{p.role && roleName(p.role)}</small>
+                <small>{p.role && p.role !== 'loner' && roleName(p.role)}</small>
               </li>
             </Fragment>
           ))}

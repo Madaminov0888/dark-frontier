@@ -1,4 +1,4 @@
-import { gameActionSchema, packIdSchema } from '@dark-frontier/game-domain';
+import { gameActionSchema, modeIds, packIdSchema } from '@dark-frontier/game-domain';
 import { z } from 'zod';
 
 export const MAX_CHAT_LENGTH = 200;
@@ -12,6 +12,7 @@ export type TurnSeconds = (typeof TURN_SECONDS)[number];
 
 export const roomSettingsSchema = z.strictObject({
   turnSeconds: z.literal(TURN_SECONDS),
+  mode: z.enum(modeIds),
   /** Seats. The room checks what the chosen expansions allow. 2 seats make every match a duel. */
   maxPlayers: z.int().min(2).max(8),
   /** Expansions mixed into the base game. */

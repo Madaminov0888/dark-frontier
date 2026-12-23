@@ -1,7 +1,9 @@
 import {
   DUEL_PLAYERS,
+  modes,
   packIdSchema,
   type GameRules,
+  type ModeId,
   type PackId,
 } from '@dark-frontier/game-domain';
 import { basePack } from './base/pack';
@@ -14,28 +16,42 @@ export const inOrder = (packs: readonly PackId[]): PackId[] =>
 const chosen = (packs: readonly PackId[]): Expansion[] =>
   expansions.filter((e) => packs.includes(e.manifest.id));
 
+/** Whether 2 people can play this mode against each other. */
+export const canDuel = (mode: ModeId): boolean => modes[mode].players.includes(DUEL_PLAYERS);
+
 /**
- * How few and how many can play with these expansions. A mode may narrow or widen this. A room with
- * `seats` for a duel holds exactly 2, whatever the expansions say.
+ * How few and how many can play. The expansions set the limits of the classic roles. Our own modes
+ * know their smallest table, and the cards still set the largest. With 2 `seats` the room is for a
+ * duel, which holds exactly 2, as long as the mode can be played that way.
  */
 export function playerLimits(
   packs: readonly PackId[],
+  mode: ModeId,
   seats?: number,
 ): { min: number; max: number } {
-  if (seats === DUEL_PLAYERS) return { min: DUEL_PLAYERS, max: DUEL_PLAYERS };
+  if (seats === DUEL_PLAYERS && canDuel(mode)) return { min: DUEL_PLAYERS, max: DUEL_PLAYERS };
   const all = [basePack, ...chosen(packs)].map(({ manifest }) => manifest);
+  const { players } = modes[mode];
   return {
-    min: Math.min(...all.map(({ minPlayers }) => minPlayers ?? Infinity)),
-    max: Math.max(...all.map(({ maxPlayers }) => maxPlayers ?? 0)),
+    min:
+      mode === 'classic'
+        ? Math.min(...all.map(({ minPlayers }) => minPlayers ?? Infinity))
+        : Math.min(...players.filter((n) => n > DUEL_PLAYERS)),
+    max: Math.min(Math.max(...all.map(({ maxPlayers }) => maxPlayers ?? 0)), Math.max(...players)),
   };
 }
 
 /** The base set with the chosen expansions mixed in. */
-export function rulesFor(packs: readonly PackId[]): GameRules {
+export function rulesFor(
+  packs: readonly PackId[],
+  mode: ModeId = 'classic',
+  seats?: number,
+): GameRules {
   const added = chosen(packs);
-  const { min, max } = playerLimits(packs);
+  const { min, max } = playerLimits(packs, mode, seats);
   return {
     ...basePack.rules,
+    mode,
     packs: inOrder(added.map(({ manifest }) => manifest.id)),
     minPlayers: min,
     maxPlayers: max,

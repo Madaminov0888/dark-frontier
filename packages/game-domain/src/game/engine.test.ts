@@ -42,17 +42,21 @@ function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState> = {})
       alive: p.alive ?? true,
       sheriffAttacks: 0,
       shotsFired: 0,
+      drewBlood: false,
+      haunted: false,
     };
   });
   return {
     contentId: 'test',
     contentVersion: '1.0.0',
+    mode: 'classic',
     packs: [],
     players,
     deck: [...deck, ...Array.from({ length: 12 }, () => 'draw_two' as const)].map(add).reverse(),
     cards,
     discard: [],
     turn: 0,
+    first: 0,
     round: 1,
     phase: 'play',
     shotsThisTurn: 0,
@@ -103,6 +107,7 @@ describe('dealing', () => {
   const rules: GameRules = {
     contentId: 'test',
     contentVersion: '1.0.0',
+    mode: 'classic',
     packs: [],
     minPlayers: 4,
     maxPlayers: 7,

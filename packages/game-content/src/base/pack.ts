@@ -18,6 +18,7 @@ export const basePack: BasePack = {
   rules: {
     contentId: baseManifest.id,
     contentVersion: baseManifest.version,
+    mode: 'classic',
     packs: [],
     minPlayers: 4,
     maxPlayers: 7,

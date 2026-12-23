@@ -70,13 +70,13 @@ describe('lobby', () => {
     t.send('ben', { type: 'room.ready', ready: true });
     t.send('ann', {
       type: 'room.settings',
-      settings: { turnSeconds: 0, maxPlayers: 5, packs: [] },
+      settings: { turnSeconds: 0, maxPlayers: 5, packs: [], mode: 'classic' },
     });
     expect(t.room.state.members.map((m) => m.ready)).toEqual([false, false, true, true]);
     expect(
       t.send('ann', {
         type: 'room.settings',
-        settings: { turnSeconds: 0, maxPlayers: 4, packs: [] },
+        settings: { turnSeconds: 0, maxPlayers: 4, packs: [], mode: 'classic' },
       }),
     ).toEqual({ ok: true });
     expect(t.send('ann', { type: 'room.addBot' })).toEqual({ ok: false, code: 'room_full' });
@@ -84,9 +84,9 @@ describe('lobby', () => {
 
   it('switches on only finished expansions and keeps the seats within their limits', () => {
     const t = setup([]);
-    const settings = { turnSeconds: 45, maxPlayers: 2, packs: [] } as const;
-    t.send('ann', { type: 'room.settings', settings: { ...settings, packs: [] } });
-    expect(t.room.state.settings).toMatchObject({ maxPlayers: 4, packs: [] });
+    const settings = { turnSeconds: 45, maxPlayers: 2, packs: [], mode: 'classic' } as const;
+    t.send('ann', { type: 'room.settings', settings: { ...settings, packs: [], mode: 'classic' } });
+    expect(t.room.state.settings).toMatchObject({ maxPlayers: 4, packs: [], mode: 'classic' });
   });
 
   it('hands the room to the next person when the host leaves', () => {
@@ -123,7 +123,7 @@ describe('lobby', () => {
     const t = setup(['ben'], 2);
     t.send('ann', {
       type: 'room.settings',
-      settings: { turnSeconds: 45, maxPlayers: 4, packs: [] },
+      settings: { turnSeconds: 45, maxPlayers: 4, packs: [], mode: 'classic' },
     });
     t.join('eve');
     expect(t.room.snapshotFor('eve', t.now()).room.watchers.map((w) => w.id)).toEqual(['eve']);
@@ -255,7 +255,7 @@ describe('a match', () => {
   it('has a long limit behind a timer that is off, unless nobody is waiting', () => {
     const off: Message = {
       type: 'room.settings',
-      settings: { turnSeconds: 0, maxPlayers: 7, packs: [] },
+      settings: { turnSeconds: 0, maxPlayers: 7, packs: [], mode: 'classic' },
     };
     const t = setup(['ben', 'cy', 'di']);
     t.send('ann', off);
