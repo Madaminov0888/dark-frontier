@@ -461,8 +461,12 @@
 .sash-blue {
   --sash: var(--gear);
 }
-.foe:is(.sash-red, .sash-blue) > img {
-  border-bottom: 9px solid var(--sash);
+.foe:is(.sash-red, .sash-blue) .who > span:last-child {
+  padding: 0 7px;
+  background: var(--sash);
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow: 0 0 0 2px var(--ink);
 }
 .role:is(.sash-red, .sash-blue) svg {
   color: var(--sash);
