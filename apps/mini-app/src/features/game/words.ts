@@ -126,6 +126,9 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
   }
 }
 
+export const duelEnd = (winner: number, name: NameOf): string =>
+  name(winner) === 'You' ? 'You win the duel' : `${name(winner)} wins the duel`;
+
 export function endTitle(side: 'law' | 'outlaws' | 'renegade'): string {
   if (side === 'law') return 'The law holds';
   if (side === 'outlaws') return `The ${roleName('sheriff')} is down`;

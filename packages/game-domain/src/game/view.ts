@@ -1,6 +1,6 @@
 import { packIdSchema } from '../content/packs';
 import { z } from 'zod';
-import { cardSchema, characterEffectSchema, roleSchema } from '../content/effects';
+import { cardSchema, characterEffectSchema, DUEL_PLAYERS, roleSchema } from '../content/effects';
 import type { GameAction } from './actions';
 import {
   answersFor,
@@ -101,6 +101,8 @@ export function viewFor(s: GameState, you: number | null): GameView {
   const reach = me ? reachOf(s, me) : 0;
   const top = s.discard.at(-1);
   const underFire = w?.kind === 'attack' || (w?.kind === 'check' && w.test === 'barrel') ? w : null;
+  // With 2 players, one open role gives away the other.
+  const open = s.players.length === DUEL_PLAYERS;
   const cards = (ids: number[]) => ids.map((id) => cardOf(s, id));
 
   return {
@@ -118,7 +120,8 @@ export function viewFor(s: GameState, you: number | null): GameView {
         handCount: p.hand.length,
         gear: cards(p.gear),
         alive: p.alive,
-        role: p.role === 'sheriff' || !p.alive || p.seat === you || s.result ? p.role : null,
+        role:
+          open || p.role === 'sheriff' || !p.alive || p.seat === you || s.result ? p.role : null,
         distance: away,
         parts: away !== null && me ? distanceParts(s, me.seat, p.seat) : null,
         inReach: away !== null && away <= reach,

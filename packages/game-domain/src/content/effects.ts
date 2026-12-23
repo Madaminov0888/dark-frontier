@@ -97,4 +97,16 @@ const GEAR: ReadonlySet<CardEffect> = new Set([
   'weapon_4',
   'weapon_5',
 ]);
+/** A match for exactly this many people is a duel, whatever mode or expansions it uses. */
+export const DUEL_PLAYERS = 2;
+
+/** Cards and characters that would do nothing with 2 players, or work for only one of them. */
+const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
+  'heal',
+  'jail',
+  'inherit_cards',
+]);
+export const fitsDuel = (effect: CardEffect | CharacterEffect): boolean =>
+  !NOT_IN_DUELS.has(effect);
+
 export const isGear = (effect: CardEffect): boolean => GEAR.has(effect);

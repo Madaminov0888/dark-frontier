@@ -1,4 +1,6 @@
 import {
+  DUEL_PLAYERS,
+  fitsDuel,
   isGear,
   weaponRange,
   type Card,
@@ -29,6 +31,7 @@ export interface Step {
 }
 
 const ROLES: Record<number, readonly Role[]> = {
+  [DUEL_PLAYERS]: ['sheriff', 'renegade'],
   4: ['sheriff', 'renegade', 'outlaw', 'outlaw'],
   5: ['sheriff', 'renegade', 'outlaw', 'outlaw', 'deputy'],
   6: ['sheriff', 'renegade', 'outlaw', 'outlaw', 'outlaw', 'deputy'],
@@ -44,17 +47,37 @@ function shuffle<T>(items: readonly T[], random: Random): T[] {
   return out;
 }
 
-/** Deals roles, characters and hands, then opens the sheriff's turn. */
-export function createGame(rules: GameRules, playerCount: number, random: Random): Step {
+/**
+ * Deals roles, characters and hands, then opens the sheriff's turn. In a duel nobody has extra health,
+ * and whoever goes second holds 1 more card instead. `opener` is the seat that starts, if it is not
+ * left to chance.
+ */
+export function createGame(
+  rules: GameRules,
+  playerCount: number,
+  random: Random,
+  opener?: number,
+): Step {
   const roles = ROLES[playerCount];
-  if (!roles || playerCount < rules.minPlayers || playerCount > rules.maxPlayers)
+  const duel = playerCount === DUEL_PLAYERS;
+  if (!roles || (!duel && (playerCount < rules.minPlayers || playerCount > rules.maxPlayers)))
     throw new RuleError('bad_player_count');
 
-  const cards: Card[] = rules.deck.map((card, id) => ({ ...card, id }));
-  const cast = shuffle(rules.characters, random);
-  const players = shuffle(roles, random).map((role, seat): PlayerState => {
+  const cards: Card[] = rules.deck
+    .filter(({ effect }) => !duel || fitsDuel(effect))
+    .map((card, id) => ({ ...card, id }));
+  const cast = shuffle(
+    rules.characters.filter(({ effect }) => !duel || fitsDuel(effect)),
+    random,
+  );
+  const dealt = shuffle(roles, random);
+  if (opener !== undefined) {
+    dealt[dealt.indexOf('sheriff')] = must(dealt[opener], 'opener');
+    dealt[opener] = 'sheriff';
+  }
+  const players = dealt.map((role, seat): PlayerState => {
     const { effect, health } = must(cast[seat], 'character');
-    const hp = health + (role === 'sheriff' ? 1 : 0);
+    const hp = health + (role === 'sheriff' && !duel ? 1 : 0);
     return {
       seat,
       role,
@@ -87,7 +110,8 @@ export function createGame(rules: GameRules, playerCount: number, random: Random
     nextPendingId: 1,
     result: null,
   };
-  for (const p of players) p.hand = state.deck.splice(-p.hp);
+  for (const p of players)
+    p.hand = state.deck.splice(-(p.hp + (duel && p.role !== 'sheriff' ? 1 : 0)));
   const run = new Run(state, random);
   run.emit({ type: 'started' });
   run.startTurn(must(players.find((p) => p.role === 'sheriff')).seat);
@@ -103,6 +127,13 @@ export function applyAction(
 ): Step {
   const run = new Run(structuredClone(state), random);
   run.apply(seat, action);
+  return run.finish();
+}
+
+/** Puts a player out who gives up. In a duel that decides it. */
+export function concede(state: GameState, seat: number, random: Random): Step {
+  const run = new Run(structuredClone(state), random);
+  run.concede(seat);
   return run.finish();
 }
 
@@ -420,6 +451,14 @@ class Run {
   /** After an answer that may have put the player whose turn it is out of the game. */
   private resume(): void {
     if (!this.s.result && !playerAt(this.s, this.s.turn).alive) this.nextTurn();
+  }
+
+  concede(seat: number): void {
+    const p = playerAt(this.s, seat);
+    if (this.s.result || !p.alive) throw new RuleError('game_over');
+    this.s.pending = null;
+    this.eliminate(p, null);
+    this.resume();
   }
 
   // Actions

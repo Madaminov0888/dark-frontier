@@ -30,6 +30,12 @@ export function HowToPlay({ onBack }: { onBack: () => void }) {
           </li>
           <li>End your turn. You can keep as many cards as you have health.</li>
         </ol>
+        <h2 className="sub">A duel</h2>
+        <p>
+          Two players, and the last one standing wins. Nobody has extra health, and whoever goes
+          second starts with 1 more card. {cards.heal.name} and {cards.jail.name} stay out of the
+          deck. If you leave or miss 2 turns in a row, you lose the duel.
+        </p>
         <h2 className="sub">Distance</h2>
         <p>
           The arrows show turn order. The number on an arrow is your distance to that player. It

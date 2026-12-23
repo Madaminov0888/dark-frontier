@@ -1,4 +1,9 @@
-import { packIdSchema, type GameRules, type PackId } from '@dark-frontier/game-domain';
+import {
+  DUEL_PLAYERS,
+  packIdSchema,
+  type GameRules,
+  type PackId,
+} from '@dark-frontier/game-domain';
 import { basePack } from './base/pack';
 import { expansions, type Expansion } from './expansions';
 
@@ -9,8 +14,15 @@ export const inOrder = (packs: readonly PackId[]): PackId[] =>
 const chosen = (packs: readonly PackId[]): Expansion[] =>
   expansions.filter((e) => packs.includes(e.manifest.id));
 
-/** How few and how many can play with these expansions. A mode may narrow or widen this. */
-export function playerLimits(packs: readonly PackId[]): { min: number; max: number } {
+/**
+ * How few and how many can play with these expansions. A mode may narrow or widen this. A room with
+ * `seats` for a duel holds exactly 2, whatever the expansions say.
+ */
+export function playerLimits(
+  packs: readonly PackId[],
+  seats?: number,
+): { min: number; max: number } {
+  if (seats === DUEL_PLAYERS) return { min: DUEL_PLAYERS, max: DUEL_PLAYERS };
   const all = [basePack, ...chosen(packs)].map(({ manifest }) => manifest);
   return {
     min: Math.min(...all.map(({ minPlayers }) => minPlayers ?? Infinity)),
