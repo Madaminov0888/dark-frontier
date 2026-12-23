@@ -1,3 +1,4 @@
+import { engineSchema, stationSchema, type Engine, type Station } from '../content/train';
 import { goodsEffectSchema, type GoodsEffect } from '../content/goods';
 import { eventEffectSchema, type EventEffect } from '../content/events';
 import { powerIdSchema, type PowerId } from './actions';
@@ -26,6 +27,7 @@ export const fateTests = [
   'rhum',
   'bomb',
   'shoot_back',
+  'dining_car',
 ] as const;
 export type FateTest = (typeof fateTests)[number];
 
@@ -101,6 +103,13 @@ export type GameEvent =
   | { type: 'bombPassed'; from: number; to: number; card: Card }
   /** A card went back to the hand it was played from. */
   | { type: 'kept'; seat: number; card: Card }
+  /** The train moved. `seat` is null when it moved by itself. */
+  | { type: 'train'; seat: number | null; at: number }
+  /** It reached the end of the line. */
+  | { type: 'terminus'; engine: Engine }
+  | { type: 'boarded'; seat: number; card: Card; station: Station | null; target: number }
+  /** Two cards in play changed places. */
+  | { type: 'traded'; seat: number; other: number; gave: Card; got: Card }
   | { type: 'reshuffled' }
   | { type: 'ended'; side: Side };
 
@@ -112,6 +121,7 @@ const attack = z.enum([
   'ricochet',
   'barrage',
   'trick',
+  'train',
   'duel',
 ]);
 
@@ -203,6 +213,22 @@ export const viewEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('spent'), seat, card: cardSchema }),
   z.strictObject({ type: z.literal('bombPassed'), from: seat, to: seat, card: cardSchema }),
   z.strictObject({ type: z.literal('kept'), seat, card: cardSchema }),
+  z.strictObject({ type: z.literal('train'), seat: seat.nullable(), at: z.int() }),
+  z.strictObject({ type: z.literal('terminus'), engine: engineSchema }),
+  z.strictObject({
+    type: z.literal('boarded'),
+    seat,
+    card: cardSchema,
+    station: stationSchema.nullable(),
+    target: seat,
+  }),
+  z.strictObject({
+    type: z.literal('traded'),
+    seat,
+    other: seat,
+    gave: cardSchema,
+    got: cardSchema,
+  }),
   z.strictObject({ type: z.literal('reshuffled') }),
   z.strictObject({ type: z.literal('ended'), side: z.enum(sides) }),
 ]);

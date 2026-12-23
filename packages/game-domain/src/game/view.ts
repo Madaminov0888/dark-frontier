@@ -1,3 +1,4 @@
+import { engineSchema, stationSchema } from '../content/train';
 import { packIdSchema } from '../content/packs';
 import { z } from 'zod';
 import {
@@ -16,6 +17,12 @@ import { fateTests } from './events';
 import {
   abilitiesOf,
   answersFor,
+  anyBoarding,
+  canAdvance,
+  copiedBy,
+  effectOf,
+  faresFor,
+  maySpare,
   boostFor,
   anyPlay,
   orderedCard,
@@ -106,7 +113,7 @@ export const pendingViewSchema = z.strictObject({
     'toss',
   ]),
   attack: z
-    .enum(['shot', 'mass_shot', 'mass_shot_discard', 'ricochet', 'barrage', 'trick'])
+    .enum(['shot', 'mass_shot', 'mass_shot_discard', 'ricochet', 'barrage', 'trick', 'train'])
     .nullable(),
   /** What the target checks, or `null` for any other wait. */
   test: z.enum(fateTests).nullable(),
@@ -144,6 +151,19 @@ export const moveSchema = z.strictObject({
   /** What tokens can add: `max` times, or as many more seats. */
   boost: z.strictObject({ cost: z.int(), max: z.int(), seats: z.boolean() }).nullable(),
   tokens: z.int(),
+  /** The card it stands for, for the one that copies another. */
+  as: cardEffectSchema.nullable(),
+  /** Whether the viewer can leave one player out. */
+  spare: z.boolean(),
+});
+
+export const fareSchema = z.strictObject({
+  car: z.int(),
+  station: stationSchema.nullable(),
+  cards: z.int(),
+  from: z.array(cardId),
+  targets: z.array(seat).nullable(),
+  blocked: z.enum(blockReasons).nullable(),
 });
 
 export const powerSchema = z.strictObject({
@@ -211,6 +231,22 @@ export const gameViewSchema = z.strictObject({
   moves: z.array(moveSchema),
   /** Abilities the viewer can start now. */
   powers: z.array(powerSchema),
+  /** The train, or `null` without that expansion. */
+  train: z
+    .strictObject({
+      stations: z.array(stationSchema),
+      /** The station of the locomotive. Each railcar is one further behind. */
+      at: z.int(),
+      engine: engineSchema,
+      cars: z.array(cardSchema),
+      yardCount: z.int(),
+      moved: z.boolean(),
+      owes: z.boolean(),
+    })
+    .nullable(),
+  /** What each railcar costs the viewer now, in their own turn. */
+  fares: z.array(fareSchema),
+  canAdvance: z.boolean(),
   /** Goods on offer, or an empty list without that expansion. */
   market: z.array(goodsEffectSchema),
   /** Goods that somebody found and may use for free. */
@@ -310,10 +346,24 @@ export function viewFor(s: GameState, you: number | null): GameView {
         ? [...me.hand, ...me.gear.filter((id) => isUsable(cardOf(s, id).effect))].map((card) => ({
             card,
             ...moveFor(s, me, card),
+            as: copiedBy(s, card) === null ? null : effectOf(s, card),
+            spare: maySpare(s, me, cardOf(s, card).effect),
           }))
         : [],
     powers:
       me && s.turn === you && s.phase !== 'discard' && !w && !s.result ? powersFor(s, me) : [],
+    train: s.train && {
+      stations: s.train.stations,
+      at: s.train.at,
+      engine: s.train.engine,
+      cars: cards(s.train.cars),
+      yardCount: s.train.yard.length,
+      moved: s.train.moved,
+      owes: s.train.owes,
+    },
+    fares: me && s.turn === you && s.phase === 'play' && !w && !s.result ? faresFor(s, me) : [],
+    canAdvance:
+      me !== null && s.turn === you && s.phase === 'play' && !w && !s.result && canAdvance(s, me),
     market: s.market.slice(0, ON_OFFER),
     bargain: s.bargain,
     offers:
@@ -337,7 +387,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
       attack: underFire?.attack ?? null,
       test: w.kind === 'check' ? w.test : null,
       source:
-        underFire?.attack === 'barrage'
+        underFire?.attack === 'barrage' || underFire?.attack === 'train'
           ? null
           : (underFire?.source ?? (w.kind === 'duel' || w.kind === 'toss' ? w.source : null)),
       target: w.target,
@@ -345,17 +395,24 @@ export function viewFor(s: GameState, you: number | null): GameView {
       damage: underFire?.damage ?? 1,
       sure: underFire?.sure ?? false,
       by:
-        w.kind === 'toss'
-          ? w.why
-          : underFire?.attack === 'trick' && underFire.card !== null
-            ? cardOf(s, underFire.card).effect
-            : underFire?.attack === 'mass_shot_discard' && underFire.card !== null
+        w.kind === 'keep'
+          ? (w.why ?? null)
+          : w.kind === 'toss'
+            ? w.why
+            : underFire?.attack === 'trick' && underFire.card !== null
               ? cardOf(s, underFire.card).effect
-              : w.kind === 'choose' && w.why !== 'borrow'
-                ? w.why
-                : null,
+              : underFire?.attack === 'mass_shot_discard' && underFire.card !== null
+                ? cardOf(s, underFire.card).effect
+                : w.kind === 'choose' && w.why !== 'borrow'
+                  ? w.why
+                  : null,
       count: w.kind === 'toss' ? w.count : 0,
-      gear: w.kind === 'attack' ? (w.gear ?? null) : null,
+      gear:
+        w.kind === 'attack'
+          ? (w.gear ?? null)
+          : w.kind === 'toss' && w.why === 'train_robbery'
+            ? (w.cards[0] ?? null)
+            : null,
       victim:
         w.kind === 'strip' || (w.kind === 'choose' && w.why === 'dorothy_rage') ? w.victim : null,
       seats: w.kind === 'choose' ? w.seats : [],
@@ -411,6 +468,8 @@ export function timeoutAction(
       };
     const ordered = orderedCard(s, p);
     const forced = ordered === null ? null : anyPlay(s, p, ordered);
+    const ride = s.phase === 'play' && s.train?.owes ? anyBoarding(s, p) : null;
+    if (ride) return { seat, action: ride };
     if (s.phase === 'play' && forced) return { seat, action: forced };
     if (s.phase === 'play') return { seat, action: { type: 'endTurn' } };
     return {
@@ -443,11 +502,12 @@ export function timeoutAction(
     return {
       seat,
       action:
-        w.why === 'sip_along' || w.why === 'tokens_for_card'
+        w.why === 'sip_along' || w.why === 'tokens_for_card' || w.why === 'full_steam'
           ? { type: 'pass', pending: w.id }
           : { type: 'toss', pending: w.id, cards },
     };
   }
+  if (w.kind === 'keep' && w.why) return { seat, action: { type: 'pass', pending: w.id } };
   if (w.kind === 'draft' || w.kind === 'keep')
     return { seat, action: { type: 'pick', pending: w.id, card: must(w.cards[0]) } };
 

@@ -1,13 +1,16 @@
+import { isRailcar, type Station } from '../content/train';
 import {
   boostOf,
   chargeCost,
   extraCost,
   isBlue,
+  isBurden,
+  reachesMany,
+  isUsable,
   isCharged,
   MAX_LOAD,
   TOKENS,
   type Boost,
-  isDelayed,
   isGear,
   isPlaced,
   lootKind,
@@ -22,7 +25,15 @@ import { goods, NUGGETS, ON_OFFER, type GoodsEffect } from '../content/goods';
 import { eventPowers, type EventEffect } from '../content/events';
 import { modeOf } from '../modes';
 import type { GameAction, PowerId } from './actions';
-import { cardOf, living, playerAt, seatsAfter, type GameState, type PlayerState } from './state';
+import {
+  cardOf,
+  living,
+  playerAt,
+  seatsAfter,
+  type GameState,
+  type PlayerState,
+  must,
+} from './state';
 
 /** Questions about the state. Nothing here changes it. */
 
@@ -70,11 +81,12 @@ export function reachOf(s: GameState, p: PlayerState): number {
   return Math.max(1, ...p.gear.map((id) => weaponRange(cardOf(s, id).effect) ?? 0));
 }
 
-const FURTHER = ['mustang', 'hideout'] as const;
-const CLOSER = ['scope', 'binoculars'] as const;
+const FURTHER = ['mustang', 'hideout', 'observation_car'] as const;
+const CLOSER = ['scope', 'binoculars', 'observation_car'] as const;
 export const distanceEffects = [
   ...FURTHER,
   ...CLOSER,
+  'lumber_flatcar',
   'built_in_mustang',
   'built_in_scope',
 ] as const satisfies readonly (CardEffect | CharacterEffect)[];
@@ -96,6 +108,7 @@ export function distanceParts(s: GameState, from: number, to: number): DistanceP
   const b = playerAt(s, to);
   const further: DistanceEffect[] = FURTHER.filter((effect) => wears(s, b, effect));
   const closer: DistanceEffect[] = CLOSER.filter((effect) => wears(s, a, effect));
+  if (wears(s, a, 'lumber_flatcar')) further.push('lumber_flatcar');
   if (has(s, b, 'built_in_mustang')) further.push('built_in_mustang');
   if (has(s, a, 'built_in_scope')) closer.push('built_in_scope');
   const seats = isOn(s, 'ambush') ? 1 : Math.min(steps, ring.length - steps);
@@ -124,7 +137,7 @@ export function countsAs(
 }
 
 export const mayShootAgain = (s: GameState, p: PlayerState): boolean =>
-  s.shotsThisTurn < (isOn(s, 'shootout') ? 2 : 1) + s.extraShots ||
+  s.shotsThisTurn < (isOn(s, 'shootout') || wears(s, p, 'dragoon') ? 2 : 1) + s.extraShots ||
   modeOf(s).freeShots(p.role) ||
   has(s, p, 'unlimited_shots') ||
   wears(s, p, 'weapon_rapid');
@@ -215,6 +228,8 @@ export const blockReasons = [
   'event',
   'no_nuggets',
   'no_tokens',
+  'no_echo',
+  'encore',
 ] as const;
 export type BlockReason = (typeof blockReasons)[number];
 export interface Move {
@@ -235,19 +250,38 @@ export interface Move {
   tokens: number;
 }
 
+/** The card that a Money Bag stands for: the top of the discard pile, if it can be copied. */
+export function copiedBy(s: GameState, cardId: number): number | null {
+  const top = s.discard.at(-1);
+  if (cardOf(s, cardId).effect !== 'money_bag' || top === undefined) return null;
+  const { effect } = cardOf(s, top);
+  return isGear(effect) || effect === 'money_bag' || extraCost(effect) > 0 ? null : top;
+}
+/** What a card does now. Only one of them changes. */
+export const effectOf = (s: GameState, cardId: number): CardEffect =>
+  cardOf(s, copiedBy(s, cardId) ?? cardId).effect;
+
+/** Own gear that a player can give up for something. */
+const spareGear = (s: GameState, p: PlayerState): number[] =>
+  p.gear.filter((id) => !isBurden(cardOf(s, id).effect));
+
 /** What the player whose turn it is may do with one hand card, or with gear laid down earlier. */
 export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
   const { effect } = cardOf(s, cardId);
+  const copied = copiedBy(s, cardId);
+  if (copied !== null && p.hand.includes(cardId)) return { ...moveFor(s, p, copied), boost: null };
   const worn = p.gear.includes(cardId);
   const cost = worn ? 0 : extraCost(effect);
   const others = living(s).filter((o) => o.seat !== p.seat);
   const from =
     cost === 0
       ? []
-      : p.hand.filter(
-          (id) =>
-            id !== cardId && (effect !== 'aim' || countsAs(s, p, cardOf(s, id).effect, 'shot')),
-        );
+      : effect === 'switch'
+        ? spareGear(s, p)
+        : p.hand.filter(
+            (id) =>
+              id !== cardId && (effect !== 'aim' || countsAs(s, p, cardOf(s, id).effect, 'shot')),
+          );
   const make = (targets: number[] | null, blocked: BlockReason | null, range?: number): Move => ({
     targets,
     blocked: blocked ?? (from.length < cost ? 'no_cost' : null),
@@ -274,8 +308,7 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
   const holds = (o: PlayerState) => o.hand.length + o.gear.length > 0;
   const hurt = (o: PlayerState) => o.hp < o.maxHp && !o.ghost;
 
-  if (worn && ((!isDelayed(effect) && !isCharged(effect)) || p.fresh.includes(cardId)))
-    return free('fresh');
+  if (worn && (!isUsable(effect) || p.fresh.includes(cardId))) return free('fresh');
   if (worn && isSilenced(s, p)) return free('event');
   if (worn && tokensOf(s, p) < chargeCost(effect)) return free('no_tokens');
   if (isGear(effect) && !worn && isOn(s, 'judge')) return free('event');
@@ -292,7 +325,10 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
   if (isGear(effect) && !worn && !isPlaced(effect))
     return free(hasGear(s, p, effect) ? 'duplicate' : null);
   if (!worn && shoots) {
-    const move = aim((o) => !o.ghost, reachOf(s, p));
+    const move = aim(
+      (o) => !o.ghost && !(o.hand.length === 0 && wears(s, o, 'private_car')),
+      reachOf(s, p),
+    );
     return mayShootAgain(s, p) ? move : { ...move, blocked: 'shot_limit' };
   }
   const range = shotRange(effect);
@@ -309,6 +345,26 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
         return aim((o) => o.hand.length > 0);
       case 'whip':
         return aim((o) => o.gear.length > 0);
+      case 'baggage_car': {
+        // It is a Beer for its owner and a shot for anybody else.
+        const near = isOn(s, 'sermon') ? [] : (aim((o) => !o.ghost, reachOf(s, p)).targets ?? []);
+        const beer = hurt(p) && canHealInPlay(s) && !isOn(s, 'reverend');
+        const targets = [...(beer ? [p.seat] : []), ...near];
+        return make(targets, targets.length ? null : 'no_target', reachOf(s, p));
+      }
+      case 'cattle_truck':
+        return free(s.discard.length > 0 ? null : 'no_target');
+      case 'circus_wagon':
+        return free(others.some((o) => o.hand.length > 0) ? null : 'no_target');
+      case 'coal_hopper':
+        return aim((o) => o.gear.some((id) => isRailcar(cardOf(s, id).effect)));
+      case 'express_car':
+        return free(s.encore ? 'encore' : null);
+      case 'lounge_car':
+      case 'mail_car':
+        return aim((o) => !o.ghost);
+      case 'passenger_car':
+        return aim(holds);
       default:
     }
   if (stopsShot(effect) || effect === 'escape' || effect === 'saved') return free('response_only');
@@ -341,7 +397,24 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
       return free(others.some(holds) ? null : 'no_target');
     case 'arrow':
     case 'duel':
-      return aim((o) => !o.ghost);
+      return aim((o) => !o.ghost && !wears(s, o, 'prisoner_car'));
+    case 'cactus':
+      return free(hurt(p) ? null : 'full_health');
+    case 'money_bag':
+      return free('no_echo');
+    case 'switch':
+      return aim((o) => spareGear(s, o).length > 0);
+    case 'train_robbery': {
+      const move = aim((o) => !o.ghost && o.gear.length > 0);
+      if (isOn(s, 'sermon')) return free('event');
+      return mayShootAgain(s, p) ? move : { ...move, blocked: 'shot_limit' };
+    }
+    case 'most_wanted':
+      return free(others.some((o) => !o.ghost) ? null : 'no_target');
+    case 'full_steam':
+    case 'next_stop':
+    case 'water_tower':
+      return free(s.train ? null : 'no_target');
     case 'bomb':
       return make(
         living(s)
@@ -399,6 +472,8 @@ const PER_TURN: Partial<Record<PowerId, number>> = {
   take_token: 1,
   pay_shot: 1,
   four_tokens: 2,
+  double_advance: 1,
+  sleeper_car: 1,
 };
 export const PREACH_PRICE = 2;
 /** What some abilities cost, in nuggets. */
@@ -522,6 +597,7 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
     { ability: 'buy_top', ...free, targets: null },
     s.bargain !== null || s.market.length <= ON_OFFER ? 'used_up' : null,
   );
+  add({ ability: 'double_advance', ...free, targets: null }, s.train ? null : 'no_target');
   add({ ability: 'pay_shot', ...free, targets: near }, muted);
   add({ ability: 'card_for_tokens', cards: 1, from: p.hand, targets: null }, null);
   add(
@@ -639,7 +715,148 @@ export function answersFor(s: GameState, p: PlayerState): number[] {
       !p.fresh.includes(id) &&
       tokensOf(s, p) >= chargeCost(cardOf(s, id).effect),
   );
-  return isSilenced(s, p) ? hand : [...hand, ...worn];
+  if (isSilenced(s, p)) return hand;
+  // Two railcars turn any other gear of their owner into a dodge.
+  const shield = w.kind === 'attack' && as === 'dodge' && wears(s, p, 'caboose');
+  const berth =
+    (w.kind === 'attack' || w.kind === 'duel') && wears(s, p, 'sleeper_car') && !s.used.sleeper_car;
+  const thrown =
+    muted || bare || !(shield || berth)
+      ? []
+      : spareGear(s, p).filter((id) => {
+          const { effect } = cardOf(s, id);
+          return (
+            !worn.includes(id) &&
+            ((shield && effect !== 'caboose') || (berth && effect !== 'sleeper_car'))
+          );
+        });
+  return [...hand, ...passes(s, p).filter((id) => !hand.includes(id)), ...worn, ...thrown];
+}
+
+/** Players who can be shot at instead of `p`, for the character who sends shots on. */
+export const passTargets = (s: GameState, p: PlayerState): number[] => {
+  const w = s.pending;
+  if (w?.kind !== 'attack' || w.bang !== true || w.card === null || w.sure || w.bare) return [];
+  if (!has(s, p, 'pass_shot')) return [];
+  return seatsAfter(s, p.seat).filter(
+    (seat) => seat !== w.source && !playerAt(s, seat).ghost && distance(s, p.seat, seat) === 1,
+  );
+};
+/** Hand cards of the shot's own suit send it on. */
+function passes(s: GameState, p: PlayerState): number[] {
+  const w = s.pending;
+  if (w?.kind !== 'attack' || w.card === null || passTargets(s, p).length === 0) return [];
+  const suit = suitOf(s, w.card);
+  return p.hand.filter((id) => suitOf(s, id) === suit);
+}
+
+/** Taking one of the railcars behind the locomotive. */
+export interface Fare {
+  /** Its place, counted from the locomotive. */
+  car: number;
+  /** `null` while no station is next to it. */
+  station: Station | null;
+  /** How many cards it costs, and which of the player's cards will do. */
+  cards: number;
+  from: number[];
+  /** Railcars that are put in front of any player. */
+  targets: number[] | null;
+  blocked: BlockReason | null;
+}
+
+const paysAt = (s: GameState, station: Station, id: number): boolean => {
+  const { effect, rank } = cardOf(s, id);
+  const suit = suitOf(s, id);
+  if (station !== 'deathwood' && station !== 'virginia_town' && isRailcar(effect)) return false;
+  switch (station) {
+    case 'boom_town':
+      return effect === 'shot';
+    case 'catico':
+      return effect === 'force_discard' || effect === 'steal_near';
+    case 'creepy_creek':
+      return suit === 'S';
+    case 'crowns_hole':
+      return effect === 'heal';
+    case 'deathwood':
+      return isBlue(effect);
+    case 'dodgeville':
+      return effect === 'dodge';
+    case 'fort_wroth':
+      return rank >= 10;
+    case 'frisco':
+      return suit === 'C';
+    case 'miners_oath':
+      return suit === 'D';
+    case 'san_tafe':
+      return suit === 'H';
+    case 'yooma':
+      return rank <= 9;
+    case 'virginia_town':
+      return true;
+    case 'tombrock':
+      return false;
+  }
+};
+
+/** What each railcar costs the player whose turn it is. `ahead` looks at the next stop. */
+export function faresFor(s: GameState, p: PlayerState, ahead = 0): Fare[] {
+  const { train } = s;
+  if (!train) return [];
+  const rides = train.taken < 1 || train.free || has(s, p, 'many_cars');
+  return train.cars.map((id, car): Fare => {
+    const station = train.stations[train.at + ahead - 1 - car] ?? null;
+    const { effect } = cardOf(s, id);
+    const free = train.free || (train.taken === 0 && has(s, p, 'free_ride'));
+    const cards =
+      free || station === null || station === 'tombrock' ? 0 : station === 'virginia_town' ? 2 : 1;
+    const from =
+      cards === 0 || station === null
+        ? []
+        : [...p.hand, ...spareGear(s, p)].filter((c) => paysAt(s, station, c));
+    const targets =
+      effect === 'lumber_flatcar'
+        ? living(s).map((o) => o.seat)
+        : effect === 'ghost_car'
+          ? s.players.filter((o) => o.role !== modeOf(s).leader && !o.ghost).map((o) => o.seat)
+          : null;
+    return {
+      car,
+      station,
+      cards,
+      from,
+      targets,
+      blocked: !rides
+        ? 'used_up'
+        : station === null && !train.free
+          ? 'no_target'
+          : station === 'tombrock' && !free && (p.hp <= 1 || p.ghost)
+            ? 'last_health'
+            : from.length < cards
+              ? 'no_cost'
+              : null,
+    };
+  });
+}
+
+/** Whether the player may move the train now: once a turn, before taking a railcar they can pay. */
+export function canAdvance(s: GameState, p: PlayerState): boolean {
+  const { train } = s;
+  if (!train || train.moved || train.free || (train.taken > 0 && !has(s, p, 'many_cars')))
+    return false;
+  // At the end of the line there is a new train, and nobody owes anything for the old one.
+  return train.at + 1 >= train.stations.length || faresFor(s, p, 1).some((f) => !f.blocked);
+}
+
+/** A way to take a railcar when somebody has to, or `null`. */
+export function anyBoarding(s: GameState, p: PlayerState): GameAction | null {
+  const fare = faresFor(s, p).find((f) => !f.blocked);
+  if (!fare) return null;
+  return {
+    type: 'board',
+    car: fare.car,
+    cards: fare.from.slice(0, fare.cards),
+    ...(fare.targets && { target: must(fare.targets[0]) }),
+  };
 }
 
 /** Hand cards that keep whoever is in danger from losing 1 health. Anybody may use them. */
@@ -782,11 +999,14 @@ export function anyPlay(s: GameState, p: PlayerState, id: number): GameAction | 
   const seat = move.targets?.[0];
   const target = seat === undefined ? null : playerAt(s, seat);
   const cost = move.cost > 0 ? move.from[0] : undefined;
+  const gear = target?.gear.filter(
+    (g) => effectOf(s, id) !== 'switch' || !isBurden(cardOf(s, g).effect),
+  );
   return {
     type: 'play',
     card: id,
     ...(target && { target: target.seat }),
-    ...(target && move.loot && { pick: target.gear[0] ?? ('hand' as const) }),
+    ...(target && move.loot && { pick: gear?.[0] ?? ('hand' as const) }),
     ...(cost !== undefined && { cost }),
   };
 }
@@ -796,3 +1016,11 @@ export const orderedCard = (s: GameState, p: PlayerState): number | null =>
   s.mustPlay !== null && p.hand.includes(s.mustPlay) && !moveFor(s, p, s.mustPlay).blocked
     ? s.mustPlay
     : null;
+
+/** Whether a card that takes gear may take this one. One railcar only sends other railcars away. */
+export const canLoot = (effect: CardEffect, gear: CardEffect): boolean =>
+  effect === 'coal_hopper' ? isRailcar(gear) : effect !== 'switch' || !isBurden(gear);
+
+/** Whether a player can leave somebody out of a card that is for many. */
+export const maySpare = (s: GameState, p: PlayerState, effect: CardEffect): boolean =>
+  has(s, p, 'spare_one') && reachesMany(effect);

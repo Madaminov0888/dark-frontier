@@ -9,6 +9,8 @@ import {
   gameActionSchema,
   gameViewSchema,
   goodsEffectSchema,
+  isRailcar,
+  must,
   nuggetsLeft,
   tokensLeft,
   timeoutAction,
@@ -33,17 +35,29 @@ function seeded(seed: number): () => number {
   };
 }
 
-function check(s: GameState): void {
+/** Every card is in exactly one place. */
+export function checkCards(s: GameState): void {
   const w = s.pending;
-  const held = w && 'cards' in w ? w.cards : [];
+  // A robbed card still lies in front of its owner.
+  const held =
+    w && 'cards' in w && !(w.kind === 'toss' && w.why === 'train_robbery') ? w.cards : [];
   const all = [
     ...s.deck,
     ...s.discard,
+    ...(s.train ? [...s.train.cars, ...s.train.yard] : []),
     ...held,
     ...s.players.flatMap((p) => [...p.hand, ...p.gear]),
   ];
   if (all.length !== s.cards.length || new Set(all).size !== all.length)
     throw new Error('Cards were lost or copied');
+}
+
+function check(s: GameState): void {
+  const w = s.pending;
+  checkCards(s);
+  const cars = (ids: number[]) => ids.some((id) => isRailcar(must(s.cards[id]).effect));
+  if (cars(s.deck) || cars(s.discard) || s.players.some((p) => cars(p.hand)))
+    throw new Error('A railcar is where it cannot be');
   const owned = s.players.flatMap((p) => p.goods);
   if (s.packs.includes('gold-rush') && s.market.length + owned.length + (s.bargain ? 1 : 0) !== 24)
     throw new Error('Goods were lost or copied');
@@ -85,11 +99,20 @@ function walk(s: GameState, from: number, to: number): number {
   const count = (seat: number, what: string) => {
     const p = s.players[seat];
     const silent = s.event === 'lasso' || (seat !== s.turn && able(s, s.turn, 'silence_gear'));
-    const kinds = what === 'mustang' ? ['mustang', 'hideout'] : ['scope', 'binoculars'];
+    const kinds =
+      what === 'mustang'
+        ? ['mustang', 'hideout', 'observation_car']
+        : ['scope', 'binoculars', 'observation_car'];
     const worn = p?.gear.filter((id) => kinds.includes(s.cards[id]?.effect ?? '')).length ?? 0;
     return (silent ? 0 : worn) + (able(s, seat, `built_in_${what}`) ? 1 : 0);
   };
   if (s.tower && from === s.turn) return 1;
+  const far =
+    s.event !== 'lasso' &&
+    !(from !== s.turn && able(s, s.turn, 'silence_gear')) &&
+    s.players[from]?.gear.some((id) => s.cards[id]?.effect === 'lumber_flatcar')
+      ? 1
+      : 0;
   const steps = [1, -1].map((way) => {
     let seat = from;
     let taken = 0;
@@ -100,7 +123,7 @@ function walk(s: GameState, from: number, to: number): number {
     } while (seat !== to);
     return s.event === 'ambush' ? 1 : taken;
   });
-  return Math.max(1, Math.min(...steps) + count(to, 'mustang') - count(from, 'scope'));
+  return Math.max(1, Math.min(...steps) + count(to, 'mustang') + far - count(from, 'scope'));
 }
 
 /** How far the weapon in front of a player shoots. Without one it is 1. */
@@ -115,6 +138,7 @@ function weapon(s: GameState, seat: number): number {
     buntline: 2,
     thunderer: 3,
     big_fifty: 5,
+    dragoon: 3,
   };
   return Math.max(
     1,
@@ -159,6 +183,13 @@ function checkTargets(s: GameState, seat: number): void {
           !(able(s, p.seat, 'ignore_diamonds') || p.goods.includes('calumet')),
       )
       .filter((p) => (s.cards[move.card]?.rank ?? 0) < 11 || !able(s, p.seat, 'ignore_high'))
+      .filter(
+        (p) =>
+          p.hand.length > 0 ||
+          s.event === 'lasso' ||
+          able(s, seat, 'silence_gear') ||
+          !p.gear.some((id) => s.cards[id]?.effect === 'private_car'),
+      )
       .map((p) => p.seat);
     expect(move.targets).toEqual(near);
   }
@@ -198,7 +229,7 @@ export function match(
     check(state);
     for (const { type, ...event } of step.events) {
       if (
-        (type === 'played' || type === 'equipped' || type === 'saved') &&
+        (type === 'boarded' || type === 'played' || type === 'equipped' || type === 'saved') &&
         'card' in event &&
         event.card
       )
@@ -243,10 +274,12 @@ export function expectAllSeen(): void {
     'duck',
     'crate',
     'tumbleweed',
+    'evaded',
   ];
   const unseen = expansions
     .flatMap((e): string[] => [
       ...e.deck.map((card) => card.effect),
+      ...(e.railcars ?? []),
       ...(e.events ? [...e.events.cards, e.events.last, ...eventPowers] : []),
     ])
     .concat(goodsEffectSchema.options.map((effect) => `goods ${effect}`))

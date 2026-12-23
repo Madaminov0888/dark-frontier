@@ -1,5 +1,6 @@
 import type { Card, CharacterEffect, Role } from '../content/effects';
 import type { GoodsEffect } from '../content/goods';
+import type { Engine, Station } from '../content/train';
 import type { EventEffect } from '../content/events';
 import type { ModeId } from '../modes/mode';
 import type { PowerId } from './actions';
@@ -15,7 +16,9 @@ export type AttackKind =
   /** Shots from nowhere, one for each hand card. */
   | 'barrage'
   /** A card that takes or removes a card. */
-  | 'trick';
+  | 'trick'
+  /** Bullets from the train. Nobody fired them, so each player is their own source. */
+  | 'train';
 
 /** What an attack is like, besides whom it hits. */
 export interface Force {
@@ -45,7 +48,14 @@ export type TossReason =
   /** The card is worth a nugget. */
   | 'card_for_nugget'
   /** Pay tokens for a card. Nothing is thrown away. */
-  | 'tokens_for_card';
+  | 'tokens_for_card'
+  /** The card goes to `source`. */
+  | 'mail_car'
+  | 'circus_wagon'
+  /** Give up the gear card in `cards`, or be shot at. */
+  | 'train_robbery'
+  /** Whether the locomotive does its work twice or not at all. */
+  | 'full_steam';
 export interface Toss {
   why: TossReason;
   source: number;
@@ -57,8 +67,23 @@ export interface Toss {
 
 /** What still has to happen once nobody has to answer anything. */
 export type Task =
-  | { do: 'shoot'; source: number; target: number; card: number | null; bang?: boolean }
+  | {
+      do: 'shoot';
+      source: number;
+      target: number;
+      card: number | null;
+      bang?: boolean;
+      /** Somebody else sent it on, so it says nothing about the shooter's side. */
+      passed?: boolean;
+    }
   | ({ do: 'toss' } & Toss)
+  | { do: 'draw'; seat: number }
+  /** One character may swap hand cards. */
+  | { do: 'swap'; seat: number }
+  /** What the locomotive does at the end of the line. */
+  | { do: 'engine'; engine: Engine }
+  /** The start of a turn goes on. */
+  | { do: 'open'; seat: number; from: TurnStep }
   /** Ends the turn of this seat, if it is still theirs. */
   | { do: 'end'; seat: number };
 
@@ -100,6 +125,7 @@ export interface PlayerState {
 /** What a turn goes through before its player draws, in this order. */
 export const TURN_STEPS = [
   'reveal',
+  'train',
   'event',
   'borrow',
   'night',
@@ -107,6 +133,8 @@ export const TURN_STEPS = [
   'bomb',
   'jail',
   'rattlesnake',
+  'dining_car',
+  'map',
   'tribute',
 ] as const;
 export type TurnStep = (typeof TURN_STEPS)[number];
@@ -146,6 +174,15 @@ export type Pending =
       victim: number;
       card: number;
     }
+  /** The target chooses who is shot at instead of them. */
+  | {
+      kind: 'choose';
+      id: number;
+      target: number;
+      seats: number[];
+      why: 'pass_shot';
+      shot: Extract<Task, { do: 'shoot' }>;
+    }
   /** The target chooses what `victim` discards. */
   | {
       kind: 'strip';
@@ -155,7 +192,8 @@ export type Pending =
       queue: number[];
       card: number | null;
     }
-  | { kind: 'keep'; id: number; target: number; cards: number[] }
+  /** The target puts one card back. With `why` they may discard one instead, and both are the next. */
+  | { kind: 'keep'; id: number; target: number; cards: number[]; why?: 'map' }
   | {
       kind: 'dying';
       id: number;
@@ -171,7 +209,7 @@ export type Pending =
       kind: 'check';
       id: number;
       target: number;
-      test: 'dynamite' | 'jail' | 'rattlesnake' | 'vendetta' | 'red_again' | 'bomb';
+      test: 'dynamite' | 'jail' | 'rattlesnake' | 'vendetta' | 'red_again' | 'bomb' | 'dining_car';
     }
   | (Force & {
       kind: 'check';
@@ -204,6 +242,27 @@ export type Side = (typeof sides)[number];
 export interface GameResult {
   side: Side;
   winners: number[];
+}
+
+export interface TrainState {
+  /** The line, from the first station to the last. */
+  stations: Station[];
+  /** The locomotive stands at this station. Each railcar is one station further behind. */
+  at: number;
+  engine: Engine;
+  /** Railcars behind the locomotive, the nearest first, and those still to come. */
+  cars: number[];
+  yard: number[];
+  /** The last round in which the train moved by itself. */
+  round: number;
+  /** The player moved it this turn. */
+  moved: boolean;
+  /** They have to take a railcar now. */
+  owes: boolean;
+  /** Railcars taken this turn. */
+  taken: number;
+  /** The next one costs nothing and does not count. */
+  free: boolean;
 }
 
 export interface GameState {
@@ -242,6 +301,8 @@ export interface GameState {
   extraShots: number;
   /** The next card sees everybody at distance 1. */
   tower: boolean;
+  /** The train, in the expansion that has one. */
+  train: TrainState | null;
   /** Goods for sale, the ones on offer first. Empty without that expansion. */
   market: GoodsEffect[];
   /** Goods that one character found and may use for free this turn. */

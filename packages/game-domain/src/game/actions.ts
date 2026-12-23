@@ -38,6 +38,8 @@ export const gameActionSchema = z.discriminatedUnion('type', [
     boost: z.int().min(1).max(3).optional(),
     /** More targets, each for tokens. */
     also: z.array(seat).max(7).optional(),
+    /** Somebody a card for many players leaves out. */
+    spare: seat.optional(),
   }),
   /** Use up gear that was laid down on an earlier turn. */
   z.strictObject({
@@ -101,6 +103,15 @@ export const gameActionSchema = z.discriminatedUnion('type', [
     target: seat.optional(),
     pick: z.union([z.literal('hand'), card]).optional(),
   }),
+  /** Move the train one station on. */
+  z.strictObject({ type: z.literal('advance') }),
+  /** Take a railcar, counted from the locomotive, and pay what its station asks for. */
+  z.strictObject({
+    type: z.literal('board'),
+    car: z.int().min(0).max(2),
+    cards: z.array(card).max(2),
+    target: seat.optional(),
+  }),
   /** Discard a healing card for a nugget. */
   z.strictObject({ type: z.literal('sell'), card }),
   /** Pay to discard goods that lie in front of somebody else. */
@@ -124,6 +135,8 @@ export type RuleErrorCode =
   | 'cannot_play'
   | 'cannot_answer'
   | 'must_play'
+  /** The train was moved, so a railcar has to be taken. */
+  | 'must_board'
   | 'bad_player_count';
 
 /** The action is not allowed. The state is unchanged. */

@@ -1,6 +1,8 @@
 import type { Card, CardEffect, CharacterEffect } from '../content/effects';
+import { canLoot } from '../game/rules';
 import {
   isBlue,
+  isBurden,
   isCharged,
   isDelayed,
   shotRange,
@@ -156,8 +158,10 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     const at = (p: PlayerView | undefined, value: number) => {
       if (p) offer(value - price, { type, card: card.id, target: p.seat, ...pay });
     };
+    const friend = friends[0];
+    const kept = move.spare && !worn && friend ? { spare: friend.seat } : {};
     const play = (value: number) => {
-      offer(value - price, { type, card: card.id, ...pay });
+      offer(value - price, { type, card: card.id, ...pay, ...kept });
     };
     if (worn && isCharged(card.effect)) {
       // The last tokens stay on weapons and on what stops shots.
@@ -204,12 +208,81 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       play(15);
       continue;
     }
-    if (shotRange(card.effect) !== undefined) {
+    const effect = move.as ?? card.effect;
+    if (shotRange(effect) !== undefined) {
       at(target, 9);
       continue;
     }
 
-    switch (card.effect) {
+    switch (effect) {
+      case 'map':
+      case 'refund':
+      case 'strongbox':
+        play(15);
+        break;
+      case 'dragoon':
+        play(reach <= 3 && !hasRapid(me) && !me.gear.includes(card) ? 15 : 0);
+        break;
+      case 'cactus':
+        play(me.hp < me.maxHp ? (me.hp <= 2 ? 14 : 5) : 0);
+        break;
+      case 'full_steam':
+        play(6);
+        break;
+      case 'next_stop':
+        play(18);
+        break;
+      case 'water_tower':
+        play(16);
+        break;
+      case 'most_wanted':
+        play(friends.length * 2 >= others.length ? 0 : 8);
+        break;
+      case 'train_robbery':
+        at(target, 7.5);
+        break;
+      case 'switch': {
+        const mine = me.gear.find((c) => move.from.includes(c.id));
+        const rich = foes.find(
+          (p) => move.targets?.includes(p.seat) && p.gear.some((c) => canLoot(effect, c.effect)),
+        );
+        const theirs = rich?.gear.find((c) => canLoot(effect, c.effect));
+        if (mine && rich && theirs && theirs.effect !== mine.effect && random() < 0.5)
+          offer(6, {
+            type: 'play',
+            card: card.id,
+            target: rich.seat,
+            pick: theirs.id,
+            cost: mine.id,
+          });
+        break;
+      }
+      case 'baggage_car':
+        if (me.hp <= 2 && move.targets?.includes(me.seat)) at(me, 14);
+        else if (me.hp > 2) at(target, 7);
+        break;
+      case 'cattle_truck':
+        play(9);
+        break;
+      case 'circus_wagon':
+        play(friends.length * 2 >= others.length ? 0 : 9);
+        break;
+      case 'express_car':
+        play(view.hand.length <= 1 ? 6 : 0);
+        break;
+      case 'lounge_car':
+      case 'mail_car':
+        at(friends.find((p) => move.targets?.includes(p.seat)) ?? target, 12);
+        break;
+      case 'coal_hopper':
+      case 'passenger_car': {
+        const gear = target?.gear.find(
+          (c) => worthTaking(c) && canLoot(effect, c.effect) && !isBurden(c.effect),
+        );
+        const pick = gear?.id ?? (effect === 'passenger_car' && target?.handCount ? 'hand' : null);
+        if (target && pick !== null) offer(12, { type, card: card.id, target: target.seat, pick });
+        break;
+      }
       case 'arrow':
         at(target, 9);
         break;
@@ -391,6 +464,7 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       if (foe) use(9, foe.seat);
     }
     if (ability === 'buy_card' || ability === 'gold_pan') use(me.nuggets > 1 ? 8 : 3);
+    if (ability === 'double_advance') use(random() < 0.6 ? 3 : 0);
     if (ability === 'buy_top') use(5);
     if (ability === 'buy_shot') {
       const foe = foes.find((p) => targets?.includes(p.seat));
@@ -426,6 +500,31 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       if (foe && view.hand.length > 2) use(9, foe.seat);
     }
   }
+  for (const fare of view.fares) {
+    const car = view.train?.cars[fare.car];
+    if (fare.blocked || !car) continue;
+    const mine = [...view.hand, ...me.gear]
+      .filter((c) => fare.from.includes(c.id))
+      .sort((x, y) => keepValue(x, me) - keepValue(y, me))
+      .slice(0, fare.cards);
+    const price = mine.reduce((sum, c) => sum + Math.max(1, keepValue(c, me)), 0);
+    const hurts = fare.station === 'tombrock' && fare.cards === 0 ? 3 : 0;
+    // One that does harm goes to an enemy, and the one that keeps a ghost goes to a friend.
+    const who =
+      car.effect === 'ghost_car'
+        ? (friends.find((p) => fare.targets?.includes(p.seat)) ??
+          (fare.targets?.includes(me.seat) ? me : view.players[fare.targets?.[0] ?? -1]))
+        : foes.find((p) => fare.targets?.includes(p.seat));
+    const target = who?.seat ?? fare.targets?.[0];
+    if (fare.targets && target === undefined) continue;
+    offer(view.train?.owes ? 100 - price - hurts : 7 - price - hurts, {
+      type: 'board',
+      car: fare.car,
+      cards: mine.map((c) => c.id),
+      ...(fare.targets && target !== undefined && { target }),
+    });
+  }
+  if (view.canAdvance && random() < 0.4) offer(2, { type: 'advance' });
   for (const { slot, goods: effect, price, ways, blocked } of view.offers) {
     if (blocked) continue;
     const buy = (value: number, as: CardEffect | null = null, who?: PlayerView) => {
@@ -526,7 +625,11 @@ function respond(view: GameView, random: Random): GameAction {
     const dull = [...view.hand].sort((x, y) => keepValue(x, me) - keepValue(y, me));
     const price = dull.slice(0, w.count).reduce((sum, c) => sum + keepValue(c, me), 0);
     const keeps =
-      w.by === 'sip_along' ? me.hp > 2 && price > 3 : w.by === 'bandidos' && me.hp > 2 && price > 6;
+      (w.by === 'train_robbery' && me.hp > 2 && random() < 0.5) ||
+      (w.by === 'full_steam' && me.hp <= 2) ||
+      (w.by === 'sip_along'
+        ? me.hp > 2 && price > 3
+        : w.by === 'bandidos' && me.hp > 2 && price > 6);
     return keeps
       ? { type: 'pass', pending: w.id }
       : { type: 'toss', pending: w.id, cards: dull.slice(0, w.count).map((c) => c.id) };
@@ -558,6 +661,12 @@ function respond(view: GameView, random: Random): GameAction {
   if (w.kind === 'swap') {
     const dull = view.hand.filter((c) => keepValue(c, me) < 3).map((c) => c.id);
     return { type: 'swap', pending: w.id, cards: dull };
+  }
+  if (w.kind === 'keep' && w.by === 'map') {
+    const dull = w.cards.find((c) => draftValue(c, me) < 5);
+    return dull && random() < 0.7
+      ? { type: 'pick', pending: w.id, card: dull.id }
+      : { type: 'pass', pending: w.id };
   }
   if (w.kind === 'draft' || w.kind === 'keep') {
     const ranked = [...w.cards].sort((a, b) => draftValue(b, me) - draftValue(a, me));

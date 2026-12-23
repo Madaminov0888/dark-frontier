@@ -12,6 +12,8 @@ export interface Expansion {
   /** What the lobby says it adds, in a few words. */
   adds: string;
   deck: readonly Omit<Card, 'id'>[];
+  /** Railcars, if the expansion has a train. */
+  railcars?: GameRules['railcars'];
   characters: GameRules['characters'];
   /** Event cards, if the expansion has a deck of them. */
   events?: EventDeck;

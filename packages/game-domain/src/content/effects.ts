@@ -87,6 +87,15 @@ export const characterEffectSchema = z.enum([
   'pay_shot',
   'ignore_high',
   'four_tokens',
+  // The Great Train Robbery
+  'many_cars',
+  'pass_shot',
+  'draw_at_end',
+  'draw_at_terminus',
+  'free_ride',
+  'swap_at_terminus',
+  'spare_one',
+  'double_advance',
   // Two characters of our own.
   'draw_when_stopped',
   'draw_for_fallen',
@@ -178,6 +187,37 @@ export const cardEffectSchema = z.enum([
   'buntline',
   'double_barrel',
   'thunderer',
+  // The Great Train Robbery, first the cards and then the railcars
+  'map',
+  'refund',
+  'strongbox',
+  'dragoon',
+  'cactus',
+  'evaded',
+  'full_steam',
+  'knife_revolver',
+  'money_bag',
+  'most_wanted',
+  'next_stop',
+  'switch',
+  'train_robbery',
+  'water_tower',
+  'baggage_car',
+  'caboose',
+  'cattle_truck',
+  'circus_wagon',
+  'coal_hopper',
+  'dining_car',
+  'express_car',
+  'ghost_car',
+  'lounge_car',
+  'lumber_flatcar',
+  'mail_car',
+  'observation_car',
+  'passenger_car',
+  'prisoner_car',
+  'private_car',
+  'sleeper_car',
 ]);
 export type CardEffect = z.infer<typeof cardEffectSchema>;
 
@@ -205,6 +245,8 @@ export interface GameRules {
   readonly maxPlayers: number;
   readonly characters: readonly { effect: CharacterEffect; health: number }[];
   readonly deck: readonly Omit<Card, 'id'>[];
+  /** Railcars never go into the deck. They wait behind a locomotive. */
+  readonly railcars?: readonly CardEffect[];
   /** Event cards, one deck for each expansion that has them. */
   readonly events?: readonly EventDeck[];
 }
@@ -221,6 +263,7 @@ const WEAPON_RANGE: Partial<Record<CardEffect, number>> = {
   buntline: 2,
   thunderer: 3,
   big_fifty: 5,
+  dragoon: 3,
 };
 export const weaponRange = (effect: CardEffect): number | undefined => WEAPON_RANGE[effect];
 
@@ -260,8 +303,18 @@ const CHARGED: Partial<Record<CardEffect, number>> = {
 };
 export const isCharged = (effect: CardEffect): boolean => CHARGED[effect] !== undefined;
 export const chargeCost = (effect: CardEffect): number => CHARGED[effect] ?? 0;
-/** Charged gear that a player uses by choice in their own turn. The rest works when it is needed. */
+/** Loaded gear and railcars that a player uses by choice in their own turn. The rest works when it is needed. */
 const STARTED: ReadonlySet<CardEffect> = new Set([
+  // Railcars that are used up.
+  'baggage_car',
+  'cattle_truck',
+  'circus_wagon',
+  'coal_hopper',
+  'express_car',
+  'lounge_car',
+  'mail_car',
+  'passenger_car',
+
   'ace_up_sleeve',
   'bandolier',
   'beer_keg',
@@ -314,6 +367,26 @@ const GEAR: ReadonlySet<CardEffect> = new Set([
   'lemat',
   'rattlesnake',
   'shotgun',
+  'map',
+  'refund',
+  'strongbox',
+  'dragoon',
+  'baggage_car',
+  'caboose',
+  'cattle_truck',
+  'circus_wagon',
+  'coal_hopper',
+  'dining_car',
+  'express_car',
+  'ghost_car',
+  'lounge_car',
+  'lumber_flatcar',
+  'mail_car',
+  'observation_car',
+  'passenger_car',
+  'prisoner_car',
+  'private_car',
+  'sleeper_car',
   ...DELAYED,
   ...(Object.keys(CHARGED) as CardEffect[]),
 ]);
@@ -336,6 +409,9 @@ const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
   'sip_along',
   'big_body',
   'draw_bare',
+  'ghost_car',
+  'pass_shot',
+  'spare_one',
 ]);
 export const fitsDuel = (effect: CardEffect | CharacterEffect): boolean =>
   !NOT_IN_DUELS.has(effect);
@@ -358,6 +434,7 @@ const SHOOTS: Partial<Record<CardEffect, number | 'reach'>> = {
   pepperbox: 'reach',
   flintlock: 'reach',
   quick_shot: 'reach',
+  knife_revolver: 'reach',
   springfield: Infinity,
   buffalo_rifle: Infinity,
 };
@@ -373,6 +450,8 @@ const STOPS: ReadonlySet<CardEffect> = new Set([
   'ten_gallon_hat',
   'duck',
   'crate',
+  'evaded',
+  'baggage_car',
 ]);
 /** Cards that stop a shot. */
 export const stopsShot = (effect: CardEffect): boolean => STOPS.has(effect);
@@ -384,6 +463,7 @@ const EXTRA_COST: ReadonlySet<CardEffect> = new Set([
   'tequila',
   'whisky',
   'aim',
+  'switch',
 ]);
 /** Cards that are only played by discarding another hand card with them. */
 export const extraCost = (effect: CardEffect): number => (EXTRA_COST.has(effect) ? 1 : 0);
@@ -396,15 +476,45 @@ export const isPlaced = (effect: CardEffect): boolean =>
   effect === 'ghost' ||
   effect === 'bomb';
 
+/** Gear that others put there, or that only does harm. It cannot be used to pay for something. */
+export const isBurden = (effect: CardEffect): boolean =>
+  isPlaced(effect) ||
+  effect === 'dynamite' ||
+  effect === 'ghost_car' ||
+  effect === 'lumber_flatcar';
+
+/** Cards that reach several players, where one character can leave somebody out. */
+const REACHES_MANY: ReadonlySet<CardEffect> = new Set([
+  'mass_shot',
+  'mass_shot_discard',
+  'mass_heal',
+  'shared_draft',
+  'brawl',
+  'bandidos',
+  'poker',
+  'tornado',
+  'rust',
+  'most_wanted',
+]);
+export const reachesMany = (effect: CardEffect): boolean => REACHES_MANY.has(effect);
+
 /** Cards that also draw one for their user. */
 export const drawsOne = (effect: CardEffect): boolean =>
   effect === 'dodge_draw' || effect === 'bible' || effect === 'derringer';
 
 /** Cards that only discard what lies in play. */
-export const takesGear = (effect: CardEffect): boolean => effect === 'scout' || effect === 'whip';
+export const takesGear = (effect: CardEffect): boolean =>
+  effect === 'scout' || effect === 'whip' || effect === 'coal_hopper' || effect === 'switch';
 
 /** Cards that take or remove a card, so the player has to say which. */
 export function lootKind(effect: CardEffect): 'take' | 'remove' | null {
-  if (effect === 'steal_near' || effect === 'rag_time' || effect === 'conestoga') return 'take';
+  if (
+    effect === 'steal_near' ||
+    effect === 'rag_time' ||
+    effect === 'conestoga' ||
+    effect === 'passenger_car' ||
+    effect === 'switch'
+  )
+    return 'take';
   return effect === 'force_discard' || effect === 'can_can' || takesGear(effect) ? 'remove' : null;
 }

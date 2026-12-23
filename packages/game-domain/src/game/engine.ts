@@ -1,4 +1,12 @@
 import {
+  CARS,
+  isRailcar,
+  MIN_STATIONS,
+  stationSchema,
+  type Engine,
+  type Station,
+} from '../content/train';
+import {
   baseAbilities,
   drawsOne,
   extraCost,
@@ -9,6 +17,7 @@ import {
   LOAD,
   MAX_LOAD,
   isBlue,
+  isBurden,
   isDelayed,
   DUEL_PLAYERS,
   fitsDuel,
@@ -51,6 +60,13 @@ import {
   owns,
   PATCH_PRICE,
   payers,
+  canAdvance,
+  canLoot,
+  copiedBy,
+  effectOf,
+  faresFor,
+  maySpare,
+  passTargets,
   PREACH_PRICE,
   tokensLeft,
   tokensOf,
@@ -80,6 +96,8 @@ import {
   type Side,
   type Task,
   type Toss,
+  type TossReason,
+  type TrainState,
   type TurnStep,
 } from './state';
 
@@ -109,6 +127,11 @@ export function createGame(
   const duel = playerCount === DUEL_PLAYERS;
   const fits = ({ effect }: { effect: CardEffect | CharacterEffect }) => !duel || fitsDuel(effect);
   const cards: Card[] = rules.deck.filter(fits).map((card, id) => ({ ...card, id }));
+  const deck = cards.map(({ id }) => id);
+  const railcars = (rules.railcars ?? [])
+    .filter((effect) => fits({ effect }))
+    .map((effect, i): Card => ({ id: deck.length + i, effect, suit: 'S', rank: 2 }));
+  cards.push(...railcars);
   const cast = shuffle(rules.characters.filter(fits), random);
   const roles = mode.deal(playerCount, random);
   if (opener !== undefined && mode.leader) {
@@ -153,10 +176,7 @@ export function createGame(
     cards,
     players,
     order: players.map((p) => p.seat),
-    deck: shuffle(
-      cards.map(({ id }) => id),
-      random,
-    ),
+    deck: shuffle(deck, random),
     discard: [],
     turn: first,
     first,
@@ -180,6 +200,15 @@ export function createGame(
     show: null,
     market: rules.packs.includes('gold-rush') ? stackGoods(random) : [],
     bargain: null,
+    train:
+      railcars.length > 0
+        ? newTrain(
+            railcars.map((c) => c.id),
+            playerCount,
+            random() < 0.5 ? 'ironhorse' : 'leland',
+            random,
+          )
+        : null,
     loads: {},
     extraShots: 0,
     tower: false,
@@ -203,6 +232,28 @@ export function createGame(
   for (const p of players) if (p.character === 'two_faces') run.learn(p);
   run.startTurn(first);
   return run.finish();
+}
+
+/** A new line with one station for each player, and all railcars shuffled. */
+function newTrain(
+  railcars: readonly number[],
+  players: number,
+  engine: Engine,
+  random: Random,
+): TrainState {
+  const all = shuffle(railcars, random);
+  return {
+    stations: shuffle(stationSchema.options, random).slice(0, Math.max(MIN_STATIONS, players)),
+    at: 0,
+    engine,
+    cars: all.slice(0, CARS),
+    yard: all.slice(CARS),
+    round: 0,
+    moved: false,
+    owes: false,
+    taken: 0,
+    free: false,
+  };
 }
 
 /** With more than one deck, 12 cards of all of them count, and one of the final cards. */
@@ -264,16 +315,26 @@ interface Attack extends Force {
   /** It takes two dodges to stop it. */
   twice?: boolean;
 }
-/** What tokens were paid for. */
+const seatOrNone = (p: PlayerState | undefined) => p?.seat ?? -1;
+/** What tokens were paid for, and who is left out. */
 interface More {
   boost: number;
   also: readonly number[];
+  spare?: number | undefined;
 }
 type Stopped = { [K in 'attack' | 'source' | 'card' | 'bang' | 'back']?: Attack[K] } & {
   attack: AttackKind;
   source: number;
   card: number | null;
 };
+/** Reasons to throw something away that a player may refuse. */
+const OPTIONAL: ReadonlySet<TossReason> = new Set([
+  'bandidos',
+  'sip_along',
+  'tokens_for_card',
+  'train_robbery',
+  'full_steam',
+]);
 type BarrelCheck = Extract<Pending, { test: 'barrel' }>;
 
 /** The same attack on everybody who has not faced it yet. */
@@ -299,7 +360,10 @@ class Run {
   private settle(): void {
     const { s } = this;
     while (!s.result && !s.pending) {
-      const lost = s.players.find((p) => p.bound && !hasGear(s, p, 'ghost'));
+      this.tidy();
+      const lost = s.players.find(
+        (p) => p.bound && !hasGear(s, p, 'ghost') && !hasGear(s, p, 'ghost_car'),
+      );
       if (lost) {
         this.fade(lost);
         continue;
@@ -308,6 +372,30 @@ class Run {
       if (!task) return;
       this.run(task);
     }
+  }
+
+  /**
+   * Railcars are never part of the deck or a hand. A discarded one goes behind the others, and one
+   * that somebody takes lies in front of them.
+   */
+  private tidy(): void {
+    const { s } = this;
+    if (!s.train) return;
+    const isCar = (id: number) => isRailcar(this.card(id).effect);
+    for (const p of s.players) {
+      const cars = p.hand.filter(isCar);
+      if (cars.length === 0) continue;
+      p.hand = p.hand.filter((id) => !isCar(id));
+      for (const id of cars)
+        (this.card(id).effect === 'ghost_car' && p.role === modeOf(s).leader
+          ? s.discard
+          : p.gear
+        ).push(id);
+    }
+    s.train.yard.push(...s.discard.filter(isCar));
+    s.discard = s.discard.filter((id) => !isCar(id));
+    while (s.train.cars.length < CARS && s.train.yard.length > 0)
+      s.train.cars.push(must(s.train.yard.shift()));
   }
 
   private get armed(): boolean {
@@ -364,7 +452,152 @@ class Run {
     this.emit({ type: 'kept', seat: p.seat, card: this.card(id) });
   }
 
+  // The train
+
+  /** Moves the train on. Returns whether that was the end of the line. */
+  private advance(seat: number | null): boolean {
+    const { s } = this;
+    const train = must(s.train);
+    train.at++;
+    this.emit({ type: 'train', seat, at: train.at });
+    if (train.at < train.stations.length) return false;
+    this.terminus(1);
+    return true;
+  }
+
+  /** The locomotive does its work so many times, then a new train starts on a new line. */
+  private terminus(times: number): void {
+    const { s } = this;
+    this.tidy();
+    const train = must(s.train);
+    const { engine } = train;
+    this.emit({ type: 'terminus', engine });
+    const fresh = newTrain(
+      [...train.cars, ...train.yard],
+      s.players.length,
+      engine === 'ironhorse' ? 'leland' : 'ironhorse',
+      this.random,
+    );
+    s.train = { ...train, ...fresh, round: s.round, moved: train.moved, taken: train.taken };
+    s.train.free = train.free;
+    for (const p of living(s)) {
+      if (has(s, p, 'draw_at_terminus')) this.drawCards(p, 2);
+      if (has(s, p, 'swap_at_terminus') && p.hand.length > 0)
+        s.later.push({ do: 'swap', seat: p.seat });
+    }
+    for (let i = 0; i < times; i++) s.later.push({ do: 'engine', engine });
+  }
+
+  private startEngine(engine: Engine): void {
+    const { s } = this;
+    const p = playerAt(s, s.turn);
+    if (engine === 'leland') this.openDraft(p);
+    else {
+      const queue = [...(p.alive ? [p.seat] : []), ...seatsAfter(s, p.seat)];
+      this.nextTarget({ attack: 'train', source: p.seat, queue, card: null });
+    }
+  }
+
+  /** Pays at the station and takes the railcar there. */
+  private board(p: PlayerState, action: Extract<GameAction, { type: 'board' }>): void {
+    const { s } = this;
+    const train = must(s.train);
+    const fare = faresFor(s, p).find((f) => f.car === action.car);
+    const { cards: ids, target: seat } = action;
+    if (!fare || fare.blocked) throw new RuleError('cannot_play');
+    if (ids.length !== fare.cards || new Set(ids).size !== ids.length)
+      throw new RuleError('cannot_play');
+    if (!ids.every((id) => fare.from.includes(id))) throw new RuleError('not_your_card');
+    if (fare.targets ? !fare.targets.includes(seat ?? -1) : seat !== undefined)
+      throw new RuleError('bad_target');
+
+    const free = train.free || (train.taken === 0 && has(s, p, 'free_ride'));
+    if (train.free) train.free = false;
+    else train.taken++;
+    train.owes = false;
+    const [id] = train.cars.splice(fare.car, 1);
+    if (ids.length > 0) {
+      const paid = ids.map((c) =>
+        p.gear.includes(c) ? this.leaveGear(p, c) : this.leaveHand(p, c),
+      );
+      s.discard.push(...ids);
+      this.emit({ type: 'discarded', seat: p.seat, cards: paid });
+    }
+    this.hitch(p, must(id), seat === undefined ? p : playerAt(s, seat), fare.station);
+    if (fare.station === 'tombrock' && !free) this.loseHealth(p, 1, null);
+  }
+
+  private leaveGear(p: PlayerState, id: number): Card {
+    p.gear = p.gear.filter((g) => g !== id);
+    return this.card(id);
+  }
+
+  /** A railcar comes to lie in front of somebody. One of them keeps players who are out. */
+  private hitch(by: PlayerState, id: number, owner: PlayerState, station: Station | null): void {
+    const card = this.card(id);
+    owner.gear.push(id);
+    this.emit({ type: 'boarded', seat: by.seat, card, station, target: owner.seat });
+    if (card.effect === 'ghost_car' && !owner.alive) this.haul(owner);
+  }
+
+  private haul(p: PlayerState): void {
+    p.alive = true;
+    p.ghost = true;
+    p.bound = true;
+    p.hp = 0;
+    this.emit({ type: 'returned', seat: p.seat, ghost: true });
+  }
+
+  /** Two gear cards change places. What cannot lie in its new place is discarded. */
+  private trade(p: PlayerState, other: PlayerState, mine: number, theirs: number): void {
+    const { s } = this;
+    const gave = this.leaveGear(p, mine);
+    const got = this.leaveGear(other, theirs);
+    this.emit({ type: 'traded', seat: p.seat, other: other.seat, gave, got });
+    for (const [owner, card] of [
+      [p, got],
+      [other, gave],
+    ] as const) {
+      const isWeapon = weaponRange(card.effect) !== undefined;
+      const old = owner.gear.filter((g) => {
+        const { effect } = this.card(g);
+        return effect === card.effect || (isWeapon && weaponRange(effect) !== undefined);
+      });
+      for (const g of old) this.leaveGear(owner, g);
+      s.discard.push(...old);
+      owner.gear.push(card.id);
+    }
+  }
+
+  /** Cards that some gear and one character bring at the very end of a turn. */
+  private lastDraw(p: PlayerState): void {
+    const { s } = this;
+    if (!p.alive || p.ghost) return;
+    const count = Number(has(s, p, 'draw_at_end')) + Number(wears(s, p, 'strongbox'));
+    if (count > 0) this.drawCards(p, count);
+  }
+
   private run(task: Task): void {
+    if (task.do === 'draw') {
+      const p = playerAt(this.s, task.seat);
+      if (p.alive) this.drawCards(p, 1);
+      return;
+    }
+    if (task.do === 'swap') {
+      const p = playerAt(this.s, task.seat);
+      if (p.alive && p.hand.length > 0)
+        this.s.pending = { kind: 'swap', id: this.s.nextPendingId++, target: p.seat };
+      return;
+    }
+    if (task.do === 'engine') {
+      this.startEngine(task.engine);
+      return;
+    }
+    if (task.do === 'open') {
+      const p = playerAt(this.s, task.seat);
+      if (this.s.turn === p.seat && p.alive && this.s.phase === 'draw') this.openTurn(p, task.from);
+      return;
+    }
     if (task.do === 'toss') {
       this.nextToss(task);
       return;
@@ -376,7 +609,8 @@ class Run {
     }
     const { source, target, card, bang } = task;
     if (!playerAt(this.s, target).alive || !playerAt(this.s, source).alive) return;
-    if (playerAt(this.s, target).role === 'sheriff') playerAt(this.s, source).sheriffAttacks++;
+    if (playerAt(this.s, target).role === 'sheriff' && !task.passed)
+      playerAt(this.s, source).sheriffAttacks++;
     this.nextTarget({ attack: 'shot', source, queue: [target], card, bang: bang ?? false });
   }
 
@@ -406,6 +640,7 @@ class Run {
         }
         if (!s.pending && has(s, p, 'draw_when_empty') && p.hand.length === 0) this.drawCards(p, 1);
       }
+    this.tidy();
     // Tokens stay behind when a card leaves the table.
     const worn = new Set(s.players.flatMap((p) => p.gear));
     s.loads = Object.fromEntries(Object.entries(s.loads).filter(([id]) => worn.has(Number(id))));
@@ -429,6 +664,7 @@ class Run {
 
   private topOfDeck(): number | undefined {
     const { s } = this;
+    if (s.deck.length === 0) this.tidy();
     if (s.deck.length === 0 && s.discard.length > 0) {
       s.deck = shuffle(s.discard, this.random);
       s.discard = [];
@@ -541,6 +777,7 @@ class Run {
     s.bargain = null;
     s.extraShots = 0;
     s.tower = false;
+    if (s.train) Object.assign(s.train, { moved: false, owes: false, taken: 0, free: false });
     for (const o of s.players) o.fresh = [];
     p.haunted = false;
     s.encore = encore;
@@ -642,6 +879,18 @@ class Run {
       if (step === 'reveal') {
         this.reveal(p);
         if (s.pending) return;
+      } else if (step === 'train') {
+        // It moves by itself at the start of every round.
+        if (!s.train || s.train.round >= s.round) continue;
+        s.train.round = s.round;
+        if (!this.advance(null)) continue;
+        s.later.push({ do: 'open', seat: p.seat, from: 'event' });
+        return;
+      } else if (step === 'map') {
+        if (!wears(s, p, 'map') || s.deck.length < 2) continue;
+        const cards = [must(s.deck.pop()), must(s.deck.pop())];
+        s.pending = { kind: 'keep', id: s.nextPendingId++, target: p.seat, cards, why: 'map' };
+        return;
       } else if (step === 'event') {
         if (p.ghost) continue;
         if (isOn(s, 'high_noon') && this.loseHealth(p, 1, 'borrow')) return;
@@ -677,6 +926,8 @@ class Run {
           (seat) => playerAt(s, seat).hand.length > p.hand.length,
         );
         this.nextToss({ why: 'tribute', source: p.seat, queue, card: null, cards: [] });
+      } else if (step === 'dining_car' && (p.ghost || p.hp >= p.maxHp)) {
+        continue;
       } else if (wears(s, p, step)) {
         s.pending = { kind: 'check', id: s.nextPendingId++, target: p.seat, test: step };
         return;
@@ -724,9 +975,13 @@ class Run {
       case 'rattlesnake':
         if (
           this.testFate(p, 'rattlesnake', (c) => suitOf(s, c.id) !== 'S') ||
-          !this.loseHealth(p, 1, 'tribute')
+          !this.loseHealth(p, 1, 'dining_car')
         )
-          this.openTurn(p, 'tribute');
+          this.openTurn(p, 'dining_car');
+        return;
+      case 'dining_car':
+        if (this.testFate(p, 'dining_car', (c) => suitOf(s, c.id) === 'H')) this.heal(p, 1);
+        this.openTurn(p, 'map');
         return;
       case 'vendetta':
         if (this.testFate(p, 'vendetta', (c) => suitOf(s, c.id) === 'H'))
@@ -798,6 +1053,7 @@ class Run {
   /** Ghosts sitting between this player and the next one move first. */
   private nextTurn(): void {
     const { s } = this;
+    this.lastDraw(playerAt(s, s.turn));
     let next = this.leftOf(s.turn);
     const ghosts: number[] = [];
     for (;;) {
@@ -1002,7 +1258,8 @@ class Run {
     if (!s.fallen.includes(p.seat)) s.fallen.push(p.seat);
     this.emit({ type: 'out', seat: p.seat, role: p.role, killer });
 
-    const left = [...p.hand, ...p.gear];
+    const ride = gaveUp ? undefined : p.gear.find((id) => this.card(id).effect === 'ghost_car');
+    const left = [...p.hand, ...p.gear].filter((id) => id !== ride);
     p.hand = [];
     p.gear = [];
     p.owed = 0;
@@ -1030,8 +1287,13 @@ class Run {
       : mode.winner(s, p, by);
     for (const o of back) o.alive = true;
     if (side) {
+      if (ride !== undefined) s.discard.push(ride);
       this.end(side);
       return;
+    }
+    if (ride !== undefined) {
+      p.gear = [ride];
+      this.haul(p);
     }
     for (const o of living(s)) {
       if (has(s, o, 'heal_when_out')) this.heal(o, 2);
@@ -1069,9 +1331,9 @@ class Run {
   // Waiting for other players
 
   /** Moves an attack to its next target. */
-  private nextTarget({ queue, twice = false, ...a }: Attack): void {
+  private nextTarget({ queue, twice = false, ...rules }: Attack): void {
     const { s } = this;
-    const { attack, source, card } = a;
+    const { attack, card } = rules;
     s.pending = null;
     const rest = [...queue];
     while (!s.result) {
@@ -1083,6 +1345,9 @@ class Run {
       }
       const p = playerAt(s, target);
       if (!p.alive || p.ghost || isImmune(s, p, card)) continue;
+      if (attack === 'mass_shot_discard' && wears(s, p, 'prisoner_car')) continue;
+      const source = attack === 'train' ? target : rules.source;
+      const a = { ...rules, source };
       this.emit({ type: 'attacked', source, target, attack });
       const barrels = Number(has(s, p, 'built_in_barrel')) + Number(wears(s, p, 'barrel'));
       this.face({
@@ -1141,6 +1406,12 @@ class Run {
       if (!p.alive || (target !== source && isImmune(s, p, card))) continue;
       if (why === 'bandidos' && p.ghost) continue;
       if (why === 'sip_along' && p.hp >= p.maxHp) continue;
+      if (why === 'full_steam' || (why === 'train_robbery' && p.gear.includes(cards[0] ?? -1))) {
+        const id = s.nextPendingId++;
+        s.pending = { kind: 'toss', id, target, count: 0, why, source, queue: rest, card, cards };
+        return;
+      }
+      if (why === 'train_robbery') continue;
       if (why === 'tokens_for_card') {
         if (tokensOf(s, p) < PREACH_PRICE) continue;
         const id = s.nextPendingId++;
@@ -1180,18 +1451,29 @@ class Run {
     const w = s.pending;
     if (w?.kind !== 'toss') throw new RuleError('cannot_answer');
     const { why, source } = w;
-    if (cards === null && why !== 'bandidos' && why !== 'sip_along' && why !== 'tokens_for_card')
-      throw new RuleError('cannot_answer');
+    if (cards === null && !OPTIONAL.has(why)) throw new RuleError('cannot_answer');
     if (cards && (cards.length !== w.count || new Set(cards).size !== cards.length))
       throw new RuleError('cannot_answer');
     s.pending = null;
+    if (why === 'full_steam') {
+      this.terminus(cards ? 2 : 0);
+      return;
+    }
+    if (why === 'train_robbery') {
+      const id = must(w.cards[0]);
+      if (cards) {
+        s.discard.push(id);
+        this.emit({ type: 'removed', seat: source, from: p.seat, card: this.leaveGear(p, id) });
+      } else this.nextTarget({ attack: 'shot', source, queue: [p.seat], card: w.card, bang: true });
+      return;
+    }
     const pot = [...w.cards];
     if (cards && why === 'tokens_for_card') {
       this.unload(p, PREACH_PRICE);
       this.drawCards(p, 1);
     } else if (cards) {
       const thrown = cards.map((id) => this.leaveHand(p, id));
-      if (why === 'tribute') {
+      if (why === 'tribute' || why === 'mail_car') {
         playerAt(s, source).hand.push(...cards);
         for (const card of thrown) this.emit({ type: 'gave', seat: p.seat, to: source, card });
       } else {
@@ -1327,7 +1609,8 @@ class Run {
       case 'pick': {
         const w = s.pending;
         if (w?.id !== action.pending || w.target !== seat) throw new RuleError('out_of_date');
-        if (action.type === 'pick') this.pick(p, action.card);
+        if (action.type === 'pass' && s.pending?.kind === 'keep') this.unfold(p, null);
+        else if (action.type === 'pick') this.pick(p, action.card);
         else if (action.type === 'check') this.check(p);
         else if (action.type === 'choose') this.choose(p, action.seat);
         else if (action.type === 'toss') this.toss(p, action.cards);
@@ -1342,6 +1625,13 @@ class Run {
 
     if (s.turn !== seat) no('not_your_turn');
     if (s.pending) no('waiting');
+    if (
+      s.train?.owes &&
+      s.phase === 'play' &&
+      action.type !== 'board' &&
+      faresFor(s, p).some((f) => !f.blocked)
+    )
+      no('must_board');
     switch (action.type) {
       case 'draw':
         if (s.phase !== 'draw') no('wrong_phase');
@@ -1378,6 +1668,16 @@ class Run {
         this.emit({ type: 'cracked', seat, from: owner.seat, goods: action.goods });
         return;
       }
+      case 'advance':
+        if (s.phase !== 'play') no('wrong_phase');
+        if (!s.train || !canAdvance(s, p)) throw new RuleError('cannot_play');
+        s.train.moved = true;
+        if (!this.advance(seat)) s.train.owes = true;
+        return;
+      case 'board':
+        if (s.phase !== 'play') no('wrong_phase');
+        this.board(p, action);
+        return;
       case 'use':
         if (s.phase !== 'play') no('wrong_phase');
         this.use(p, action);
@@ -1533,10 +1833,13 @@ class Run {
       throw new RuleError(seat === p.seat ? 'bad_target' : 'out_of_range');
     const target = playerAt(s, seat);
     if (move.loot) {
+      const effect = effectOf(s, card);
       const ok =
         pick === 'hand'
-          ? target.hand.length && !takesGear(this.card(card).effect)
-          : target.gear.includes(pick ?? -1);
+          ? target.hand.length && !takesGear(effect)
+          : pick !== undefined &&
+            target.gear.includes(pick) &&
+            canLoot(effect, this.card(pick).effect);
       if (!ok) throw new RuleError('bad_target');
     }
     return { move, target };
@@ -1562,17 +1865,26 @@ class Run {
         throw new RuleError('bad_target');
       // Flintlock pays when it comes back, and only then.
       this.lastWeapon = this.weaponOf(p);
-      if (this.card(action.card).effect !== 'flintlock')
+      if (effectOf(s, action.card) !== 'flintlock')
         this.unload(p, more * offer.cost, this.weaponId(p));
     }
+    const spare = action.spare;
+    const { effect } = this.card(action.card);
+    if (
+      spare !== undefined &&
+      (!maySpare(s, p, effect) ||
+        spare === seatOrNone(target) ||
+        !living(s).some((o) => o.seat === spare))
+    )
+      throw new RuleError('bad_target');
     s.tower = false;
     s.played++;
-    if (paid !== undefined) {
+    if (paid !== undefined && effect !== 'switch') {
       const extra = this.leaveHand(p, paid);
       s.discard.push(paid);
       this.emit({ type: 'discarded', seat: p.seat, cards: [extra] });
     }
-    this.lay(p, this.leaveHand(p, action.card), target, action.pick, paid, { boost, also });
+    this.lay(p, this.leaveHand(p, action.card), target, action.pick, paid, { boost, also, spare });
   }
 
   /** A card leaves a hand to be used: gear is put down, anything else does what it does. */
@@ -1617,14 +1929,21 @@ class Run {
       return;
     }
 
+    const copied = copiedBy(s, card.id);
     s.discard.push(card.id);
     if (p.seat === s.turn)
       s.echo =
-        extraCost(effect) > 0 || effect === 'shot' || effect === 'dodge' || effect === 'fanning'
+        extraCost(effect) > 0 ||
+        effect === 'money_bag' ||
+        effect === 'evaded' ||
+        effect === 'train_robbery' ||
+        effect === 'shot' ||
+        effect === 'dodge' ||
+        effect === 'fanning'
           ? null
           : card.id;
     this.emit({ type: 'played', seat: p.seat, card, ...(target && { target: target.seat }) });
-    this.resolve(p, card, target, pick, paid, more);
+    this.resolve(p, copied === null ? card : this.card(copied), target, pick, paid, more);
   }
 
   /** Goods are used at once, or lie in front of a player from now on. */
@@ -1705,8 +2024,10 @@ class Run {
   }
 
   /** One card for everybody, face up. */
-  private openDraft(p: PlayerState): void {
-    const seats = [p.seat, ...seatsAfter(this.s, p.seat)];
+  private openDraft(p: PlayerState, spare?: number): void {
+    const seats = [...(p.alive ? [p.seat] : []), ...seatsAfter(this.s, p.seat)].filter(
+      (seat) => seat !== spare,
+    );
     const cards = seats.map(() => this.topOfDeck()).filter((id) => id !== undefined);
     this.emit({ type: 'draft', cards: cards.map((id) => this.card(id)) });
     this.nextDraft(cards, seats);
@@ -1776,10 +2097,12 @@ class Run {
     target: PlayerState | undefined,
     pick: Pick,
     paid?: number,
-    { boost, also }: More = { boost: 0, also: [] },
+    { boost, also, spare }: More = { boost: 0, also: [] },
   ): void {
     const { s } = this;
     const { effect } = card;
+    /** Everybody else in turn, without the one who is left out. */
+    const rest = seatsAfter(s, p.seat).filter((seat) => seat !== spare);
     if (
       (target?.role === 'sheriff' &&
         effect !== 'tequila' &&
@@ -1804,6 +2127,12 @@ class Run {
           card: card.id,
           back: boost > 0,
         });
+        return;
+      }
+      if (effect === 'knife_revolver') {
+        p.shotsFired++;
+        const queue = [must(target).seat];
+        this.nextTarget({ attack: 'shot', source: p.seat, queue, card: card.id, back: true });
         return;
       }
       shoot(must(target).seat);
@@ -1856,7 +2185,7 @@ class Run {
         this.load(p, 3);
         return;
       case 'rust':
-        for (const seat of seatsAfter(s, p.seat)) this.tap(playerAt(s, seat), p);
+        for (const seat of rest) this.tap(playerAt(s, seat), p);
         return;
       case 'scout':
         this.trick(p, must(target), effect, must(pick));
@@ -1864,12 +2193,12 @@ class Run {
         return;
       case 'bandidos':
       case 'poker': {
-        const queue = seatsAfter(s, p.seat);
+        const queue = rest;
         this.nextToss({ why: effect, source: p.seat, queue, card: card.id, cards: [] });
         return;
       }
       case 'tornado': {
-        const queue = [p.seat, ...seatsAfter(s, p.seat)];
+        const queue = [p.seat, ...rest];
         this.nextToss({ why: effect, source: p.seat, queue, card: card.id, cards: [] });
         return;
       }
@@ -1878,7 +2207,103 @@ class Run {
         return;
       case 'mass_shot':
       case 'mass_shot_discard':
-        this.shootAll(p, effect, card.id);
+        this.nextTarget({ attack: effect, source: p.seat, queue: rest, card: card.id });
+        return;
+      case 'most_wanted': {
+        const all = rest.map((seat) => playerAt(s, seat)).filter((o) => !o.ghost);
+        const most = Math.max(...all.map((o) => o.hp));
+        const queue = all.filter((o) => o.hp === most).map((o) => o.seat);
+        this.nextTarget({ attack: 'mass_shot', source: p.seat, queue, card: card.id });
+        return;
+      }
+      case 'cactus':
+        this.heal(p, p.hp === 1 ? 2 : 1);
+        return;
+      case 'next_stop':
+        this.drawCards(p, 1);
+        this.advance(p.seat);
+        return;
+      case 'full_steam':
+        this.nextToss({ why: effect, source: p.seat, queue: [p.seat], card: card.id, cards: [] });
+        return;
+      case 'water_tower':
+        must(s.train).free = true;
+        return;
+      case 'switch':
+        this.trade(p, must(target), must(paid), Number(must(pick)));
+        return;
+      case 'train_robbery': {
+        s.shotsThisTurn++;
+        p.shotsFired++;
+        const { seat, gear } = must(target);
+        for (const id of gear)
+          s.later.push({
+            do: 'toss',
+            why: effect,
+            source: p.seat,
+            queue: [seat],
+            card: card.id,
+            cards: [id],
+          });
+        return;
+      }
+      case 'baggage_car':
+        if (target && target !== p) shoot(target.seat);
+        else {
+          this.heal(p, healPower(s, p));
+          this.poured();
+          this.cheers(p);
+        }
+        return;
+      case 'cattle_truck': {
+        this.tidy();
+        const cards = s.discard.splice(-3).reverse();
+        if (cards.length > 0) this.nextDraft(cards, [p.seat]);
+        return;
+      }
+      case 'circus_wagon':
+        this.nextToss({ why: effect, source: p.seat, queue: rest, card: null, cards: [] });
+        return;
+      case 'coal_hopper':
+        this.trick(p, must(target), effect, must(pick));
+        this.drawCards(p, 1);
+        return;
+      case 'express_car': {
+        const old = p.hand.map((id) => this.card(id));
+        s.discard.push(...p.hand);
+        p.hand = [];
+        if (old.length > 0) this.emit({ type: 'discarded', seat: p.seat, cards: old });
+        this.startTurn(p.seat, true);
+        return;
+      }
+      case 'lounge_car': {
+        const train = must(s.train);
+        // One is theirs and one goes to the other player. The one that only does harm is not theirs.
+        let [own, other] = [train.yard.shift(), train.yard.shift()];
+        const harms = (id: number | undefined) =>
+          id !== undefined && isBurden(this.card(id).effect);
+        if (harms(own)) [own, other] = [other, own];
+        if (own !== undefined) this.hitch(p, own, p, null);
+        if (other !== undefined) {
+          const to = must(target);
+          if (this.card(other).effect === 'ghost_car' && to.role === modeOf(s).leader)
+            train.yard.push(other);
+          else this.hitch(p, other, to, null);
+        }
+        return;
+      }
+      case 'mail_car':
+        this.drawCards(p, 3);
+        this.nextToss({
+          why: effect,
+          source: must(target).seat,
+          queue: [p.seat],
+          card: null,
+          cards: [],
+        });
+        return;
+      case 'passenger_car':
+        this.trick(p, must(target), effect, must(pick));
         return;
       case 'duel':
         this.challenge(p, must(target), card.id);
@@ -1899,7 +2324,7 @@ class Run {
         this.heal(must(target), 1);
         return;
       case 'mass_heal':
-        for (const o of living(s)) this.heal(o, 1);
+        for (const o of living(s)) if (o.seat !== spare) this.heal(o, 1);
         return;
       case 'draw_two':
         this.drawCards(p, 2);
@@ -1913,7 +2338,7 @@ class Run {
         this.drawCards(p, 3);
         return;
       case 'shared_draft': {
-        this.openDraft(p);
+        this.openDraft(p, spare);
         return;
       }
       case 'steal_near':
@@ -1941,7 +2366,7 @@ class Run {
         this.trick(p, must(target), effect, must(pick));
         return;
       case 'brawl':
-        this.nextStrip(p.seat, seatsAfter(s, p.seat), card.id);
+        this.nextStrip(p.seat, rest, card.id);
         return;
       default:
         throw new Error(`No rule for ${effect}`);
@@ -2017,6 +2442,8 @@ class Run {
 
   /** One character shoots at whoever takes or removes a card of theirs. */
   private provoke(owner: PlayerState, by: PlayerState): void {
+    if (owner !== by && wears(this.s, owner, 'refund'))
+      this.s.later.push({ do: 'draw', seat: owner.seat });
     if (owner !== by && has(this.s, owner, 'shoot_takers'))
       this.s.later.push({ do: 'shoot', source: owner.seat, target: by.seat, card: null });
   }
@@ -2070,6 +2497,10 @@ class Run {
     if (w.why === 'fanning') {
       const shot = must(s.later.at(-1));
       if (shot.do === 'shoot') s.later.push({ ...shot, target: seat });
+      return;
+    }
+    if (w.why === 'pass_shot') {
+      s.later.unshift({ ...w.shot, target: seat });
       return;
     }
     if (w.why === 'dorothy_rage') {
@@ -2179,6 +2610,9 @@ class Run {
         this.bang(p, target, null);
         return;
       }
+      case 'double_advance':
+        this.advance(p.seat);
+        return;
       case 'card_for_tokens':
         this.load(p, 2);
         return;
@@ -2343,6 +2777,10 @@ class Run {
   private pick(p: PlayerState, id: number): void {
     const { s } = this;
     const w = s.pending;
+    if (w?.kind === 'keep' && w.why === 'map') {
+      this.unfold(p, id);
+      return;
+    }
     if ((w?.kind !== 'draft' && w?.kind !== 'keep') || !w.cards.includes(id))
       throw new RuleError('cannot_answer');
     const others = w.cards.filter((c) => c !== id);
@@ -2363,6 +2801,21 @@ class Run {
     });
     this.order(p, must(others[1]));
     this.endDraw(p);
+  }
+
+  /** The map shows the next two cards. One of them may be thrown away. */
+  private unfold(p: PlayerState, id: number | null): void {
+    const { s } = this;
+    const w = s.pending;
+    if (w?.kind !== 'keep' || w.why !== 'map') throw new RuleError('cannot_answer');
+    if (id !== null && !w.cards.includes(id)) throw new RuleError('cannot_answer');
+    s.pending = null;
+    s.deck.push(...w.cards.filter((c) => c !== id).reverse());
+    if (id !== null) {
+      s.discard.push(id);
+      this.emit({ type: 'discarded', seat: p.seat, cards: [this.card(id)] });
+    }
+    this.openTurn(p, 'tribute');
   }
 
   /** Answers an attack, a duel or a last hit. `id` is null when the player lets it happen. */
@@ -2453,13 +2906,53 @@ class Run {
       return;
     }
 
-    const card = this.spend(p, id);
+    const onward = passTargets(s, p);
+    const { effect: thrown } = this.card(id);
+    const worn = p.gear.includes(id);
+    // Own gear in the way of a shot, by way of a railcar.
+    const shield =
+      worn &&
+      (w.kind !== 'attack' ||
+        !stopsShot(thrown) ||
+        p.fresh.includes(id) ||
+        tokensOf(s, p) < chargeCost(thrown));
+    if (
+      shield &&
+      !(
+        w.kind === 'attack' &&
+        wears(s, p, 'caboose') &&
+        thrown !== 'caboose' &&
+        w.attack !== 'mass_shot_discard'
+      )
+    )
+      s.used.sleeper_car = 1;
+    const passed =
+      !worn && w.kind === 'attack' && onward.length > 0 && !countsAs(s, p, thrown, 'dodge');
+    const card = this.spend(p, id, shield);
+    if (passed) {
+      this.emit({ type: 'answered', seat: p.seat, card, safe: true });
+      s.pending = null;
+      const { source, card: bullet } = w;
+      const shot = { do: 'shoot', source, card: bullet, bang: true, passed: true } as const;
+      const [only] = onward;
+      if (only !== undefined && onward.length === 1) s.later.unshift({ ...shot, target: only });
+      else
+        s.pending = {
+          kind: 'choose',
+          id: s.nextPendingId++,
+          target: p.seat,
+          seats: onward,
+          why: 'pass_shot',
+          shot: { ...shot, target: p.seat },
+        };
+      return;
+    }
     if (boost) {
       this.unload(p, must(boostOf(card.effect)).cost);
       this.keep(p, id);
     }
     const next = s.nextPendingId++;
-    if (w.kind === 'duel' && !countsAs(s, p, card.effect, 'shot')) {
+    if (w.kind === 'duel' && !shield && !countsAs(s, p, card.effect, 'shot')) {
       // The challenge itself was dodged.
       this.emit({ type: 'answered', seat: p.seat, card, safe: true });
       s.pending = null;
@@ -2479,17 +2972,18 @@ class Run {
     if (needed > 0) s.pending = { ...w, id: next, needed };
     else {
       this.stopped(w);
+      if (card.effect === 'evaded' && w.card !== null) this.keep(p, w.card);
       this.nextTarget(chain(w));
     }
   }
 
-  /** Uses up a card to answer, from the hand or from the table. Loaded gear pays instead. */
-  private spend(p: PlayerState, id: number): Card {
+  /** Uses up a card to answer, from the hand or from the table. Loaded gear pays instead, unless `whole`. */
+  private spend(p: PlayerState, id: number, whole = false): Card {
     const card = this.card(id);
     if (!p.gear.includes(id)) {
       this.leaveHand(p, id);
       this.reacted(p);
-    } else if (isCharged(card.effect)) {
+    } else if (isCharged(card.effect) && !whole) {
       this.unload(p, chargeCost(card.effect), id);
       return card;
     } else p.gear = p.gear.filter((g) => g !== id);

@@ -5,6 +5,7 @@ import { valleyOfShadows } from './valley-of-shadows';
 import { wildWestShow } from './wild-west-show';
 import { goldRush } from './gold-rush';
 import { armedDangerous } from './armed-dangerous';
+import { trainRobbery } from './train-robbery';
 import type { Expansion } from './types';
 
 export type { Expansion } from './types';
@@ -18,5 +19,6 @@ export const expansions: readonly Expansion[] = [
   goldRush,
   valleyOfShadows,
   armedDangerous,
+  trainRobbery,
   lanternRegulars,
 ];

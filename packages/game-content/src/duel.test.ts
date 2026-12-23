@@ -11,11 +11,11 @@ import {
   modeIds,
   timeoutAction,
   viewFor,
-  type GameState,
   type ModeId,
   type PackId,
 } from '@dark-frontier/game-domain';
 import { describe, expect, it } from 'vitest';
+import { checkCards } from '../test/match';
 import { canDuel, expansions, playerLimits, rulesFor } from './index';
 
 /** Small seeded generator, so a failing duel can be replayed from its number. */
@@ -27,19 +27,6 @@ function seeded(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   };
-}
-
-function checkCards(s: GameState): void {
-  const w = s.pending;
-  const held = w && 'cards' in w ? w.cards : [];
-  const all = [
-    ...s.deck,
-    ...s.discard,
-    ...held,
-    ...s.players.flatMap((p) => [...p.hand, ...p.gear]),
-  ];
-  if (all.length !== s.cards.length || new Set(all).size !== all.length)
-    throw new Error('Cards were lost or copied');
 }
 
 /** Plays a whole duel with computer players. */

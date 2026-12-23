@@ -2,6 +2,8 @@ import type {
   CardEffect,
   CharacterEffect,
   EventEffect,
+  Engine,
+  Station,
   GoodsEffect,
   PowerId,
   Role,
@@ -9,6 +11,7 @@ import type {
 import * as dodgeCity from './expansions/dodge-city/text';
 import * as valley from './expansions/valley-of-shadows/text';
 import * as armed from './expansions/armed-dangerous/text';
+import * as train from './expansions/train-robbery/text';
 import * as gold from './expansions/gold-rush/text';
 import * as show from './expansions/wild-west-show/text';
 import {
@@ -38,6 +41,8 @@ export const library: {
   events: Record<EventEffect, CardText>;
   /** What paying tokens adds to a card. */
   boosts: Partial<Record<CardEffect, string>>;
+  stations: Record<Station, { name: string; pay: string }>;
+  engines: Record<Engine, CardText>;
   goods: Record<GoodsEffect, HandText>;
   startingWeapon: typeof startingWeapon;
 } = {
@@ -49,19 +54,23 @@ export const library: {
     ...show.characters,
     ...gold.characters,
     ...armed.characters,
+    ...train.characters,
     ...regulars,
   },
-  cards: { ...cards, ...dodgeCity.cards, ...valley.cards, ...armed.cards },
+  cards: { ...cards, ...dodgeCity.cards, ...valley.cards, ...armed.cards, ...train.cards },
   powers: {
     ...dodgeCity.powers,
     ...valley.powers,
     ...show.powers,
     ...gold.powers,
     ...armed.powers,
+    ...train.powers,
     ...eventPowerTexts,
   },
   events: { ...eventTexts, ...show.events },
   boosts: armed.boosts,
+  stations: train.stations,
+  engines: train.engines,
   goods: gold.goodsTexts,
   startingWeapon,
 };

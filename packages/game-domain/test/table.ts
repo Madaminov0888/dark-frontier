@@ -77,6 +77,7 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
     show: null,
     market: [],
     bargain: null,
+    train: null,
     loads: {},
     extraShots: 0,
     tower: false,
