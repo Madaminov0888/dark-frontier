@@ -87,3 +87,26 @@ test('a practice lobby can switch to a duel and back', async ({ page }) => {
   await expect(playing(page)).toBeVisible();
   await expect(page.locator('.foe')).toHaveCount(1);
 });
+
+test('a duel can use one of our own modes, but only one made for 2', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Practice' }).tap();
+  const pick = async (mode: string) => {
+    await page.getByRole('button', { name: /^Mode:/ }).tap();
+    await page.getByRole('button', { name: mode, exact: true }).tap();
+    await page.getByRole('button', { name: 'Play this' }).tap();
+  };
+  await pick('Blood Feud');
+  await expect(page.getByText('Mode: Blood Feud')).toBeVisible();
+  await page.getByRole('button', { name: 'Duel', exact: true }).tap();
+  await expect(page.getByText('Mode: Classic')).toBeVisible();
+  await expect(page.locator('.seats li')).toHaveCount(2);
+
+  await page.getByRole('button', { name: /^Mode:/ }).tap();
+  await expect(page.getByRole('button', { name: 'Blood Feud', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close' }).tap();
+  await pick('Last One Standing');
+  await page.getByRole('button', { name: 'Start the duel' }).tap();
+  await expect(playing(page)).toBeVisible();
+  await expect(page.locator('.foe')).toHaveCount(1);
+});

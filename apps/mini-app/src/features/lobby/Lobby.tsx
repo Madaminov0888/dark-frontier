@@ -1,4 +1,4 @@
-import { playerLimits } from '@dark-frontier/game-content';
+import { canDuel, modeTexts, playerLimits } from '@dark-frontier/game-content';
 import { DUEL_PLAYERS } from '@dark-frontier/game-domain';
 import type { MemberView, RoomSettings, RoomView } from '@dark-frontier/shared-contracts';
 import { useState } from 'react';
@@ -80,7 +80,10 @@ export function Lobby({
   const setDuel = (on: boolean) => {
     if (on === duel) return;
     const { min, max } = playerLimits(settings.packs, settings.mode);
-    change({ maxPlayers: on ? DUEL_PLAYERS : max });
+    if (on && !canDuel(settings.mode)) {
+      toast(`${modeTexts[settings.mode].name} needs more players, so the mode changed.`);
+      change({ maxPlayers: DUEL_PLAYERS, mode: 'classic' });
+    } else change({ maxPlayers: on ? DUEL_PLAYERS : max });
     // A practice table is full from the start.
     if (practice && !on)
       for (let i = members.length; i < min; i++) client.send({ type: 'room.addBot' });
