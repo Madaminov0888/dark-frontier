@@ -696,7 +696,7 @@
 .wide #train {
   position: absolute;
   left: 50%;
-  top: 27%;
+  top: 29.8%;
   width: calc(var(--u) * 400);
   min-height: 0;
   transform: translate(-50%, -50%);
@@ -713,5 +713,7 @@
 /* Beside the event and the shop it moves over to leave both readable. */
 .wide #events:has(.event) ~ #train {
   left: 45%;
-  top: 25.5%;
+}
+.wide #events:has(~ #train) #market {
+  top: 47.5%;
 }
