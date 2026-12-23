@@ -19,6 +19,7 @@ import { InfoBook } from '../book/InfoBook';
 import { ChatSheet } from '../chat/ChatSheet';
 import { SettingsList } from '../menu/Settings';
 import { ActBar } from './ActBar';
+import { FaceOff } from './FaceOff';
 import { animate, REVEAL_MS } from './animate';
 import { ClosedHand, Hand } from './Hand';
 import { Mine } from './Mine';
@@ -92,6 +93,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const me = view.players[base];
   const members = seats.map((s) => room.members.find((m) => m.id === s.id));
   const people = seats.map((s, i) => members[i] ?? { ...s, photo: null });
+  const wins = members.map((m) => m?.wins ?? 0);
+  /** Only at the start of a duel, not after coming back to one. */
+  const [facing, setFacing] = useState(
+    () => seats.length === 2 && !state.log.some(({ event }) => event.type === 'drew'),
+  );
   const latest = useLatestLine(state, view, seats);
   const { said, add } = useSaid(latest);
   const { wide } = useScreen();
@@ -423,7 +429,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         <LogSheet log={state.log} you={view.you} name={name} onClose={close} />
       )}
       {open?.sheet === 'chat' && <ChatSheet client={client} room={room} onClose={close} />}
-      {open?.sheet === 'role' && <RoleSheet player={me} onClose={close} />}
+      {open?.sheet === 'role' && (
+        <RoleSheet player={me} duel={seats.length === 2} onClose={close} />
+      )}
       {open?.sheet === 'player' && (
         <PlayerInfo
           view={view}
@@ -497,6 +505,18 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
             <Button onClick={close}>Stay</Button>
           </div>
         </Sheet>
+      )}
+      {facing && (
+        <FaceOff
+          view={view}
+          base={base}
+          name={name}
+          people={people}
+          wins={wins}
+          onDone={() => {
+            setFacing(false);
+          }}
+        />
       )}
       <img hidden src={picture(wide ? 'dusk-wide' : 'dusk')} alt="" />
     </section>

@@ -5,6 +5,7 @@ import { Button, Icon } from '../../ui/ui';
 export function Menu({
   online,
   onCreate,
+  onDuel,
   onJoin,
   onPractice,
   onHelp,
@@ -14,6 +15,8 @@ export function Menu({
   /** False in the practice-only build, which has no server behind it. */
   online: boolean;
   onCreate: () => void;
+  /** Opens a room for 2, or a practice duel in a build without a server. */
+  onDuel: () => void;
   onJoin: () => void;
   onPractice: () => void;
   onHelp: () => void;
@@ -34,12 +37,18 @@ export function Menu({
             <Button className="main big" onClick={onCreate}>
               Open a room
             </Button>
-            <Button onClick={onJoin}>Join with a code</Button>
+            <div className="duo">
+              <Button onClick={onDuel}>Duel a friend</Button>
+              <Button onClick={onJoin}>Join with a code</Button>
+            </div>
           </>
         ) : (
-          <Button className="main big" onClick={onPractice}>
-            Play
-          </Button>
+          <>
+            <Button className="main big" onClick={onPractice}>
+              Play
+            </Button>
+            <Button onClick={onDuel}>Duel, one on one</Button>
+          </>
         )}
         <nav className="row beta-row">
           {online && (

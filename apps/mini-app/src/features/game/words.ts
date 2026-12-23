@@ -1,4 +1,4 @@
-import { library } from '@dark-frontier/game-content';
+import { endings, library } from '@dark-frontier/game-content';
 import type { CardEffect, GameView, PlayerView, Role, ViewEvent } from '@dark-frontier/game-domain';
 import type { MemberView } from '@dark-frontier/shared-contracts';
 import { pipText } from '../../design/design';
@@ -114,7 +114,7 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         `${does(event.seat, 'discard', 'discards')} ${event.cards.map((c) => cardName(c.effect)).join(', ')}`,
       );
     case 'out':
-      return `${event.seat === you ? 'You are' : `${name(event.seat)} is`} out: ${roleName(event.role)}.`;
+      return `${event.seat === you ? 'You are' : `${name(event.seat)} is`} out${event.role === 'loner' ? '' : `: ${roleName(event.role)}`}.`;
     case 'inherited':
       return `${does(event.seat, 'take', 'takes')} everything ${them(event.from)} had.`;
     case 'penalty':
@@ -122,18 +122,17 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
     case 'reshuffled':
       return 'The discard pile is shuffled back in.';
     case 'ended':
-      return endTitle(event.side);
+      return stop(endings[event.side].title);
+    case 'night':
+      return `${does(event.seat, 'hurt', 'hurt')} nobody, and the night bites.`;
+    case 'haunted':
+      return event.card
+        ? stop(
+            `${whose(event.seat)} ghost takes ${cardName(event.card.effect)} from ${them(event.target)}`,
+          )
+        : `${whose(event.seat)} ghost watches over ${them(event.target)}.`;
   }
 }
 
-export function endTitle(side: 'law' | 'outlaws' | 'renegade'): string {
-  if (side === 'law') return 'The law holds';
-  if (side === 'outlaws') return `The ${roleName('sheriff')} is down`;
-  return `The ${roleName('renegade')} stands alone`;
-}
-
-export function endText(side: 'law' | 'outlaws' | 'renegade'): string {
-  if (side === 'law') return 'The last threat is gone and the town is quiet.';
-  if (side === 'outlaws') return `The ${roleName('outlaw')}s take the town.`;
-  return 'Nobody is left to tell the story.';
-}
+export const duelEnd = (winner: number, name: NameOf): string =>
+  name(winner) === 'You' ? 'You win the duel' : `${name(winner)} wins the duel`;

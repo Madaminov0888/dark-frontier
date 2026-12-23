@@ -1,26 +1,52 @@
 import {
+  drawsOne,
+  isDelayed,
+  DUEL_PLAYERS,
+  fitsDuel,
   isGear,
+  shotRange,
+  stopsShot,
   weaponRange,
   type Card,
   type CardEffect,
+  type CharacterEffect,
   type GameRules,
-  type Role,
 } from '../content/effects';
+import { isDark, modeOf, modes } from '../modes';
+import { SIDES } from '../modes/mode';
 import { RuleError, type GameAction, type RuleErrorCode } from './actions';
 import type { GameEvent } from './events';
-import { answersFor, canMend, hasGear, moveFor } from './rules';
+import {
+  answersFor,
+  canMend,
+  handLimit,
+  has,
+  hasGear,
+  hauntable,
+  healPower,
+  healsHit,
+  isImmune,
+  moveFor,
+  type Move,
+  powersFor,
+  suitOf,
+  wears,
+} from './rules';
 import {
   cardOf,
   living,
   must,
   playerAt,
   seatsAfter,
+  shuffle,
+  TURN_STEPS,
   type AttackKind,
   type GameState,
   type Pending,
   type PlayerState,
   type Random,
   type Side,
+  type TurnStep,
 } from './state';
 
 export interface Step {
@@ -28,33 +54,36 @@ export interface Step {
   events: GameEvent[];
 }
 
-const ROLES: Record<number, readonly Role[]> = {
-  4: ['sheriff', 'renegade', 'outlaw', 'outlaw'],
-  5: ['sheriff', 'renegade', 'outlaw', 'outlaw', 'deputy'],
-  6: ['sheriff', 'renegade', 'outlaw', 'outlaw', 'outlaw', 'deputy'],
-  7: ['sheriff', 'renegade', 'outlaw', 'outlaw', 'outlaw', 'deputy', 'deputy'],
-};
-
-function shuffle<T>(items: readonly T[], random: Random): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [out[i], out[j]] = [must(out[j]), must(out[i])];
-  }
-  return out;
-}
-
-/** Deals roles, characters and hands, then opens the sheriff's turn. */
-export function createGame(rules: GameRules, playerCount: number, random: Random): Step {
-  const roles = ROLES[playerCount];
-  if (!roles || playerCount < rules.minPlayers || playerCount > rules.maxPlayers)
+/**
+ * Deals roles, characters and hands, then opens the first turn. In a duel whoever goes second holds 1
+ * more card. `opener` is the seat that starts, if it is not left to the roles or to chance.
+ */
+export function createGame(
+  rules: GameRules,
+  playerCount: number,
+  random: Random,
+  opener?: number,
+): Step {
+  const mode = modes[rules.mode];
+  if (
+    !mode.players.includes(playerCount) ||
+    playerCount < rules.minPlayers ||
+    playerCount > rules.maxPlayers
+  )
     throw new RuleError('bad_player_count');
 
-  const cards: Card[] = rules.deck.map((card, id) => ({ ...card, id }));
-  const cast = shuffle(rules.characters, random);
-  const players = shuffle(roles, random).map((role, seat): PlayerState => {
+  const duel = playerCount === DUEL_PLAYERS;
+  const fits = ({ effect }: { effect: CardEffect | CharacterEffect }) => !duel || fitsDuel(effect);
+  const cards: Card[] = rules.deck.filter(fits).map((card, id) => ({ ...card, id }));
+  const cast = shuffle(rules.characters.filter(fits), random);
+  const roles = mode.deal(playerCount, random);
+  if (opener !== undefined && mode.leader) {
+    roles[roles.indexOf(mode.leader)] = must(roles[opener], 'opener');
+    roles[opener] = mode.leader;
+  }
+  const players = roles.map((role, seat): PlayerState => {
     const { effect, health } = must(cast[seat], 'character');
-    const hp = health + (role === 'sheriff' ? 1 : 0);
+    const hp = health + mode.extraHealth(role, playerCount);
     return {
       seat,
       role,
@@ -63,14 +92,22 @@ export function createGame(rules: GameRules, playerCount: number, random: Random
       maxHp: hp,
       hand: [],
       gear: [],
+      fresh: [],
+      borrowed: [],
+      owed: 0,
       alive: true,
       sheriffAttacks: 0,
       shotsFired: 0,
+      drewBlood: false,
+      haunted: false,
     };
   });
+  const leader = players.find((p) => p.role === (mode.leader ?? null)) ?? mode.starter?.(players);
+  const first = leader?.seat ?? opener ?? Math.floor(random() * playerCount);
   const state: GameState = {
     contentId: rules.contentId,
     contentVersion: rules.contentVersion,
+    mode: mode.id,
     packs: [...rules.packs],
     cards,
     players,
@@ -79,18 +116,20 @@ export function createGame(rules: GameRules, playerCount: number, random: Random
       random,
     ),
     discard: [],
-    turn: 0,
-    round: 0,
+    turn: first,
+    first,
+    round: 1,
     phase: 'draw',
     shotsThisTurn: 0,
+    used: {},
     pending: null,
     nextPendingId: 1,
     result: null,
   };
-  for (const p of players) p.hand = state.deck.splice(-p.hp);
+  for (const p of players) p.hand = state.deck.splice(-(p.hp + (duel && p.seat !== first ? 1 : 0)));
   const run = new Run(state, random);
   run.emit({ type: 'started' });
-  run.startTurn(must(players.find((p) => p.role === 'sheriff')).seat);
+  run.startTurn(first);
   return run.finish();
 }
 
@@ -103,6 +142,22 @@ export function applyAction(
 ): Step {
   const run = new Run(structuredClone(state), random);
   run.apply(seat, action);
+  return run.finish();
+}
+
+type Pick = number | 'hand' | undefined;
+
+/** Cards that hit everybody, and so the sheriff too. */
+const HITS_ALL: ReadonlySet<CardEffect> = new Set([
+  'mass_shot',
+  'mass_shot_discard',
+  'howitzer',
+  'brawl',
+]);
+/** Puts a player out who gives up. In a duel that decides it. */
+export function concede(state: GameState, seat: number, random: Random): Step {
+  const run = new Run(structuredClone(state), random);
+  run.concede(seat);
   return run.finish();
 }
 
@@ -124,10 +179,24 @@ class Run {
 
   finish(): Step {
     const { s } = this;
-    if (!s.result && !s.pending)
-      for (const p of living(s))
-        if (p.character === 'draw_when_empty' && p.hand.length === 0) this.drawCards(p, 1);
+    if (!s.result)
+      for (const p of living(s)) {
+        // Cards for a reaction come once it is over, so they cannot help with the same shot.
+        if (p.owed > 0 && !this.isReacting(p)) {
+          this.drawCards(p, p.owed);
+          p.owed = 0;
+        }
+        if (!s.pending && has(s, p, 'draw_when_empty') && p.hand.length === 0) this.drawCards(p, 1);
+      }
     return { state: s, events: this.events };
+  }
+
+  private isReacting({ seat }: PlayerState): boolean {
+    const w = this.s.pending;
+    return (
+      (w?.kind === 'attack' && w.target === seat) ||
+      (w?.kind === 'duel' && (w.target === seat || w.other === seat))
+    );
   }
 
   // Cards
@@ -174,11 +243,12 @@ class Run {
   }
 
   private testFate(p: PlayerState, test: Fate, isGood: (card: Card) => boolean): boolean {
+    const { s } = this;
     const cards: Card[] = [];
-    for (let i = 0; i < (p.character === 'double_fate' ? 2 : 1); i++) {
+    for (let i = 0; i < (has(s, p, 'double_fate') ? 2 : 1); i++) {
       const id = this.topOfDeck();
       if (id === undefined) break;
-      this.s.discard.push(id);
+      s.discard.push(id);
       cards.push(this.card(id));
     }
     // With two cards the player chooses, and the helpful one is always the better choice.
@@ -201,19 +271,49 @@ class Run {
     s.turn = seat;
     s.phase = 'draw';
     s.shotsThisTurn = 0;
-    if (p.role === 'sheriff') s.round++;
+    s.used = {};
+    for (const o of s.players) o.fresh = [];
+    p.haunted = false;
     this.emit({ type: 'turn', seat });
-
-    if (hasGear(s, p, 'dynamite'))
-      s.pending = { kind: 'check', id: s.nextPendingId++, target: seat, test: 'dynamite' };
-    else this.faceJail(p);
+    this.openTurn(p, TURN_STEPS[0]);
   }
 
-  /** After the dynamite, if there was any. */
-  private faceJail(p: PlayerState): void {
+  /** Everything that can happen before the player draws. A wait carries on with the step after it. */
+  private openTurn(p: PlayerState, from: TurnStep | null): void {
     const { s } = this;
-    if (hasGear(s, p, 'jail'))
-      s.pending = { kind: 'check', id: s.nextPendingId++, target: p.seat, test: 'jail' };
+    if (from === null) return;
+    for (const step of TURN_STEPS.slice(TURN_STEPS.indexOf(from))) {
+      if (step === 'borrow') {
+        if (p.character !== 'copy_character') continue;
+        const seats = living(s)
+          .filter((o) => o !== p)
+          .map((o) => o.seat);
+        s.pending = { kind: 'choose', id: s.nextPendingId++, target: p.seat, seats };
+        return;
+      } else if (step === 'night') {
+        const bitten = isDark(s) && !p.drewBlood;
+        p.drewBlood = false;
+        if (!bitten) continue;
+        this.emit({ type: 'night', seat: p.seat });
+        if (this.loseHealth(p, 1, 'dynamite')) return;
+      } else if (hasGear(s, p, step)) {
+        s.pending = { kind: 'check', id: s.nextPendingId++, target: p.seat, test: step };
+        return;
+      }
+    }
+  }
+
+  /** Health lost to nobody's card. Returns whether the turn now waits for a last card. */
+  private loseHealth(p: PlayerState, lost: number, next: TurnStep | null): boolean {
+    const { s } = this;
+    p.hp -= lost;
+    this.emit({ type: 'hit', seat: p.seat, source: null, amount: lost });
+    if (p.hp <= 0) {
+      s.pending = { kind: 'dying', id: s.nextPendingId++, target: p.seat, lost, next };
+      return true;
+    }
+    this.afterHit(p, lost, null);
+    return false;
   }
 
   /** The player taps the deck. What was waiting for the card goes on. */
@@ -230,7 +330,7 @@ class Run {
         this.checkJail(p);
         return;
       case 'barrel': {
-        const stopped = this.testFate(p, 'barrel', (c) => c.suit === 'H');
+        const stopped = this.testFate(p, 'barrel', (c) => suitOf(s, c.id) === 'H');
         this.face({ ...w, needed: w.needed - Number(stopped), tries: w.tries - 1 });
       }
     }
@@ -238,43 +338,87 @@ class Run {
 
   private checkDynamite(p: PlayerState): void {
     const { s } = this;
-    const safe = this.testFate(p, 'dynamite', (c) => !(c.suit === 'S' && c.rank <= 9));
+    const safe = this.testFate(p, 'dynamite', (c) => !(suitOf(s, c.id) === 'S' && c.rank <= 9));
     const card = this.dropGear(p, 'dynamite');
     if (safe) {
-      const to = must(seatsAfter(s, p.seat)[0]);
+      // It skips players who already have one. Without anybody else it comes back.
+      const to =
+        seatsAfter(s, p.seat).find((seat) => !hasGear(s, playerAt(s, seat), 'dynamite')) ?? p.seat;
       playerAt(s, to).gear.push(card.id);
       this.emit({ type: 'dynamitePassed', from: p.seat, to, card });
     } else {
       s.discard.push(card.id);
-      p.hp -= 3;
-      this.emit({ type: 'hit', seat: p.seat, source: null, amount: 3 });
-      if (p.hp <= 0) {
-        s.pending = { kind: 'dying', id: s.nextPendingId++, target: p.seat, lost: 3 };
-        return;
-      }
-      this.afterHit(p, 3, null);
+      if (this.loseHealth(p, 3, 'jail')) return;
     }
-    this.faceJail(p);
+    this.openTurn(p, 'jail');
   }
 
   private checkJail(p: PlayerState): void {
-    const free = this.testFate(p, 'jail', (c) => c.suit === 'H');
-    this.s.discard.push(this.dropGear(p, 'jail').id);
+    const { s } = this;
+    const free = this.testFate(p, 'jail', (c) => suitOf(s, c.id) === 'H');
+    s.discard.push(this.dropGear(p, 'jail').id);
     if (free) return;
     this.emit({ type: 'skipped', seat: p.seat });
     this.nextTurn();
   }
 
+  /** Ghosts sitting between this player and the next one move first. */
   private nextTurn(): void {
-    this.startTurn(must(seatsAfter(this.s, this.s.turn)[0]));
+    const { s } = this;
+    const next = must(seatsAfter(s, s.turn)[0]);
+    const ghosts: number[] = [];
+    if (modeOf(s).ghosts)
+      for (let seat = this.leftOf(s.turn); seat !== next; seat = this.leftOf(seat))
+        ghosts.push(seat);
+    // The turn is over, even though the next one has not started.
+    s.phase = 'draw';
+    this.nextGhost(ghosts, next);
+  }
+
+  private leftOf(seat: number): number {
+    return (seat + 1) % this.s.players.length;
+  }
+
+  private nextGhost(ghosts: number[], next: number): void {
+    const { s } = this;
+    const [target, ...queue] = ghosts;
+    s.pending = null;
+    if (target !== undefined && hauntable(s).gift.length > 0) {
+      s.pending = { kind: 'haunt', id: s.nextPendingId++, target, queue, next };
+      return;
+    }
+    for (let seat = s.turn; seat !== next;) {
+      seat = this.leftOf(seat);
+      if (seat === s.first) s.round++;
+    }
+    this.startTurn(next);
+  }
+
+  private haunt(ghost: number, seat: number, gift: boolean): void {
+    const { s } = this;
+    const w = s.pending;
+    if (w?.kind !== 'haunt') throw new RuleError('cannot_answer');
+    if (!hauntable(s)[gift ? 'gift' : 'loss'].includes(seat)) throw new RuleError('bad_target');
+    const p = playerAt(s, seat);
+    p.haunted = true;
+    if (gift) {
+      this.emit({ type: 'haunted', seat: ghost, target: seat, card: null });
+      this.drawCards(p, 1);
+    } else {
+      const card = this.leaveHand(p, must(p.hand[Math.floor(this.random() * p.hand.length)]));
+      s.discard.push(card.id);
+      this.emit({ type: 'haunted', seat: ghost, target: seat, card });
+    }
+    this.nextGhost(w.queue, w.next);
   }
 
   // Health
 
   private afterHit(p: PlayerState, amount: number, source: number | null): void {
-    if (p.character === 'draw_on_damage') this.drawCards(p, amount);
-    if (p.character === 'steal_from_attacker' && source !== null && source !== p.seat)
-      for (let i = 0; i < amount; i++) this.takeRandom(p, playerAt(this.s, source));
+    const { s } = this;
+    if (has(s, p, 'draw_on_damage')) this.drawCards(p, amount);
+    if (has(s, p, 'steal_from_attacker') && source !== null && source !== p.seat)
+      for (let i = 0; i < amount; i++) this.takeRandom(p, playerAt(s, source));
   }
 
   private heal(p: PlayerState, amount: number): void {
@@ -287,15 +431,22 @@ class Run {
   private hurt(p: PlayerState, source: number, savedBy: number | null): void {
     p.hp -= 1;
     this.emit({ type: 'hit', seat: p.seat, source, amount: 1 });
+    if (source !== p.seat) playerAt(this.s, source).drewBlood = true;
     if (savedBy !== null) {
       const card = this.leaveHand(p, savedBy);
       this.s.discard.push(savedBy);
       this.emit({ type: 'answered', seat: p.seat, card, safe: false });
-      this.heal(p, 1);
+      this.reacted(p);
+      this.heal(p, healPower(this.s, p));
     }
     if (p.hp > 0) this.afterHit(p, 1, source);
     // Nobody is rewarded when a player falls to their own duel.
     else this.eliminate(p, source === p.seat ? null : source);
+  }
+
+  /** One character draws a card for every card they use from their hand on somebody else's turn. */
+  private reacted(p: PlayerState): void {
+    if (p.seat !== this.s.turn && has(this.s, p, 'draw_off_turn')) p.owed++;
   }
 
   private eliminate(p: PlayerState, killer: number | null): void {
@@ -307,7 +458,8 @@ class Run {
     const left = [...p.hand, ...p.gear];
     p.hand = [];
     p.gear = [];
-    const heir = living(s).find((o) => o.character === 'inherit_cards');
+    p.owed = 0;
+    const heir = living(s).find((o) => has(s, o, 'inherit_cards'));
     if (heir) {
       heir.hand.push(...left);
       if (left.length)
@@ -316,22 +468,21 @@ class Run {
       s.discard.push(...left);
     }
 
-    const sheriff = must(s.players.find((o) => o.role === 'sheriff'));
-    const alive = living(s);
-    if (!sheriff.alive) {
-      const last = alive.length === 1 && alive[0]?.role === 'renegade';
-      this.end(last ? 'renegade' : 'outlaws');
+    const mode = modeOf(s);
+    const by = killer === null ? null : playerAt(s, killer);
+    const side = mode.winner(s, p, by);
+    if (side) {
+      this.end(side);
       return;
     }
-    if (!alive.some((o) => o.role === 'outlaw' || o.role === 'renegade')) {
-      this.end('law');
-      return;
+    for (const o of living(s)) {
+      if (has(s, o, 'heal_when_out')) this.heal(o, 2);
+      if (has(s, o, 'draw_when_out')) this.drawCards(o, 2);
     }
-
-    if (killer === null) return;
-    const k = playerAt(s, killer);
-    if (p.role === 'outlaw') this.drawCards(k, 3, 'reward');
-    if (p.role === 'deputy' && k.role === 'sheriff') {
+    const { draws, penalty } = mode.payout(s, p, by);
+    for (const { seat, count } of draws) this.drawCards(playerAt(s, seat), count, 'reward');
+    if (penalty !== null) {
+      const k = playerAt(s, penalty);
       s.discard.push(...k.hand, ...k.gear);
       k.hand = [];
       k.gear = [];
@@ -340,15 +491,13 @@ class Run {
   }
 
   private end(side: Side): void {
-    const wins: Record<Side, readonly Role[]> = {
-      law: ['sheriff', 'deputy'],
-      outlaws: ['outlaw'],
-      renegade: ['renegade'],
-    };
+    // Loners and renegades win alone. Every other side wins together, with its players who are out.
+    const won = (p: PlayerState) =>
+      SIDES[side].includes(p.role) && ((side !== 'loner' && side !== 'renegade') || p.alive);
     this.s.pending = null;
     this.s.result = {
       side,
-      winners: this.s.players.filter((p) => wins[side].includes(p.role)).map((p) => p.seat),
+      winners: this.s.players.filter(won).map((p) => p.seat),
     };
     this.emit({ type: 'ended', side });
   }
@@ -356,7 +505,13 @@ class Run {
   // Waiting for other players
 
   /** Moves an attack to its next target. */
-  private nextTarget(attack: AttackKind, source: number, queue: number[]): void {
+  private nextTarget(
+    attack: AttackKind,
+    source: number,
+    queue: number[],
+    card: number | null,
+    twice = false,
+  ): void {
     const { s } = this;
     s.pending = null;
     const rest = [...queue];
@@ -364,16 +519,16 @@ class Run {
       const target = rest.shift();
       if (target === undefined) return;
       const p = playerAt(s, target);
-      if (!p.alive) continue;
+      if (!p.alive || isImmune(s, p, card)) continue;
       this.emit({ type: 'attacked', source, target, attack });
-      const twice = attack === 'shot' && playerAt(s, source).character === 'double_dodge_needed';
-      const barrels = Number(p.character === 'built_in_barrel') + Number(hasGear(s, p, 'barrel'));
+      const barrels = Number(has(s, p, 'built_in_barrel')) + Number(wears(s, p, 'barrel'));
       this.face({
         attack,
         source,
         target,
         needed: twice ? 2 : 1,
         queue: rest,
+        card,
         tries: attack === 'mass_shot_discard' ? 0 : barrels,
       });
       return;
@@ -383,12 +538,12 @@ class Run {
   /** Barrels are checked before the player has to answer. */
   private face(a: Omit<BarrelCheck, 'kind' | 'id' | 'test'>): void {
     const { s } = this;
-    const { attack, source, target, needed, queue, tries } = a;
+    const { attack, source, target, needed, queue, card, tries } = a;
     if (needed <= 0) {
-      this.nextTarget(attack, source, queue);
+      this.nextTarget(attack, source, queue, card);
       return;
     }
-    const wait = { id: s.nextPendingId++, attack, source, target, needed, queue };
+    const wait = { id: s.nextPendingId++, attack, source, target, needed, queue, card };
     s.pending =
       tries > 0 ? { kind: 'check', test: 'barrel', ...wait, tries } : { kind: 'attack', ...wait };
   }
@@ -422,6 +577,14 @@ class Run {
     if (!this.s.result && !playerAt(this.s, this.s.turn).alive) this.nextTurn();
   }
 
+  concede(seat: number): void {
+    const p = playerAt(this.s, seat);
+    if (this.s.result || !p.alive) throw new RuleError('game_over');
+    this.s.pending = null;
+    this.eliminate(p, null);
+    this.resume();
+  }
+
   // Actions
 
   apply(seat: number, action: GameAction): void {
@@ -431,7 +594,16 @@ class Run {
     };
     if (s.result) no('game_over');
     const p = s.players[seat];
-    if (!p?.alive) throw new RuleError('not_your_turn');
+    if (!p) throw new RuleError('not_your_turn');
+    if (!p.alive) {
+      const w = s.pending;
+      if (action.type !== 'haunt' && action.type !== 'pass') throw new RuleError('not_your_turn');
+      if (w?.id !== action.pending || w.target !== seat) throw new RuleError('out_of_date');
+      if (w.kind !== 'haunt') throw new RuleError('cannot_answer');
+      if (action.type === 'pass') this.nextGhost(w.queue, w.next);
+      else this.haunt(seat, action.seat, action.gift);
+      return;
+    }
 
     switch (action.type) {
       case 'mend':
@@ -440,11 +612,15 @@ class Run {
       case 'answer':
       case 'pass':
       case 'check':
+      case 'choose':
+      case 'strip':
       case 'pick': {
         const w = s.pending;
         if (w?.id !== action.pending || w.target !== seat) throw new RuleError('out_of_date');
         if (action.type === 'pick') this.pick(p, action.card);
         else if (action.type === 'check') this.check(p);
+        else if (action.type === 'choose') this.choose(p, action.seat);
+        else if (action.type === 'strip') this.strip(p, action.pick);
         else this.answer(p, action.type === 'answer' ? action.card : null);
         return;
       }
@@ -462,9 +638,17 @@ class Run {
         if (s.phase !== 'play') no('wrong_phase');
         this.play(p, action);
         return;
+      case 'use':
+        if (s.phase !== 'play') no('wrong_phase');
+        this.use(p, action);
+        return;
+      case 'ability':
+        if (s.phase !== 'play') no('wrong_phase');
+        this.useAbility(p, action);
+        return;
       case 'endTurn':
         if (s.phase !== 'play') no('wrong_phase');
-        if (p.hand.length > p.hp) s.phase = 'discard';
+        if (p.hand.length > handLimit(s, p)) s.phase = 'discard';
         else this.nextTurn();
         return;
       case 'discard': {
@@ -472,14 +656,14 @@ class Run {
         const card = this.leaveHand(p, action.card);
         s.discard.push(card.id);
         this.emit({ type: 'discarded', seat, cards: [card] });
-        if (p.hand.length <= p.hp) this.nextTurn();
+        if (p.hand.length <= handLimit(s, p)) this.nextTurn();
       }
     }
   }
 
   private drawPhase(p: PlayerState, action: Extract<GameAction, { type: 'draw' }>): void {
     const { s } = this;
-    if (p.character === 'choose_two_of_three' && action.from === 'deck') {
+    if (has(s, p, 'choose_two_of_three') && action.from === 'deck') {
       const cards: number[] = [];
       for (let i = 0; i < 3; i++) {
         const id = this.topOfDeck();
@@ -493,57 +677,84 @@ class Run {
     }
 
     let fromDeck = 2;
+    if (has(s, p, 'draw_by_wounds')) fromDeck = 1 + p.maxHp - p.hp;
+    if (has(s, p, 'draw_three_cards')) fromDeck = 3;
     if (action.from === 'discard') {
-      const id = p.character === 'draw_from_discard' ? s.discard.pop() : undefined;
+      const id = has(s, p, 'draw_from_discard') ? s.discard.pop() : undefined;
       if (id === undefined) throw new RuleError('cannot_play');
       p.hand.push(id);
       this.emit({ type: 'drew', seat: p.seat, cards: [this.card(id)], from: 'discard' });
-      fromDeck = 1;
+      fromDeck--;
     } else if (action.from === 'player') {
       const from = action.seat === undefined ? undefined : s.players[action.seat];
       if (p.character !== 'draw_from_player') throw new RuleError('cannot_play');
       if (!from?.alive || from.seat === p.seat || from.hand.length === 0)
         throw new RuleError('bad_target');
       this.takeRandom(p, from);
-      fromDeck = 1;
+      fromDeck--;
+    } else if (action.from === 'gear') {
+      const from = action.seat === undefined ? undefined : s.players[action.seat];
+      const { card } = action;
+      if (!has(s, p, 'draw_from_gear')) throw new RuleError('cannot_play');
+      if (!from?.alive || card === undefined || !from.gear.includes(card))
+        throw new RuleError('bad_target');
+      this.takeOrRemove(p, from, card, 'take');
+      fromDeck = 0;
     }
     this.drawCards(p, fromDeck);
 
-    if (p.character === 'reveal_second_draw') {
+    if (has(s, p, 'reveal_second_draw') && fromDeck > 0) {
       const card = this.card(must(p.hand.at(-1)));
-      const extra = card.suit === 'H' || card.suit === 'D';
+      const suit = suitOf(s, card.id);
+      const extra = suit === 'H' || suit === 'D';
       this.emit({ type: 'revealed', seat: p.seat, card, extra });
       if (extra) this.drawCards(p, 1);
     }
+    this.endDraw(p);
+  }
+
+  /** The normal draw is done. */
+  private endDraw(p: PlayerState): void {
+    const { s } = this;
+    const extra = modeOf(s).extraDraw(p.role, s.players.length);
+    if (extra > 0) this.drawCards(p, extra);
     s.phase = 'play';
+  }
+
+  /** Checks a card and its target. Used for hand cards and for gear laid down earlier. */
+  private aimed(
+    p: PlayerState,
+    { card, target: seat, pick }: { card: number; target?: number | undefined; pick?: Pick },
+  ): { move: Move; target: PlayerState | undefined } {
+    const { s } = this;
+    const move = moveFor(s, p, card);
+    if (move.blocked) throw new RuleError('cannot_play');
+    if (!move.targets) {
+      if (seat !== undefined) throw new RuleError('bad_target');
+      return { move, target: undefined };
+    }
+    if (seat === undefined) throw new RuleError('bad_target');
+    if (!move.targets.includes(seat))
+      throw new RuleError(seat === p.seat ? 'bad_target' : 'out_of_range');
+    const target = playerAt(s, seat);
+    if (move.loot) {
+      const ok = pick === 'hand' ? target.hand.length : target.gear.includes(pick ?? -1);
+      if (!ok) throw new RuleError('bad_target');
+    }
+    return { move, target };
   }
 
   private play(p: PlayerState, action: Extract<GameAction, { type: 'play' }>): void {
     const { s } = this;
     if (!p.hand.includes(action.card)) throw new RuleError('not_your_card');
-    const move = moveFor(s, p, action.card);
-    if (move.blocked) throw new RuleError('cannot_play');
-    let target: PlayerState | undefined;
-    if (move.targets) {
-      if (action.target === undefined || action.target === p.seat)
-        throw new RuleError('bad_target');
-      if (!move.targets.includes(action.target)) throw new RuleError('out_of_range');
-      target = playerAt(s, action.target);
-    } else if (action.target !== undefined) {
-      throw new RuleError('bad_target');
-    }
-
-    const { effect } = this.card(action.card);
-    const { pick } = action;
-    if (effect === 'steal_near' || effect === 'force_discard') {
-      const ok = pick === 'hand' ? target?.hand.length : target?.gear.includes(pick ?? -1);
-      if (!ok) throw new RuleError('bad_target');
-    }
+    const { move, target } = this.aimed(p, action);
+    const paid = action.cost;
+    if ((paid === undefined) !== (move.cost === 0) || paid === action.card)
+      throw new RuleError('cannot_play');
+    if (paid !== undefined && !p.hand.includes(paid)) throw new RuleError('not_your_card');
 
     const card = this.leaveHand(p, action.card);
-    const hostile = effect !== 'jail' && target?.role === 'sheriff';
-    if (hostile || effect === 'mass_shot' || effect === 'mass_shot_discard') p.sheriffAttacks++;
-
+    const { effect } = card;
     if (isGear(effect)) {
       const owner = target ?? p;
       if (weaponRange(effect) !== undefined) {
@@ -552,23 +763,60 @@ class Run {
         s.discard.push(...old);
       }
       owner.gear.push(card.id);
+      if (isDelayed(effect)) owner.fresh.push(card.id);
       this.emit({ type: 'equipped', seat: p.seat, card, target: owner.seat });
       return;
     }
 
+    if (paid !== undefined) {
+      const extra = this.leaveHand(p, paid);
+      s.discard.push(paid);
+      this.emit({ type: 'discarded', seat: p.seat, cards: [extra] });
+    }
     s.discard.push(card.id);
     this.emit({ type: 'played', seat: p.seat, card, ...(target && { target: target.seat }) });
+    this.resolve(p, card, target, action.pick);
+  }
+
+  /** Uses up gear that was laid down on an earlier turn. */
+  private use(p: PlayerState, action: Extract<GameAction, { type: 'use' }>): void {
+    if (!p.gear.includes(action.card)) throw new RuleError('not_your_card');
+    const { target } = this.aimed(p, action);
+    const card = this.card(action.card);
+    p.gear = p.gear.filter((id) => id !== card.id);
+    this.s.discard.push(card.id);
+    this.emit({ type: 'played', seat: p.seat, card, ...(target && { target: target.seat }) });
+    this.resolve(p, card, target, action.pick);
+  }
+
+  /** What a card does once it is on the discard pile. */
+  private resolve(p: PlayerState, card: Card, target: PlayerState | undefined, pick: Pick): void {
+    const { s } = this;
+    const { effect } = card;
+    if ((target?.role === 'sheriff' && effect !== 'tequila') || HITS_ALL.has(effect))
+      p.sheriffAttacks++;
+    if (drawsOne(effect)) this.drawCards(p, 1);
+    const shoot = (seat: number, twice = false) => {
+      p.shotsFired++;
+      this.nextTarget('shot', p.seat, [seat], card.id, twice);
+    };
+    if (shotRange(effect) !== undefined) {
+      shoot(must(target).seat);
+      return;
+    }
     switch (effect) {
       // A dodge only gets here for the character who may play it as a shot.
       case 'shot':
       case 'dodge':
         s.shotsThisTurn++;
-        p.shotsFired++;
-        this.nextTarget('shot', p.seat, [must(target).seat]);
+        shoot(must(target).seat, has(s, p, 'double_dodge_needed'));
+        return;
+      case 'howitzer':
+        this.nextTarget('mass_shot', p.seat, seatsAfter(s, p.seat), card.id);
         return;
       case 'mass_shot':
       case 'mass_shot_discard':
-        this.nextTarget(effect, p.seat, seatsAfter(s, p.seat));
+        this.nextTarget(effect, p.seat, seatsAfter(s, p.seat), card.id);
         return;
       case 'duel': {
         const { seat } = must(target);
@@ -583,7 +831,16 @@ class Run {
         return;
       }
       case 'heal':
+        this.heal(p, healPower(s, p));
+        return;
+      case 'canteen':
         this.heal(p, 1);
+        return;
+      case 'whisky':
+        this.heal(p, 2);
+        return;
+      case 'tequila':
+        this.heal(must(target), 1);
         return;
       case 'mass_heal':
         for (const o of living(s)) this.heal(o, 1);
@@ -592,6 +849,7 @@ class Run {
         this.drawCards(p, 2);
         return;
       case 'draw_three':
+      case 'pony_express':
         this.drawCards(p, 3);
         return;
       case 'shared_draft': {
@@ -602,11 +860,103 @@ class Run {
         return;
       }
       case 'steal_near':
+      case 'rag_time':
+      case 'conestoga':
+        this.takeOrRemove(p, must(target), must(pick), 'take');
+        return;
       case 'force_discard':
-        this.takeOrRemove(p, must(target), must(pick), effect);
+      case 'can_can':
+        this.takeOrRemove(p, must(target), must(pick), 'remove');
+        return;
+      case 'brawl':
+        this.nextStrip(p.seat, seatsAfter(s, p.seat), card.id);
         return;
       default:
         throw new Error(`No rule for ${effect}`);
+    }
+  }
+
+  /** Asks what the next player loses. Without a real choice it happens at once. */
+  private nextStrip(chooser: number, queue: number[], card: number): void {
+    const { s } = this;
+    s.pending = null;
+    const rest = [...queue];
+    for (let seat = rest.shift(); seat !== undefined; seat = rest.shift()) {
+      const victim = playerAt(s, seat);
+      if (isImmune(s, victim, card)) continue;
+      if (victim.gear.length > 0) {
+        s.pending = {
+          kind: 'strip',
+          id: s.nextPendingId++,
+          target: chooser,
+          victim: seat,
+          queue: rest,
+          card,
+        };
+        return;
+      }
+      if (victim.hand.length > 0) this.takeOrRemove(playerAt(s, chooser), victim, 'hand', 'remove');
+    }
+  }
+
+  private strip(p: PlayerState, pick: number | 'hand'): void {
+    const { s } = this;
+    const w = s.pending;
+    if (w?.kind !== 'strip') throw new RuleError('cannot_answer');
+    const victim = playerAt(s, w.victim);
+    if (pick === 'hand' ? victim.hand.length === 0 : !victim.gear.includes(pick))
+      throw new RuleError('bad_target');
+    this.takeOrRemove(p, victim, pick, 'remove');
+    this.nextStrip(p.seat, w.queue, w.card);
+  }
+
+  private choose(p: PlayerState, seat: number): void {
+    const { s } = this;
+    const w = s.pending;
+    if (w?.kind !== 'choose' || !w.seats.includes(seat)) throw new RuleError('cannot_answer');
+    s.pending = null;
+    const { character } = playerAt(s, seat);
+    p.borrowed = [character];
+    this.emit({ type: 'borrowed', seat: p.seat, from: seat, ability: character });
+    this.openTurn(p, 'night');
+  }
+
+  private useAbility(p: PlayerState, action: Extract<GameAction, { type: 'ability' }>): void {
+    const { s } = this;
+    const { ability, cards: ids } = action;
+    const power = powersFor(s, p).find((o) => o.ability === ability);
+    if (!power || power.blocked) throw new RuleError('cannot_play');
+    if (ids.length !== power.cards || new Set(ids).size !== ids.length)
+      throw new RuleError('cannot_play');
+    if (!ids.every((id) => power.from.includes(id))) throw new RuleError('not_your_card');
+    if (power.targets ? !power.targets.includes(action.target ?? -1) : action.target !== undefined)
+      throw new RuleError('bad_target');
+
+    s.used[ability] = (s.used[ability] ?? 0) + 1;
+    const cards = ids.map((id) => this.leaveHand(p, id));
+    s.discard.push(...ids);
+    this.emit({ type: 'ability', seat: p.seat, ability, cards });
+    switch (ability) {
+      case 'bleed_to_draw':
+        p.hp -= 1;
+        this.emit({ type: 'hit', seat: p.seat, source: null, amount: 1 });
+        this.afterHit(p, 1, null);
+        this.drawCards(p, 2);
+        return;
+      case 'gear_for_cards':
+        this.drawCards(p, 2);
+        return;
+      case 'two_for_shot': {
+        const target = playerAt(s, must(action.target));
+        if (target.role === 'sheriff') p.sheriffAttacks++;
+        p.shotsFired++;
+        // Diamonds alone do nothing to a player they cannot touch.
+        const card = ids.find((id) => !isImmune(s, target, id)) ?? must(ids[0]);
+        this.nextTarget('shot', p.seat, [target.seat], card);
+        return;
+      }
+      default:
+        throw new Error(`No rule for ${ability}`);
     }
   }
 
@@ -614,9 +964,9 @@ class Run {
     p: PlayerState,
     from: PlayerState,
     pick: number | 'hand',
-    effect: 'steal_near' | 'force_discard',
+    how: 'take' | 'remove',
   ): void {
-    if (pick === 'hand' && effect === 'steal_near') {
+    if (pick === 'hand' && how === 'take') {
       this.takeRandom(p, from);
       return;
     }
@@ -629,7 +979,7 @@ class Run {
       from.gear = from.gear.filter((g) => g !== id);
     }
     const card = this.card(id);
-    if (effect === 'steal_near') {
+    if (how === 'take') {
       p.hand.push(id);
       this.emit({ type: 'took', seat: p.seat, from: from.seat, card, hidden: false });
     } else {
@@ -659,17 +1009,17 @@ class Run {
       cards: others.map((c) => this.card(c)),
       from: 'deck',
     });
-    s.phase = 'play';
+    this.endDraw(p);
   }
 
   /** Answers an attack, a duel or a last hit. `id` is null when the player lets it happen. */
   private answer(p: PlayerState, id: number | null): void {
     const { s } = this;
     const w = s.pending;
-    if (!w || w.kind === 'draft' || w.kind === 'keep' || w.kind === 'check')
+    if (w?.kind !== 'attack' && w?.kind !== 'duel' && w?.kind !== 'dying')
       throw new RuleError('cannot_answer');
     if (id !== null && !answersFor(s, p).includes(id)) throw new RuleError('cannot_answer');
-    const heals = id !== null && this.card(id).effect === 'heal';
+    const heals = id !== null && healsHit(s, p, id);
 
     if (w.kind === 'dying') {
       if (id === null) {
@@ -681,20 +1031,24 @@ class Run {
       const card = this.leaveHand(p, id);
       s.discard.push(id);
       this.emit({ type: 'answered', seat: p.seat, card, safe: false });
-      this.heal(p, 1);
-      this.stillDying(p, w.lost);
+      this.reacted(p);
+      this.heal(p, healPower(s, p));
+      this.stillDying(p, w.lost, w.next);
       return;
     }
 
     if (id === null || heals) {
       s.pending = null;
       this.hurt(p, w.source, id);
-      if (w.kind === 'attack' && !s.result) this.nextTarget(w.attack, w.source, w.queue);
+      if (w.kind === 'attack' && !s.result) this.nextTarget(w.attack, w.source, w.queue, w.card);
       this.resume();
       return;
     }
 
-    const card = this.leaveHand(p, id);
+    const worn = p.gear.includes(id);
+    const card = worn ? this.card(id) : this.leaveHand(p, id);
+    if (worn) p.gear = p.gear.filter((g) => g !== id);
+    else this.reacted(p);
     s.discard.push(id);
     const next = s.nextPendingId++;
     if (w.kind === 'duel') {
@@ -704,20 +1058,22 @@ class Run {
     }
     const needed = w.needed - 1;
     this.emit({ type: 'answered', seat: p.seat, card, safe: needed === 0 });
+    // Only as a dodge. Another card that one character throws in the way does nothing else.
+    if (stopsShot(card.effect) && drawsOne(card.effect)) this.drawCards(p, 1);
     if (needed > 0) s.pending = { ...w, id: next, needed };
-    else this.nextTarget(w.attack, w.source, w.queue);
+    else this.nextTarget(w.attack, w.source, w.queue, w.card);
   }
 
   /** A new wait after each card, so the timer starts again. */
-  private stillDying(p: PlayerState, lost: number): void {
+  private stillDying(p: PlayerState, lost: number, next: TurnStep | null): void {
     const { s } = this;
     if (p.hp <= 0) {
-      s.pending = { kind: 'dying', id: s.nextPendingId++, target: p.seat, lost };
+      s.pending = { kind: 'dying', id: s.nextPendingId++, target: p.seat, lost, next };
       return;
     }
     s.pending = null;
     this.afterHit(p, lost, null);
-    this.faceJail(p);
+    this.openTurn(p, next);
   }
 
   private mend(p: PlayerState, [a, b]: [number, number]): void {
@@ -728,7 +1084,13 @@ class Run {
     this.emit({ type: 'mended', seat: p.seat, cards });
     this.heal(p, 1);
     if (s.pending?.kind === 'dying' && s.pending.target === p.seat)
-      this.stillDying(p, s.pending.lost);
-    else if (s.phase === 'discard' && s.turn === p.seat && p.hand.length <= p.hp) this.nextTurn();
+      this.stillDying(p, s.pending.lost, s.pending.next);
+    else if (
+      !s.pending &&
+      s.phase === 'discard' &&
+      s.turn === p.seat &&
+      p.hand.length <= handLimit(s, p)
+    )
+      this.nextTurn();
   }
 }

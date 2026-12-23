@@ -1,6 +1,7 @@
 import { packIdSchema } from '../content/packs';
 import { z } from 'zod';
-import { cardSchema, characterEffectSchema, roleSchema } from '../content/effects';
+import { cardSchema, characterEffectSchema, isDelayed, roleSchema } from '../content/effects';
+import { isDark, modeIds, modeOf } from '../modes';
 import type { GameAction } from './actions';
 import {
   answersFor,
@@ -8,10 +9,15 @@ import {
   distance,
   distanceEffects,
   distanceParts,
+  blockReasons,
+  handLimit,
+  hauntable,
+  healsHit,
   moveFor,
+  powersFor,
   reachOf,
 } from './rules';
-import { cardOf, must, playerAt, type GameState, type Random } from './state';
+import { cardOf, must, playerAt, sides, type GameState, type Random } from './state';
 
 const seat = z.int().nonnegative();
 const cardId = z.int().nonnegative();
@@ -23,6 +29,9 @@ export const playerViewSchema = z.strictObject({
   maxHp: z.int(),
   handCount: z.int(),
   gear: z.array(cardSchema),
+  /** Gear cards that cannot be used before the next turn. */
+  fresh: z.array(cardId),
+  borrowed: z.array(characterEffectSchema),
   alive: z.boolean(),
   /** `null` while the role is hidden from this viewer. */
   role: roleSchema.nullable(),
@@ -42,18 +51,24 @@ export const playerViewSchema = z.strictObject({
   reachesYou: z.boolean(),
   sheriffAttacks: z.int(),
   shotsFired: z.int(),
+  /** Has cost somebody health since their last turn, so the night leaves them alone. */
+  drewBlood: z.boolean(),
 });
 export type PlayerView = z.infer<typeof playerViewSchema>;
 
 export const pendingViewSchema = z.strictObject({
   id: z.int(),
-  kind: z.enum(['attack', 'duel', 'draft', 'keep', 'dying', 'check']),
+  kind: z.enum(['attack', 'duel', 'draft', 'keep', 'dying', 'check', 'haunt', 'choose', 'strip']),
   attack: z.enum(['shot', 'mass_shot', 'mass_shot_discard']).nullable(),
   /** What the target checks, or `null` for any other wait. */
   test: z.enum(['barrel', 'jail', 'dynamite']).nullable(),
   source: seat.nullable(),
   target: seat,
   needed: z.int(),
+  /** Who loses the card that the target chooses. */
+  victim: seat.nullable(),
+  /** Seats the target may choose. */
+  seats: z.array(seat),
   /** Face-up cards of a draft, or the viewer's own three cards. Otherwise empty. */
   cards: z.array(cardSchema),
 });
@@ -62,14 +77,24 @@ export type PendingView = z.infer<typeof pendingViewSchema>;
 export const moveSchema = z.strictObject({
   card: cardId,
   targets: z.array(seat).nullable(),
-  blocked: z
-    .enum(['shot_limit', 'no_target', 'full_health', 'two_left', 'response_only', 'duplicate'])
-    .nullable(),
+  blocked: z.enum(blockReasons).nullable(),
+  range: z.int().nullable(),
+  cost: z.int(),
+  loot: z.enum(['take', 'remove']).nullable(),
+});
+
+export const powerSchema = z.strictObject({
+  ability: characterEffectSchema,
+  cards: z.int(),
+  from: z.array(cardId),
+  targets: z.array(seat).nullable(),
+  blocked: z.enum(blockReasons).nullable(),
 });
 
 /** Everything one viewer may know. Hidden cards, roles and the deck are not in it. */
 export const gameViewSchema = z.strictObject({
   contentId: z.string(),
+  mode: z.enum(modeIds),
   packs: z.array(packIdSchema),
   /** The viewer's seat, or `null` for somebody who only watches. */
   you: seat.nullable(),
@@ -78,20 +103,27 @@ export const gameViewSchema = z.strictObject({
   reach: z.int(),
   turn: seat,
   round: z.int(),
+  /** The last round before the night costs health, or `null` in most modes. */
+  lastDaylight: z.int().nullable(),
+  dark: z.boolean(),
   phase: z.enum(['draw', 'play', 'discard']),
   deckCount: z.int(),
   discardCount: z.int(),
   discardTop: cardSchema.nullable(),
   hand: z.array(cardSchema),
-  /** One per hand card, on the viewer's own turn. */
+  /** One per hand card and per gear card that can be used up, on the viewer's own turn. */
   moves: z.array(moveSchema),
+  /** Abilities the viewer can start now. */
+  powers: z.array(powerSchema),
+  /** Cards the viewer may keep at the end of a turn. */
+  handLimit: z.int(),
   /** Hand cards that answer what the game is waiting for from the viewer. */
   answers: z.array(cardId),
   canMend: z.boolean(),
+  /** Seats the viewer's ghost may help or hurt right now. */
+  haunt: z.strictObject({ gift: z.array(seat), loss: z.array(seat) }).nullable(),
   pending: pendingViewSchema.nullable(),
-  result: z
-    .strictObject({ side: z.enum(['law', 'outlaws', 'renegade']), winners: z.array(seat) })
-    .nullable(),
+  result: z.strictObject({ side: z.enum(sides), winners: z.array(seat) }).nullable(),
 });
 export type GameView = z.infer<typeof gameViewSchema>;
 
@@ -101,10 +133,13 @@ export function viewFor(s: GameState, you: number | null): GameView {
   const reach = me ? reachOf(s, me) : 0;
   const top = s.discard.at(-1);
   const underFire = w?.kind === 'attack' || (w?.kind === 'check' && w.test === 'barrel') ? w : null;
+  const mode = modeOf(s);
+  const open = mode.openRoles(s.players.length);
   const cards = (ids: number[]) => ids.map((id) => cardOf(s, id));
 
   return {
     contentId: s.contentId,
+    mode: s.mode,
     packs: s.packs,
     you,
     players: s.players.map((p) => {
@@ -117,8 +152,11 @@ export function viewFor(s: GameState, you: number | null): GameView {
         maxHp: p.maxHp,
         handCount: p.hand.length,
         gear: cards(p.gear),
+        fresh: p.fresh.filter((id) => p.gear.includes(id)),
+        borrowed: p.borrowed,
         alive: p.alive,
-        role: p.role === 'sheriff' || !p.alive || p.seat === you || s.result ? p.role : null,
+        role:
+          open || p.role === mode.leader || !p.alive || p.seat === you || s.result ? p.role : null,
         distance: away,
         parts: away !== null && me ? distanceParts(s, me.seat, p.seat) : null,
         inReach: away !== null && away <= reach,
@@ -126,11 +164,14 @@ export function viewFor(s: GameState, you: number | null): GameView {
         reachesYou: back !== null && back <= reachOf(s, p),
         sheriffAttacks: p.sheriffAttacks,
         shotsFired: p.shotsFired,
+        drewBlood: p.drewBlood,
       };
     }),
     reach,
     turn: s.turn,
     round: s.round,
+    lastDaylight: mode.lastDaylight,
+    dark: isDark(s),
     phase: s.phase,
     deckCount: s.deck.length,
     discardCount: s.discard.length,
@@ -138,10 +179,16 @@ export function viewFor(s: GameState, you: number | null): GameView {
     hand: cards(me?.hand ?? []),
     moves:
       me && s.turn === you && s.phase === 'play' && !w && !s.result
-        ? me.hand.map((card) => ({ card, ...moveFor(s, me, card) }))
+        ? [...me.hand, ...me.gear.filter((id) => isDelayed(cardOf(s, id).effect))].map((card) => ({
+            card,
+            ...moveFor(s, me, card),
+          }))
         : [],
+    powers: me && s.turn === you && s.phase === 'play' && !w && !s.result ? powersFor(s, me) : [],
+    handLimit: me ? handLimit(s, me) : 0,
     answers: me ? answersFor(s, me) : [],
     canMend: me !== null && canMend(s, me),
+    haunt: w?.kind === 'haunt' && w.target === you ? hauntable(s) : null,
     pending: w && {
       id: w.id,
       kind: w.kind,
@@ -150,6 +197,8 @@ export function viewFor(s: GameState, you: number | null): GameView {
       source: underFire?.source ?? (w.kind === 'duel' ? w.source : null),
       target: w.target,
       needed: underFire?.needed ?? 1,
+      victim: w.kind === 'strip' ? w.victim : null,
+      seats: w.kind === 'choose' ? w.seats : [],
       cards: w.kind === 'draft' || (w.kind === 'keep' && w.target === you) ? cards(w.cards) : [],
     },
     result: s.result,
@@ -194,12 +243,22 @@ export function timeoutAction(
     };
   }
   if (w.kind === 'check') return { seat, action: { type: 'check', pending: w.id } };
+  if (w.kind === 'choose')
+    return { seat, action: { type: 'choose', pending: w.id, seat: must(w.seats[0]) } };
+  if (w.kind === 'strip') {
+    const { hand, gear } = playerAt(s, w.victim);
+    return {
+      seat,
+      action: { type: 'strip', pending: w.id, pick: hand.length > 0 ? 'hand' : must(gear[0]) },
+    };
+  }
   if (w.kind === 'draft' || w.kind === 'keep')
     return { seat, action: { type: 'pick', pending: w.id, card: must(w.cards[0]) } };
 
+  if (w.kind === 'haunt') return { seat, action: { type: 'pass', pending: w.id } };
   if (p.hp <= 1) {
     const answers = answersFor(s, p);
-    const heals = answers.filter((id) => cardOf(s, id).effect === 'heal');
+    const heals = answers.filter((id) => healsHit(s, p, id));
     const stops = answers.filter((id) => !heals.includes(id));
     const card = stops.length >= (w.kind === 'attack' ? w.needed : 1) ? stops[0] : heals[0];
     if (card !== undefined) return { seat, action: { type: 'answer', pending: w.id, card } };

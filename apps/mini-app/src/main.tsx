@@ -8,6 +8,7 @@ import './design/tokens.css';
 import './design/prototype.css';
 import './design/beta.css';
 import './design/wide.css';
+import './design/duel.css';
 import { applyStill } from './features/menu/Settings';
 import { watchScreen } from './ui/screen';
 

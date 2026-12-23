@@ -21,6 +21,8 @@ export type SessionResponse = z.infer<typeof sessionResponseSchema>;
 /** Letters and digits that are hard to confuse when read aloud. */
 export const ROOM_CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const roomCodeSchema = z.string().regex(/^[A-HJKMNP-Z2-9]{4}$/);
+/** What a new room is for. Without a body it is a full table. */
+export const roomRequestSchema = z.strictObject({ duel: z.boolean() });
 export const roomResponseSchema = z.object({ code: roomCodeSchema });
 
 /** The id of a message that waits for the person to choose a chat. */

@@ -112,7 +112,15 @@ export function PlayerSheet({
   );
 }
 
-export function RoleSheet({ player, onClose }: { player: PlayerView; onClose: () => void }) {
+export function RoleSheet({
+  player,
+  duel,
+  onClose,
+}: {
+  player: PlayerView;
+  duel: boolean;
+  onClose: () => void;
+}) {
   if (!player.role) return null;
   return (
     <Sheet title="Your role" onClose={onClose}>
@@ -120,8 +128,8 @@ export function RoleSheet({ player, onClose }: { player: PlayerView; onClose: ()
         <img src={picture('pack-canyon')} alt="" />
       </div>
       <h3>{roles[player.role].name}</h3>
-      <p>{roles[player.role].text}</p>
-      {player.role !== 'sheriff' && <p className="hint">Only you can see this.</p>}
+      <p>{duel ? 'This is a duel. Be the last one standing.' : roles[player.role].text}</p>
+      {!duel && player.role !== 'sheriff' && <p className="hint">Only you can see this.</p>}
     </Sheet>
   );
 }

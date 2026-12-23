@@ -40,9 +40,9 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /** Returns `false` when the code is taken. */
-  async open(code: string, host: Identity): Promise<boolean> {
+  async open(code: string, host: Identity, seats?: number): Promise<boolean> {
     if (this.room) return false;
-    this.room = Room.create(code, host, Date.now(), secureRandom);
+    this.room = Room.create(code, host, Date.now(), secureRandom, seats);
     // Nobody is connected yet. The host's socket arrives next.
     this.room.disconnect(host.id, Date.now());
     await this.save();
@@ -51,6 +51,11 @@ export class GameRoom extends DurableObject<Env> {
 
   exists(): boolean {
     return this.room !== null;
+  }
+
+  /** How many can sit down here, or `null` when there is no room. */
+  seats(): number | null {
+    return this.room?.state.settings.maxPlayers ?? null;
   }
 
   /** Opens a socket for a user the Worker has already identified. */

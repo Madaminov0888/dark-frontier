@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { characterEffectSchema } from '../content/effects';
 
 const card = z.int().nonnegative().max(999);
 const seat = z.int().nonnegative().max(7);
@@ -9,8 +10,10 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('draw'),
     /** Where the first card comes from. Only two characters may use anything but the deck. */
-    from: z.enum(['deck', 'discard', 'player']),
+    from: z.enum(['deck', 'discard', 'player', 'gear']),
     seat: seat.optional(),
+    /** The gear card to take instead of drawing. */
+    card: card.optional(),
   }),
   z.strictObject({
     type: z.literal('play'),
@@ -18,6 +21,22 @@ export const gameActionSchema = z.discriminatedUnion('type', [
     target: seat.optional(),
     /** For cards that take or remove a card: a gear card's ID, or a random hand card. */
     pick: z.union([z.literal('hand'), card]).optional(),
+    /** A second hand card, for cards that are only played by discarding another one. */
+    cost: card.optional(),
+  }),
+  /** Use up gear that was laid down on an earlier turn. */
+  z.strictObject({
+    type: z.literal('use'),
+    card,
+    target: seat.optional(),
+    pick: z.union([z.literal('hand'), card]).optional(),
+  }),
+  /** An ability that the player starts by themselves. */
+  z.strictObject({
+    type: z.literal('ability'),
+    ability: characterEffectSchema,
+    cards: z.array(card).max(2),
+    target: seat.optional(),
   }),
   z.strictObject({ type: z.literal('endTurn') }),
   z.strictObject({ type: z.literal('discard'), card }),
@@ -26,8 +45,18 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   /** Turn over the top card of the deck for a barrel, jail or dynamite. */
   z.strictObject({ type: z.literal('check'), pending }),
   z.strictObject({ type: z.literal('pick'), pending, card }),
+  /** Choose one of the seats the game offers. */
+  z.strictObject({ type: z.literal('choose'), pending, seat }),
+  /** Choose what the shown player loses. */
+  z.strictObject({
+    type: z.literal('strip'),
+    pending,
+    pick: z.union([z.literal('hand'), card]),
+  }),
   /** Trade two hand cards for 1 health. Only one character may. */
   z.strictObject({ type: z.literal('mend'), cards: z.tuple([card, card]) }),
+  /** A ghost gives a living player a card, or takes one away. */
+  z.strictObject({ type: z.literal('haunt'), pending, seat, gift: z.boolean() }),
 ]);
 export type GameAction = z.infer<typeof gameActionSchema>;
 

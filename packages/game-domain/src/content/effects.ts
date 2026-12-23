@@ -1,8 +1,20 @@
 import { z } from 'zod';
+import type { ModeId } from '../modes/mode';
 import type { PackId } from './packs';
 
 /** What each role, character and card does. Names and text belong to a content pack. */
-export const roleSchema = z.enum(['sheriff', 'deputy', 'outlaw', 'renegade']);
+export const roleSchema = z.enum([
+  'sheriff',
+  'deputy',
+  'outlaw',
+  'renegade',
+  // Our own modes.
+  'red',
+  'blue',
+  'loner',
+  'legend',
+  'posse',
+]);
 export type Role = z.infer<typeof roleSchema>;
 
 export const characterEffectSchema = z.enum([
@@ -22,6 +34,22 @@ export const characterEffectSchema = z.enum([
   'draw_when_empty',
   'inherit_cards',
   'unlimited_shots',
+  // Dodge City
+  'ignore_diamonds',
+  'silence_gear',
+  'draw_by_wounds',
+  'bleed_to_draw',
+  'two_for_shot',
+  'anything_dodges',
+  'heal_when_out',
+  'draw_when_out',
+  'gear_for_cards',
+  'draw_off_turn',
+  'draw_from_gear',
+  'draw_three_cards',
+  'hold_ten',
+  'strong_heal',
+  'copy_character',
 ]);
 export type CharacterEffect = z.infer<typeof characterEffectSchema>;
 
@@ -48,6 +76,29 @@ export const cardEffectSchema = z.enum([
   'weapon_3',
   'weapon_4',
   'weapon_5',
+  // Dodge City
+  'dodge_draw',
+  'punch',
+  'brawl',
+  'rag_time',
+  'springfield',
+  'tequila',
+  'whisky',
+  'binoculars',
+  'hideout',
+  'bible',
+  'buffalo_rifle',
+  'can_can',
+  'canteen',
+  'conestoga',
+  'derringer',
+  'howitzer',
+  'iron_plate',
+  'knife',
+  'pepperbox',
+  'pony_express',
+  'sombrero',
+  'ten_gallon_hat',
 ]);
 export type CardEffect = z.infer<typeof cardEffectSchema>;
 
@@ -68,6 +119,7 @@ export type Card = z.infer<typeof cardSchema>;
 export interface GameRules {
   readonly contentId: string;
   readonly contentVersion: string;
+  readonly mode: ModeId;
   /** The expansions mixed in, in a fixed order. */
   readonly packs: readonly PackId[];
   readonly minPlayers: number;
@@ -85,6 +137,24 @@ const WEAPON_RANGE: Partial<Record<CardEffect, number>> = {
 };
 export const weaponRange = (effect: CardEffect): number | undefined => WEAPON_RANGE[effect];
 
+/** Gear that is laid down first and used up on a later turn. */
+const DELAYED: ReadonlySet<CardEffect> = new Set([
+  'bible',
+  'buffalo_rifle',
+  'can_can',
+  'canteen',
+  'conestoga',
+  'derringer',
+  'howitzer',
+  'iron_plate',
+  'knife',
+  'pepperbox',
+  'pony_express',
+  'sombrero',
+  'ten_gallon_hat',
+]);
+export const isDelayed = (effect: CardEffect): boolean => DELAYED.has(effect);
+
 const GEAR: ReadonlySet<CardEffect> = new Set([
   'barrel',
   'mustang',
@@ -96,5 +166,65 @@ const GEAR: ReadonlySet<CardEffect> = new Set([
   'weapon_3',
   'weapon_4',
   'weapon_5',
+  'binoculars',
+  'hideout',
+  ...DELAYED,
 ]);
+/** A match for exactly this many people is a duel, whatever mode or expansions it uses. */
+export const DUEL_PLAYERS = 2;
+
+/** Cards and characters that would do nothing with 2 players, or work for only one of them. */
+const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
+  'heal',
+  'jail',
+  'inherit_cards',
+  'heal_when_out',
+  'draw_when_out',
+  'strong_heal',
+]);
+export const fitsDuel = (effect: CardEffect | CharacterEffect): boolean =>
+  !NOT_IN_DUELS.has(effect);
+
 export const isGear = (effect: CardEffect): boolean => GEAR.has(effect);
+
+/** How far cards other than the plain shot can shoot. `reach` stands for the weapon's own range. */
+const SHOOTS: Partial<Record<CardEffect, number | 'reach'>> = {
+  punch: 1,
+  knife: 1,
+  derringer: 1,
+  pepperbox: 'reach',
+  springfield: Infinity,
+  buffalo_rifle: Infinity,
+};
+export const shotRange = (effect: CardEffect): number | 'reach' | undefined => SHOOTS[effect];
+
+const STOPS: ReadonlySet<CardEffect> = new Set([
+  'dodge',
+  'dodge_draw',
+  'bible',
+  'iron_plate',
+  'sombrero',
+  'ten_gallon_hat',
+]);
+/** Cards that stop a shot. */
+export const stopsShot = (effect: CardEffect): boolean => STOPS.has(effect);
+
+const EXTRA_COST: ReadonlySet<CardEffect> = new Set([
+  'brawl',
+  'rag_time',
+  'springfield',
+  'tequila',
+  'whisky',
+]);
+/** Cards that are only played by discarding another hand card with them. */
+export const extraCost = (effect: CardEffect): number => (EXTRA_COST.has(effect) ? 1 : 0);
+
+/** Cards that also draw one for their user. */
+export const drawsOne = (effect: CardEffect): boolean =>
+  effect === 'dodge_draw' || effect === 'bible' || effect === 'derringer';
+
+/** Cards that take or remove a card, so the player has to say which. */
+export function lootKind(effect: CardEffect): 'take' | 'remove' | null {
+  if (effect === 'steal_near' || effect === 'rag_time' || effect === 'conestoga') return 'take';
+  return effect === 'force_discard' || effect === 'can_can' ? 'remove' : null;
+}
