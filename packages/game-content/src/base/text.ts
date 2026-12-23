@@ -18,7 +18,7 @@ export const roles: Record<'sheriff' | 'deputy' | 'outlaw' | 'renegade', CardTex
   renegade: { name: 'Renegade', text: 'Be the last one standing, with the Sheriff falling last.' },
 };
 
-export const characters: Record<CharacterEffect, CardText & { health: number }> = {
+export const characters = {
   draw_on_damage: {
     name: 'Jonah Scarr',
     health: 4,
@@ -99,10 +99,10 @@ export const characters: Record<CharacterEffect, CardText & { health: number }> 
     health: 4,
     text: 'Play as many BANG! cards as you like on your turn.',
   },
-};
+} satisfies Partial<Record<CharacterEffect, CardText & { health: number }>>;
 
 /** `short` is the few words a card shows in the hand. */
-export const cards: Record<CardEffect, CardText & { short: string }> = {
+export const cards = {
   shot: {
     name: 'BANG!',
     short: '1 damage',
@@ -185,4 +185,4 @@ export const cards: Record<CardEffect, CardText & { short: string }> = {
   weapon_3: { name: 'Remington', short: 'Range 3', text: 'Weapon, range 3.' },
   weapon_4: { name: 'Rev. Carabine', short: 'Range 4', text: 'Weapon, range 4.' },
   weapon_5: { name: 'Winchester', short: 'Range 5', text: 'Weapon, range 5.' },
-};
+} satisfies Partial<Record<CardEffect, CardText & { short: string }>>;

@@ -8,6 +8,7 @@ export function playSounds(events: ViewEvent[], view: GameView): void {
   const { Sound } = window;
   // What comes of a check is heard once its card has turned over.
   let wait = 0;
+  let cold = false;
 
   for (const event of events) {
     switch (event.type) {
@@ -52,9 +53,17 @@ export function playSounds(events: ViewEvent[], view: GameView): void {
           Sound.fx('dodge', 0.05);
         }
         break;
+      case 'haunted':
+        if (event.card) Sound.fx('steal');
+        break;
+      case 'night':
+        cold = true;
+        break;
       case 'hit':
-        Sound.fx('shot', wait);
+        // Nobody fires when the night costs health.
+        if (!cold) Sound.fx('shot', wait);
         Sound.fx('hit', wait + 0.12);
+        cold = false;
         break;
       case 'healed':
         Sound.fx('heal', 0.2);

@@ -43,8 +43,10 @@ export interface Mode {
   extraDraw(role: Role, count: number): number;
   freeShots(role: Role): boolean;
   payout(s: GameState, fallen: PlayerState, killer: PlayerState | null): Payout;
+  /** Goes first when nobody holds the leader's role. */
+  starter?(players: readonly PlayerState[]): PlayerState | undefined;
   /** Asked each time somebody is out. */
-  winner(s: GameState): Side | null;
+  winner(s: GameState, fallen: PlayerState, killer: PlayerState | null): Side | null;
 }
 
 export const SIDES: Record<Side, readonly Role[]> = {

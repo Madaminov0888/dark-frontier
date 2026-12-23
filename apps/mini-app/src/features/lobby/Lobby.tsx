@@ -11,6 +11,7 @@ import { useToast } from '../../ui/toast';
 import { Avatar, AvatarStack, WatchersSheet } from '../../ui/people';
 import { Button, Icon, IconButton, Sheet } from '../../ui/ui';
 import { Expansions } from './Expansions';
+import { ModePicker } from './ModePicker';
 import { timerLabel, TurnTimer } from './TurnTimer';
 import { ChatSheet } from '../chat/ChatSheet';
 
@@ -136,7 +137,7 @@ export function Lobby({
             <div className="game-row">
               <span>
                 <b>Game</b>
-                <small>{duel ? 'One on one, every role open' : 'Hidden roles'}</small>
+                <small>{duel ? 'One on one, every role open' : 'Everyone at one table'}</small>
               </span>
               {host ? (
                 <span className="seg" role="group" aria-label="Game">
@@ -158,6 +159,19 @@ export function Lobby({
                 <b>{duel ? 'Duel' : 'Full table'}</b>
               )}
             </div>
+            <ModePicker
+              mode={settings.mode}
+              packs={settings.packs}
+              players={duel ? DUEL_PLAYERS : members.length}
+              duel={duel}
+              onChange={
+                host
+                  ? (mode) => {
+                      change({ mode });
+                    }
+                  : undefined
+              }
+            />
             {!duel && (
               <div>
                 <span>
@@ -292,7 +306,9 @@ export function Lobby({
           <p className="hint">
             {duel
               ? 'Characters are dealt when the duel starts. Whoever goes second gets 1 more card.'
-              : 'Roles and characters are dealt when the game starts.'}
+              : settings.mode === 'last_standing'
+                ? 'Characters are dealt when the game starts.'
+                : 'Roles and characters are dealt when the game starts.'}
           </p>
         </div>
         <div className="talk">

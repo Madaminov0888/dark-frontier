@@ -1,8 +1,9 @@
 import { library } from '@dark-frontier/game-content';
-import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
+import { weaponRange, type ModeId, type PlayerView } from '@dark-frontier/game-domain';
 import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
 import { picture } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
+import { ModeRules } from '../lobby/ModePicker';
 import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
 
 const { characters, cards, roles, startingWeapon } = library;
@@ -82,9 +83,11 @@ export function PlayerSheet({
   const role =
     p.role === null
       ? 'Role hidden.'
-      : p.role === 'sheriff'
-        ? `The ${roleName('sheriff')}. This role is public.`
-        : `Role: ${roleName(p.role)}.`;
+      : p.role === 'sheriff' || p.role === 'legend'
+        ? `The ${roleName(p.role)}. This role is public.`
+        : p.role === 'loner'
+          ? 'Rides alone.'
+          : `Role: ${roleName(p.role)}.`;
   return (
     <Sheet title={title} onClose={onClose}>
       {p.alive && !you && <AwayNote member={member} />}
@@ -114,10 +117,15 @@ export function PlayerSheet({
 
 export function RoleSheet({
   player,
+  mode,
+  secret,
   duel,
   onClose,
 }: {
   player: PlayerView;
+  mode: ModeId;
+  /** Nobody else knows this role. */
+  secret: boolean;
   duel: boolean;
   onClose: () => void;
 }) {
@@ -125,11 +133,12 @@ export function RoleSheet({
   return (
     <Sheet title="Your role" onClose={onClose}>
       <div className="big">
-        <img src={picture('pack-canyon')} alt="" />
+        <img src={picture(mode === 'classic' ? 'pack-canyon' : `mode-${mode}`)} alt="" />
       </div>
       <h3>{roles[player.role].name}</h3>
       <p>{duel ? 'This is a duel. Be the last one standing.' : roles[player.role].text}</p>
-      {!duel && player.role !== 'sheriff' && <p className="hint">Only you can see this.</p>}
+      {mode !== 'classic' && <ModeRules mode={mode} />}
+      {secret && <p className="hint">Only you can see this.</p>}
     </Sheet>
   );
 }

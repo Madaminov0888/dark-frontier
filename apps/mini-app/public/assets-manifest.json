@@ -41,46 +41,6 @@
       "use": "results",
       "source": "Original, drawn in code for this project"
     },
-    "town-wide": {
-      "path": "assets/town-wide.webp",
-      "category": "background",
-      "width": 1920,
-      "height": 1080,
-      "format": "webp",
-      "transparent": false,
-      "use": "menu on wide screens",
-      "source": "Original, drawn in code for this project"
-    },
-    "planks-wide": {
-      "path": "assets/planks-wide.webp",
-      "category": "background",
-      "width": 1920,
-      "height": 1200,
-      "format": "webp",
-      "transparent": false,
-      "use": "game on wide screens",
-      "source": "Original, drawn in code for this project"
-    },
-    "table-wide": {
-      "path": "assets/table-wide.webp",
-      "category": "background",
-      "width": 1600,
-      "height": 960,
-      "format": "webp",
-      "transparent": true,
-      "use": "game on wide screens",
-      "source": "Original, drawn in code for this project"
-    },
-    "dusk-wide": {
-      "path": "assets/dusk-wide.webp",
-      "category": "background",
-      "width": 1920,
-      "height": 1200,
-      "format": "webp",
-      "transparent": false,
-      "use": "results on wide screens",
-      "source": "Original, drawn in code for this project"
-    },
     "pack-canyon": {
       "path": "assets/pack-canyon.webp",
       "category": "background",
@@ -639,6 +599,146 @@
       "format": "webp",
       "transparent": false,
       "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-draw_when_stopped": {
+      "path": "assets/who-draw_when_stopped.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-draw_when_stopped": {
+      "path": "assets/face-draw_when_stopped.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-draw_for_fallen": {
+      "path": "assets/who-draw_for_fallen.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-draw_for_fallen": {
+      "path": "assets/face-draw_for_fallen.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "pack-lantern-regulars": {
+      "path": "assets/pack-lantern-regulars.webp",
+      "category": "background",
+      "width": 480,
+      "height": 480,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "town-wide": {
+      "path": "assets/town-wide.webp",
+      "category": "background",
+      "width": 1920,
+      "height": 1080,
+      "format": "webp",
+      "transparent": false,
+      "use": "menu on wide screens",
+      "source": "Original, drawn in code for this project"
+    },
+    "planks-wide": {
+      "path": "assets/planks-wide.webp",
+      "category": "background",
+      "width": 1920,
+      "height": 1200,
+      "format": "webp",
+      "transparent": false,
+      "use": "game on wide screens",
+      "source": "Original, drawn in code for this project"
+    },
+    "table-wide": {
+      "path": "assets/table-wide.webp",
+      "category": "background",
+      "width": 1600,
+      "height": 960,
+      "format": "webp",
+      "transparent": true,
+      "use": "game on wide screens",
+      "source": "Original, drawn in code for this project"
+    },
+    "dusk-wide": {
+      "path": "assets/dusk-wide.webp",
+      "category": "background",
+      "width": 1920,
+      "height": 1200,
+      "format": "webp",
+      "transparent": false,
+      "use": "results on wide screens",
+      "source": "Original, drawn in code for this project"
+    },
+    "mode-classic": {
+      "path": "assets/mode-classic.webp",
+      "category": "background",
+      "width": 840,
+      "height": 480,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "mode-blood_feud": {
+      "path": "assets/mode-blood_feud.webp",
+      "category": "background",
+      "width": 840,
+      "height": 480,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "mode-last_standing": {
+      "path": "assets/mode-last_standing.webp",
+      "category": "background",
+      "width": 840,
+      "height": 480,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "mode-most_wanted": {
+      "path": "assets/mode-most_wanted.webp",
+      "category": "background",
+      "width": 840,
+      "height": 480,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "mode-restless_dead": {
+      "path": "assets/mode-restless_dead.webp",
+      "category": "background",
+      "width": 840,
+      "height": 480,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
       "source": "Original, drawn in code for this project"
     }
   }

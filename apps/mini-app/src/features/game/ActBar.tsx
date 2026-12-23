@@ -30,6 +30,9 @@ export function ActBar(props: {
   myPick: boolean;
   myCheck: boolean;
   myTurn: boolean;
+  /** Whether the viewer's ghost gives a card or takes one. */
+  gift: boolean;
+  onGift: (gift: boolean) => void;
   /** Why this person only watches, or `null` for a player. */
   watching: string | null;
   card: Card | null;
@@ -90,6 +93,8 @@ function content({
   myPick,
   myCheck,
   myTurn,
+  gift,
+  onGift,
   watching,
   card,
   move,
@@ -200,6 +205,43 @@ function content({
       </>
     );
 
+  if (w && view.haunt) {
+    const none = view.haunt[gift ? 'gift' : 'loss'].length === 0;
+    return (
+      <>
+        <p>
+          <b>Your ghost is up.</b>{' '}
+          {none
+            ? 'Nobody has a card to lose.'
+            : gift
+              ? 'Tap a player to give them a card.'
+              : 'Tap a player to make them lose a card.'}
+        </p>
+        <Button
+          onClick={() => {
+            onAction({ type: 'pass', pending: w.id });
+          }}
+        >
+          Skip
+        </Button>
+        <span className="seg extra" role="group" aria-label="What your ghost does">
+          {[false, true].map((give) => (
+            <button
+              key={String(give)}
+              type="button"
+              aria-pressed={gift === give}
+              onClick={() => {
+                onGift(give);
+              }}
+            >
+              {give ? 'Give a card' : 'Take a card'}
+            </button>
+          ))}
+        </span>
+      </>
+    );
+  }
+
   if (watching)
     return (
       <p>
@@ -207,7 +249,13 @@ function content({
       </p>
     );
   if (!me?.alive)
-    return <p>You are out. You can watch until the end, or leave from the menu above.</p>;
+    return (
+      <p>
+        {view.mode === 'restless_dead'
+          ? 'You are a ghost. When the turn passes your seat, you can help or haunt somebody.'
+          : 'You are out. You can watch until the end, or leave from the menu above.'}
+      </p>
+    );
   if (!myTurn && card) return <p>{about}</p>;
   if (w?.test)
     return (
@@ -222,9 +270,11 @@ function content({
     return (
       <p>
         {name(w.target)}{' '}
-        {w.kind === 'draft' || w.kind === 'keep'
-          ? 'is choosing a card.'
-          : 'has 5 seconds to answer.'}
+        {w.kind === 'haunt'
+          ? 'is out, but not gone. The ghost chooses somebody.'
+          : w.kind === 'draft' || w.kind === 'keep'
+            ? 'is choosing a card.'
+            : 'has 5 seconds to answer.'}
       </p>
     );
   if (!myTurn) return <p>{name(view.turn)} is thinking.</p>;
@@ -234,8 +284,8 @@ function content({
       <>
         <p>
           {me.character === 'draw_from_player'
-            ? 'Draw 2 cards, or tap a player to take your first card from them.'
-            : 'Start by drawing 2 cards.'}
+            ? `Draw ${String(view.draws)} cards, or tap a player to take your first card from them.`
+            : `Start by drawing ${String(view.draws)} cards.`}
         </p>
         <Button
           className="main"
@@ -243,7 +293,7 @@ function content({
             onAction({ type: 'draw', from: 'deck' });
           }}
         >
-          Draw 2
+          Draw {view.draws}
         </Button>
         {me.character === 'draw_from_discard' && view.discardTop && (
           <div className="extra">
@@ -314,7 +364,11 @@ function content({
     );
   return (
     <>
-      <p>Tap a card to read it.</p>
+      <p>
+        {view.dark && !me.drewBlood
+          ? 'It is night. Cost somebody health before your next turn, or lose 1 yourself.'
+          : 'Tap a card to read it.'}
+      </p>
       <Button
         className="main"
         onClick={() => {

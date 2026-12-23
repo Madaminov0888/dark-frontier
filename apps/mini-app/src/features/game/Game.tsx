@@ -5,7 +5,7 @@ import type {
   GameView,
   PlayerView,
 } from '@dark-frontier/game-domain';
-import { ANSWER_MS, CHECK_MS, CHOICE_MS } from '@dark-frontier/game-room';
+import { ANSWER_MS, CHECK_MS, CHOICE_MS, HAUNT_MS } from '@dark-frontier/game-room';
 import type { MemberView, RoomView, Snapshot } from '@dark-frontier/shared-contracts';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { loadCharacter, picture, pip } from '../../design/design';
@@ -16,13 +16,15 @@ import { AvatarStack, WatchersSheet } from '../../ui/people';
 import { useScreen } from '../../ui/screen';
 import { Button, Icon, IconButton, Sheet } from '../../ui/ui';
 import { InfoBook } from '../book/InfoBook';
+import { modeTexts } from '@dark-frontier/game-content';
+import { ModeRules } from '../lobby/ModePicker';
 import { ChatSheet } from '../chat/ChatSheet';
 import { SettingsList } from '../menu/Settings';
 import { ActBar } from './ActBar';
 import { FaceOff } from './FaceOff';
 import { animate, REVEAL_MS } from './animate';
 import { ClosedHand, Hand } from './Hand';
-import { Mine } from './Mine';
+import { HIDDEN, Mine } from './Mine';
 import { LogSheet, LootSheet, PlayerSheet, RoleSheet } from './PlayerSheets';
 import { playSounds } from './sound-cues';
 import { baseSeat, spotOf } from './table-layout';
@@ -37,7 +39,7 @@ const RESULTS_AFTER_MS = 3_200;
 const HEARTBEAT_MS = 1_200;
 
 type Open =
-  | { sheet: 'log' | 'chat' | 'menu' | 'role' | 'sound' | 'leave' | 'watchers' }
+  | { sheet: 'log' | 'chat' | 'menu' | 'role' | 'sound' | 'leave' | 'watchers' | 'mode' }
   | { sheet: 'player'; seat: number }
   | { sheet: 'book'; entry?: CardEffect }
   | { sheet: 'loot'; card: number; seat: number; verb: 'Take' | 'Remove' };
@@ -85,12 +87,17 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const [selected, setSelected] = useState<number | null>(null);
   /** Two cards being traded for health, or `null` outside that mode. */
   const [trade, setTrade] = useState<number[] | null>(null);
+  /** Whether the viewer's ghost gives a card or takes one. */
+  const [gift, setGift] = useState(false);
   const scene = useRef<TableScene | null>(null);
   const toast = useToast();
   const name = namesFor(view, seats);
   const watching = view.you === null;
   const base = baseSeat(view);
   const me = view.players[base];
+  /** Whether the others at the table can't know the viewer's role. */
+  const secret =
+    me !== undefined && HIDDEN.includes(me.role) && view.players.some((p) => p.role === null);
   const members = seats.map((s) => room.members.find((m) => m.id === s.id));
   const people = seats.map((s, i) => members[i] ?? { ...s, photo: null });
   const wins = members.map((m) => m?.wins ?? 0);
@@ -112,6 +119,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const myCheck = checking?.target === view.you;
   const choosing = w && (w.kind === 'draft' || w.kind === 'keep') ? w : null;
   const myPick = choosing?.target === view.you;
+  const haunting = w?.kind === 'haunt' ? w : null;
+  const myHaunt = haunting !== null && view.haunt !== null;
   const myTurn = view.turn === view.you && !w && !view.result;
 
   const current = useRef({ view, seats });
@@ -205,22 +214,28 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const character = me.character;
   const mayRob = myTurn && view.phase === 'draw' && character === 'draw_from_player';
   const lit =
-    move?.targets && move.blocked === null
-      ? move.targets
-      : mayRob
-        ? view.players
-            .filter((p) => p.alive && p.seat !== view.you && p.handCount > 0)
-            .map((p) => p.seat)
-        : null;
+    haunting && view.haunt
+      ? view.haunt[gift ? 'gift' : 'loss']
+      : move?.targets && move.blocked === null
+        ? move.targets
+        : mayRob
+          ? view.players
+              .filter((p) => p.alive && p.seat !== view.you && p.handCount > 0)
+              .map((p) => p.seat)
+          : null;
 
   const tapSeat = (seat: number) => {
     const target = view.players[seat];
     if (!target) return;
+    if (haunting && lit?.includes(seat)) {
+      act({ type: 'haunt', pending: haunting.id, seat, gift });
+      return;
+    }
     if (mayRob && lit?.includes(seat)) {
       act({ type: 'draw', from: 'player', seat });
       return;
     }
-    if (!card || !lit || mayRob) {
+    if (!card || !lit || mayRob || haunting) {
       setOpen({ sheet: 'player', seat });
       return;
     }
@@ -269,14 +284,16 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       ? ANSWER_MS
       : checking
         ? CHECK_MS
-        : CHOICE_MS;
+        : haunting
+          ? HAUNT_MS
+          : CHOICE_MS;
   const step = view.result
     ? 'the game is over'
     : watching
       ? 'watching'
       : myTurn
         ? view.phase
-        : asked || myPick || myCheck
+        : asked || myPick || myCheck || myHaunt
           ? 'your answer'
           : 'wait';
 
@@ -284,9 +301,21 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     <section className="screen game" onClick={tapEmpty}>
       <header className="gtop">
         <div id="status" role="status">
-          <b>{view.turn === view.you ? 'Your turn' : `${name(view.turn)}’s turn`}</b>
+          <b>
+            {haunting
+              ? `${myHaunt ? 'Your' : `${name(haunting.target)}’s`} ghost`
+              : view.turn === view.you
+                ? 'Your turn'
+                : `${name(view.turn)}’s turn`}
+          </b>
           <small>
-            Round {view.round}, {step}{' '}
+            Round {view.round}
+            {view.lastDaylight === null
+              ? ''
+              : view.dark
+                ? ', night'
+                : `, dark after ${String(view.lastDaylight)}`}
+            , {step}{' '}
           </small>
         </div>
         {room.watchers.length > 0 && (
@@ -380,6 +409,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
 
       <Mine
         player={me}
+        secret={secret}
         person={watching ? (people[base] ?? null) : null}
         onSelf={() => {
           setOpen({ sheet: 'player', seat: base });
@@ -406,7 +436,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       <TimeBar
         seconds={state.endsAt !== null && !view.result ? left : null}
         totalMs={totalMs}
-        mine={asked || myPick || myCheck || myTurn}
+        mine={asked || myPick || myCheck || myHaunt || myTurn}
       />
       <ActBar
         view={view}
@@ -416,6 +446,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         myPick={myPick}
         myCheck={myCheck}
         myTurn={myTurn}
+        gift={gift}
+        onGift={setGift}
         watching={watching ? watchNote(room, seats) : null}
         card={card}
         move={move}
@@ -430,7 +462,13 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       )}
       {open?.sheet === 'chat' && <ChatSheet client={client} room={room} onClose={close} />}
       {open?.sheet === 'role' && (
-        <RoleSheet player={me} duel={seats.length === 2} onClose={close} />
+        <RoleSheet
+          player={me}
+          mode={view.mode}
+          secret={secret}
+          duel={seats.length === 2}
+          onClose={close}
+        />
       )}
       {open?.sheet === 'player' && (
         <PlayerInfo
@@ -472,6 +510,15 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
             >
               Info book
             </Button>
+            {view.mode !== 'classic' && (
+              <Button
+                onClick={() => {
+                  setOpen({ sheet: 'mode' });
+                }}
+              >
+                How {modeTexts[view.mode].name} works
+              </Button>
+            )}
             <Button
               onClick={() => {
                 setOpen({ sheet: 'sound' });
@@ -487,6 +534,11 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
               Leave the game
             </Button>
           </div>
+        </Sheet>
+      )}
+      {open?.sheet === 'mode' && (
+        <Sheet title={modeTexts[view.mode].name} onClose={close}>
+          <ModeRules mode={view.mode} />
         </Sheet>
       )}
       {open?.sheet === 'leave' && (
