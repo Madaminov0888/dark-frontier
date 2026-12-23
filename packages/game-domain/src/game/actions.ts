@@ -28,6 +28,8 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('pick'), pending, card }),
   /** Trade two hand cards for 1 health. Only one character may. */
   z.strictObject({ type: z.literal('mend'), cards: z.tuple([card, card]) }),
+  /** A ghost gives a living player a card, or takes one away. */
+  z.strictObject({ type: z.literal('haunt'), pending, seat, gift: z.boolean() }),
 ]);
 export type GameAction = z.infer<typeof gameActionSchema>;
 

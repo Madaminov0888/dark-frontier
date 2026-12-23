@@ -1,11 +1,11 @@
-import { basePack } from '@dark-frontier/game-content';
+import { basePack, roleTexts } from '@dark-frontier/game-content';
 import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
 import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
 import { picture } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
 
-const { characters, cards, roles, startingWeapon } = basePack;
+const { characters, cards, startingWeapon } = basePack;
 
 function CharacterCard({ player }: { player: PlayerView }) {
   const { name, text } = characters[player.character];
@@ -119,8 +119,8 @@ export function RoleSheet({ player, onClose }: { player: PlayerView; onClose: ()
       <div className="big">
         <img src={picture('pack-canyon')} alt="" />
       </div>
-      <h3>{roles[player.role].name}</h3>
-      <p>{roles[player.role].text}</p>
+      <h3>{roleTexts[player.role].name}</h3>
+      <p>{roleTexts[player.role].text}</p>
       {player.role !== 'sheriff' && <p className="hint">Only you can see this.</p>}
     </Sheet>
   );

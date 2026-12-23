@@ -1,4 +1,4 @@
-import { gameActionSchema } from '@dark-frontier/game-domain';
+import { gameActionSchema, modeIds } from '@dark-frontier/game-domain';
 import { z } from 'zod';
 
 export const MAX_CHAT_LENGTH = 200;
@@ -13,6 +13,7 @@ export type TurnSeconds = (typeof TURN_SECONDS)[number];
 export const roomSettingsSchema = z.strictObject({
   turnSeconds: z.literal(TURN_SECONDS),
   maxPlayers: z.int().min(4).max(7),
+  mode: z.enum(modeIds),
 });
 export type RoomSettings = z.infer<typeof roomSettingsSchema>;
 

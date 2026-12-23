@@ -68,10 +68,16 @@ describe('lobby', () => {
   it('asks everyone to ready up again after the setup changes', () => {
     const t = setup(['ben'], 2);
     t.send('ben', { type: 'room.ready', ready: true });
-    t.send('ann', { type: 'room.settings', settings: { turnSeconds: 0, maxPlayers: 5 } });
+    t.send('ann', {
+      type: 'room.settings',
+      settings: { turnSeconds: 0, maxPlayers: 5, mode: 'classic' },
+    });
     expect(t.room.state.members.map((m) => m.ready)).toEqual([false, false, true, true]);
     expect(
-      t.send('ann', { type: 'room.settings', settings: { turnSeconds: 0, maxPlayers: 4 } }),
+      t.send('ann', {
+        type: 'room.settings',
+        settings: { turnSeconds: 0, maxPlayers: 4, mode: 'classic' },
+      }),
     ).toEqual({ ok: true });
     expect(t.send('ann', { type: 'room.addBot' })).toEqual({ ok: false, code: 'room_full' });
   });
@@ -108,7 +114,10 @@ describe('lobby', () => {
 
   it('lets people without a seat watch, and seats them when one is free', () => {
     const t = setup(['ben'], 2);
-    t.send('ann', { type: 'room.settings', settings: { turnSeconds: 45, maxPlayers: 4 } });
+    t.send('ann', {
+      type: 'room.settings',
+      settings: { turnSeconds: 45, maxPlayers: 4, mode: 'classic' },
+    });
     t.join('eve');
     expect(t.room.snapshotFor('eve', t.now()).room.watchers.map((w) => w.id)).toEqual(['eve']);
     expect(t.send('eve', { type: 'room.ready', ready: true })).toEqual({
@@ -237,7 +246,10 @@ describe('a match', () => {
   });
 
   it('has a long limit behind a timer that is off, unless nobody is waiting', () => {
-    const off = { type: 'room.settings', settings: { turnSeconds: 0, maxPlayers: 7 } } as const;
+    const off = {
+      type: 'room.settings',
+      settings: { turnSeconds: 0, maxPlayers: 7, mode: 'classic' },
+    } as const;
     const t = setup(['ben', 'cy', 'di']);
     t.send('ann', off);
     t.start();

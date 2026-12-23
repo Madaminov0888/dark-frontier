@@ -1,4 +1,5 @@
 import { weaponRange, type CardEffect, type CharacterEffect } from '../content/effects';
+import { modeOf } from '../modes';
 import { cardOf, living, playerAt, type GameState, type PlayerState } from './state';
 
 /** Questions about the state. Nothing here changes it. */
@@ -53,7 +54,10 @@ export function countsAs(p: PlayerState, effect: CardEffect, as: 'shot' | 'dodge
 }
 
 export const mayShootAgain = (s: GameState, p: PlayerState): boolean =>
-  s.shotsThisTurn === 0 || p.character === 'unlimited_shots' || hasGear(s, p, 'weapon_rapid');
+  s.shotsThisTurn === 0 ||
+  modeOf(s).freeShots(p.role) ||
+  p.character === 'unlimited_shots' ||
+  hasGear(s, p, 'weapon_rapid');
 
 export const canHealInPlay = (s: GameState): boolean => living(s).length > 2;
 
@@ -93,7 +97,7 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
     case 'duel':
       return aim(() => true);
     case 'jail':
-      return aim((o) => o.role !== 'sheriff' && !hasGear(s, o, 'jail'));
+      return aim((o) => o.role !== modeOf(s).leader && !hasGear(s, o, 'jail'));
     default:
       return free(hasGear(s, p, effect) ? 'duplicate' : null);
   }
@@ -102,7 +106,13 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
 /** Hand cards this player may put down to answer what the game is waiting for. */
 export function answersFor(s: GameState, p: PlayerState): number[] {
   const w = s.pending;
-  if (w?.target !== p.seat || w.kind === 'draft' || w.kind === 'keep' || w.kind === 'check')
+  if (
+    w?.target !== p.seat ||
+    w.kind === 'draft' ||
+    w.kind === 'keep' ||
+    w.kind === 'check' ||
+    w.kind === 'haunt'
+  )
     return [];
   // A healing card can take back the hit that would put a player out.
   const lastHit = p.hp <= 1 && canHealInPlay(s);
@@ -116,6 +126,15 @@ export function answersFor(s: GameState, p: PlayerState): number[] {
     const { effect } = cardOf(s, id);
     return (as !== null && countsAs(p, effect, as)) || (lastHit && effect === 'heal');
   });
+}
+
+/** Living players a ghost may still come to. A card can only be taken from a hand that has one. */
+export function hauntable(s: GameState): { gift: number[]; loss: number[] } {
+  const open = living(s).filter((p) => !p.haunted);
+  return {
+    gift: open.map((p) => p.seat),
+    loss: open.filter((p) => p.hand.length > 0).map((p) => p.seat),
+  };
 }
 
 export function canMend(s: GameState, p: PlayerState): boolean {

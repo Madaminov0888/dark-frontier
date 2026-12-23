@@ -5,6 +5,7 @@ import {
   chooseBotAction,
   createGame,
   eventFor,
+  modes,
   RuleError,
   timeoutAction,
   viewFor,
@@ -31,6 +32,8 @@ const GRACE_MS = 700;
 /** Time to tap the deck for a barrel, jail or dynamite. Then the card turns over by itself. */
 export const CHECK_MS = 6_000;
 export const CHOICE_MS = 20_000;
+/** A ghost has less time, because everybody else waits between two turns. */
+export const HAUNT_MS = 12_000;
 /** A player who loses their connection gets this long before the computer plays for them. */
 export const COVER_AFTER_MS = 20_000;
 /** A host who is gone this long hands over the room. Long enough to send friends an invite. */
@@ -100,7 +103,13 @@ export class Room {
   constructor(
     readonly state: RoomState,
     private readonly random: Random,
-  ) {}
+  ) {
+    // A room that was stored before there were modes.
+    const old: { mode?: RoomSettings['mode'] } = state.settings;
+    old.mode ??= 'classic';
+    const game: { mode?: RoomSettings['mode'] } | null = state.game;
+    if (game && !game.mode) state.game = null;
+  }
 
   static create(code: string, host: Person, now: number, random: Random) {
     const room = new Room(
@@ -108,7 +117,7 @@ export class Room {
         code,
         hostId: host.id,
         contentId: basePack.rules.contentId,
-        settings: { turnSeconds: 45, maxPlayers: basePack.rules.maxPlayers },
+        settings: { turnSeconds: 45, maxPlayers: basePack.rules.maxPlayers, mode: 'classic' },
         members: [],
         watchers: [],
         chat: [],
@@ -362,7 +371,10 @@ export class Room {
   private start(now: number): Outcome {
     const { state } = this;
     const pack = basePacks.get(state.contentId);
-    if (!pack || state.members.length < pack.rules.minPlayers) return no('not_enough_players');
+    const { mode } = state.settings;
+    const count = state.members.length;
+    if (!pack || count < pack.rules.minPlayers || !modes[mode].players.includes(count))
+      return no('not_enough_players');
     if (state.members.some((m) => !m.ready)) return no('not_ready');
 
     // Seats are drawn by lot. The browser turns the table so everyone sits at the bottom.
@@ -375,7 +387,7 @@ export class Room {
     state.missedIn = null;
     state.audience = [];
     for (const m of state.members) m.missed = 0;
-    const step = createGame(pack.rules, state.seats.length, this.random);
+    const step = createGame({ ...pack.rules, mode }, state.seats.length, this.random);
     this.advance(step.state, step.events, now);
     return OK;
   }
@@ -457,7 +469,9 @@ export class Room {
             ? ANSWER_MS + GRACE_MS
             : w.kind === 'check'
               ? CHECK_MS + GRACE_MS
-              : CHOICE_MS;
+              : w.kind === 'haunt'
+                ? HAUNT_MS
+                : CHOICE_MS;
         state.clock = { key, endsAt: now + ms };
       } else if (state.settings.turnSeconds === 0) {
         const waiting = !actor.bot && this.othersHere(actor.id);

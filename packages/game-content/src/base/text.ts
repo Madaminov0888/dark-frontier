@@ -1,4 +1,4 @@
-import type { CardEffect, CharacterEffect, Role } from '@dark-frontier/game-domain';
+import type { CardEffect, CharacterEffect } from '@dark-frontier/game-domain';
 
 /** Our own cast and rules text with the original card names. See docs/DECISIONS.md for the condition. */
 export interface CardText {
@@ -8,7 +8,7 @@ export interface CardText {
 
 export const startingWeapon = { name: 'Colt .45', range: 1 };
 
-export const roles: Record<Role, CardText> = {
+export const roles: Record<'sheriff' | 'deputy' | 'outlaw' | 'renegade', CardText> = {
   sheriff: {
     name: 'Sheriff',
     text: 'Remove every Outlaw and the Renegade. Your role is public, and you start with 1 extra health.',

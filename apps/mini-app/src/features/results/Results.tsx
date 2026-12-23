@@ -1,8 +1,9 @@
+import { endings } from '@dark-frontier/game-content';
 import type { GameView } from '@dark-frontier/game-domain';
 import { face, picture } from '../../design/design';
 import { useScreen } from '../../ui/screen';
 import { Button } from '../../ui/ui';
-import { endText, endTitle, roleName } from '../game/words';
+import { roleName } from '../game/words';
 
 export function Results({
   view,
@@ -28,10 +29,10 @@ export function Results({
     <section className="screen results">
       <img className="bg" src={picture(wide ? 'dusk-wide' : 'dusk')} alt="" />
       <header>
-        <h1>{endTitle(result.side)}</h1>
+        <h1>{endings[result.side].title}</h1>
         <p>
           {you === null ? '' : won ? 'You win. ' : 'You lose. '}
-          {endText(result.side)}
+          {endings[result.side].text}
         </p>
       </header>
       <div className="acts">
@@ -40,7 +41,7 @@ export function Results({
             <li key={p.seat} className={result.winners.includes(p.seat) ? 'won' : ''}>
               <img src={face(p.character)} alt="" />
               <b>{p.seat === you ? 'You' : seats[p.seat]?.name}</b>
-              <small>{p.role && roleName(p.role)}</small>
+              <small>{p.role && p.role !== 'loner' && roleName(p.role)}</small>
             </li>
           ))}
         </ul>

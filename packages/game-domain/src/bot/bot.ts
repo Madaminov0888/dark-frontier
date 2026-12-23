@@ -36,6 +36,7 @@ function enemies(view: GameView, me: PlayerView, random: Random): PlayerView[] {
   const others = view.players.filter((p) => p.alive && p.seat !== me.seat);
   const score = (p: PlayerView): number => {
     const law = p.role === 'sheriff';
+    if (p.role !== null && p.role === me.role && p.role !== 'loner') return -1;
     const hostile = p.sheriffAttacks;
     switch (me.role) {
       case 'outlaw':
@@ -45,6 +46,13 @@ function enemies(view: GameView, me: PlayerView, random: Random): PlayerView[] {
       case 'renegade':
         if (law) return others.length === 1 ? 9 : -1;
         return 2 + p.hp * 0.4;
+      case 'red':
+      case 'blue':
+      case 'legend':
+      case 'posse':
+        return 3 - p.hp * 0.3;
+      case 'loner':
+        return 1 + p.hp * 0.2;
       default:
         return 0.8 + hostile * 3;
     }
@@ -62,6 +70,7 @@ function enemies(view: GameView, me: PlayerView, random: Random): PlayerView[] {
 function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | null {
   const foes = enemies(view, me, random);
   const others = view.players.filter((p) => p.alive && p.seat !== me.seat);
+  const friends = others.filter((p) => p.role !== null && p.role === me.role && p.role !== 'loner');
   const reach = Math.max(1, ...me.gear.map((c) => weaponRange(c.effect) ?? 0));
   const shots = view.hand.filter((c) => c.effect === 'shot').length;
   let best: { value: number; action: GameAction } | null = null;
@@ -127,7 +136,8 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       case 'mass_shot_discard': {
         const sheriff = others.find((p) => p.role === 'sheriff');
         const wary = me.role === 'deputy' || me.role === 'renegade';
-        play(wary && sheriff && sheriff.hp <= 2 && others.length > 1 ? 0 : 10);
+        const badForUs = friends.length * 2 >= others.length || friends.some((p) => p.hp <= 1);
+        play((wary && sheriff && sheriff.hp <= 2 && others.length > 1) || badForUs ? 0 : 10);
         break;
       }
       case 'duel':
@@ -156,6 +166,7 @@ const spare = (c: Card) => (c.effect === 'dodge' ? 3 : c.effect === 'heal' ? 4 :
 function respond(view: GameView, random: Random): GameAction {
   const w = must(view.pending);
   if (w.kind === 'check') return { type: 'check', pending: w.id };
+  if (w.kind === 'haunt') return haunt(view, random);
   const me = must(view.players[must(view.you)]);
   if (w.kind === 'draft' || w.kind === 'keep') {
     const ranked = [...w.cards].sort((a, b) => draftValue(b, me) - draftValue(a, me));
@@ -177,6 +188,27 @@ function respond(view: GameView, random: Random): GameAction {
   const [a, b] = view.hand;
   if (me.hp <= 1 && view.canMend && a && b) return { type: 'mend', cards: [a.id, b.id] };
   return { type: 'pass', pending: w.id };
+}
+
+/** A ghost hurts whoever it wanted out most, or helps a friend who is close to falling. */
+function haunt(view: GameView, random: Random): GameAction {
+  const { id } = must(view.pending);
+  const me = must(view.players[must(view.you)]);
+  const { gift, loss } = view.haunt ?? { gift: [], loss: [] };
+  const friend = view.players.find((p) => gift.includes(p.seat) && isFriend(me, p));
+  if (friend && (friend.hp <= 2 || random() < 0.4))
+    return { type: 'haunt', pending: id, seat: friend.seat, gift: true };
+  const foe = enemies(view, me, random).find((p) => loss.includes(p.seat));
+  if (foe) return { type: 'haunt', pending: id, seat: foe.seat, gift: false };
+  return friend
+    ? { type: 'haunt', pending: id, seat: friend.seat, gift: true }
+    : { type: 'pass', pending: id };
+}
+
+/** On the same side, as far as this player can know. */
+function isFriend(me: PlayerView, p: PlayerView): boolean {
+  if (p.role === null || p.role === 'loner') return false;
+  return p.role === me.role || (me.role === 'deputy' && p.role === 'sheriff');
 }
 
 function draftValue(card: Card, me: PlayerView): number {

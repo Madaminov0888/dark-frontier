@@ -1,5 +1,4 @@
 import { basePack } from '@dark-frontier/game-content';
-import type { Role } from '@dark-frontier/game-domain';
 import { TopBar } from '../../ui/ui';
 
 const { cards, roles } = basePack;
@@ -12,11 +11,11 @@ export function HowToPlay({ onBack }: { onBack: () => void }) {
         <h2 className="sub first">Your role</h2>
         <p>Only the {roles.sheriff.name} is known. Everyone else keeps their role secret.</p>
         <ul className="list roles">
-          {(Object.keys(roles) as Role[]).map((role) => (
-            <li key={role}>
+          {Object.values(roles).map((role) => (
+            <li key={role.name}>
               <span>
-                <b>{roles[role].name}</b>
-                <small>{roles[role].text}</small>
+                <b>{role.name}</b>
+                <small>{role.text}</small>
               </span>
             </li>
           ))}
