@@ -298,7 +298,7 @@ function content({
           {need}
           {harm}{' '}
           {holds.length > 0
-            ? `Tap ${holds.length > 3 ? 'a card that is lit' : holds.join(' or ')} to play it, or take the hit.`
+            ? `Tap ${holds.length > 3 ? 'a card that is lit' : holds.join(' or ')} to play it, or ${w.attack === 'trick' ? 'let it happen' : 'take the hit'}.`
             : 'Nothing to play, but the others can’t tell.'}
         </p>
         <Button

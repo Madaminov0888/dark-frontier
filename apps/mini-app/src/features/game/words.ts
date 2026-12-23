@@ -17,11 +17,13 @@ export type NameOf = (seat: number) => string;
 export const cardName = (effect: CardEffect) => library.cards[effect].name;
 export const abilityName = (ability: CharacterEffect) => library.characters[ability].name;
 export const eventName = (event: EventEffect) => library.events[event].name;
+const WORDS: Record<PowerId, { name: string; text: string }> = {
+  ...library.cards,
+  ...library.characters,
+  ...library.events,
+};
 /** The name and words of something a player can start: an ability, or what an event allows. */
-export const powerWords = (ability: PowerId): { name: string; text: string } =>
-  library.events[ability as EventEffect] ??
-  library.characters[ability as CharacterEffect] ??
-  library.cards[ability as CardEffect];
+export const powerWords = (ability: PowerId): { name: string; text: string } => WORDS[ability];
 /** What the top card is turned over for. */
 export const testName = (test: NonNullable<NonNullable<GameView['pending']>['test']>) =>
   powerWords(test).name;

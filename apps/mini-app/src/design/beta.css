@@ -676,6 +676,11 @@
 html:not(.wide) #table {
   container-type: size;
 }
+@container (max-height: 275px) {
+  html:not(.wide) #seats:is(.n3, .n4) {
+    --s: 0.78;
+  }
+}
 @container (max-height: 240px) {
   html:not(.wide) #seats:is(.n5, .n6) {
     --s: 0.62;

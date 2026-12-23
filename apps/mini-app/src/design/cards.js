@@ -10,7 +10,8 @@ const box=(x,y,w,h,r)=>{const p=new Path2D();p.roundRect(x,y,w,h,r);return p};
 const torn=(x,y,w,h)=>{const p=new Path2D();[[0,.1],[.3,0],[.62,.07],[.985,0],[1,.55],[.98,.95],[.6,1],[.28,.94],[.01,1]].forEach(([a,b],i)=>p[i?'lineTo':'moveTo'](x+a*w,y+b*h));p.closePath();return p};
 const SHAPE={H:'M0 9C-3 3-10-1-10-6C-10-11-3-12 0-6C3-12 10-11 10-6C10-1 3 3 0 9Z',D:'M0-11L8 0L0 11L-8 0Z',S:'M0-11C3-5 10-2 10 4C10 9 4 9 1.500 5.500L4 11H-4L-1.500 5.500C-4 9-10 9-10 4C-10-2-3-5 0-11Z',C:'M-2 4C-5 8-11 6-11 1C-11-3-7-5-4.500-3.500C-7-7-4-11 0-11C4-11 7-7 4.500-3.500C7-5 11-3 11 1C11 6 5 8 2 4L4 11H-4Z'};
 function suit(g,s,x,y,k,color){g.save();g.translate(x,y);g.scale(k,k);g.fillStyle=color;g.fill(new Path2D(SHAPE[s]));g.restore()}
-const cover=(g,im,x,y,w,h,fy=.5)=>{const k=Math.max(w/im.width,h/im.height);g.drawImage(im,x+(w-im.width*k)/2,y+(h-im.height*k)*fy,im.width*k,im.height*k)};
+// Beta only: a picture that did not load leaves its place empty instead of stopping the game.
+const cover=(g,im,x,y,w,h,fy=.5)=>{if(!im)return;const k=Math.max(w/im.width,h/im.height);g.drawImage(im,x+(w-im.width*k)/2,y+(h-im.height*k)*fy,im.width*k,im.height*k)};
 // The ribbon is redrawn over the frame's own, so its lines hug the edges and leave the middle clear for the name
 function ribbon(g,name,gear){const p=new Path2D('M70 480Q300 464 530 480L526 572Q300 556 74 572Z'),f=g.createLinearGradient(70,0,530,0);for(const[a,c]of gear===2?[[0,PINE],[.25,MOSS],[.75,MOSS],[1,PINE]]:gear?[[0,NAVY],[.25,BLUE],[.75,BLUE],[1,NAVY]]:[[0,'#5a211e'],[.25,RED],[.75,'#93342c'],[1,'#5a211e']])f.addColorStop(a,c);g.fillStyle=f;g.fill(p);ink(g,p,6,INK);
  g.globalAlpha=.8;g.strokeStyle=DUST;g.lineWidth=2.5;for(const y of[489,563]){g.beginPath();g.moveTo(84,y);g.quadraticCurveTo(300,y-16,516,y);g.stroke()}g.globalAlpha=1;
