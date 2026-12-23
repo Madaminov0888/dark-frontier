@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.wrangler/
+*.tsbuildinfo
+worker-configuration.d.ts
+
+# Local configuration and secrets. Only the example file is committed.
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+playwright-report/
+test-results/
+coverage/
+.DS_Store
+dist-practice

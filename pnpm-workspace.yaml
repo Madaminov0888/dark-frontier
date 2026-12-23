@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Install scripts are off by default. These two only re-check a binary that is
+# already installed as an optional dependency, so they are not needed.
+allowBuilds:
+  esbuild: false
+  workerd: false

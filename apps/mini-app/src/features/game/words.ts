@@ -1,0 +1,123 @@
+import { basePack } from '@dark-frontier/game-content';
+import type { CardEffect, GameView, Role, ViewEvent } from '@dark-frontier/game-domain';
+import type { MemberView } from '@dark-frontier/shared-contracts';
+import { pipText } from '../../design/design';
+
+export type NameOf = (seat: number) => string;
+
+export const cardName = (effect: CardEffect) => basePack.cards[effect].name;
+export const roleName = (role: Role) => basePack.roles[role].name;
+/** Adds a full stop unless the words already end a sentence. */
+const stop = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
+const cardsText = (n: number) => (n === 1 ? 'a card' : `${String(n)} cards`);
+
+/** Whether the person in a seat is playing it. `undefined` stands for somebody who has left. */
+export function presence(m: MemberView | undefined): 'here' | 'away' | 'computer' {
+  if (!m || m.covered) return 'computer';
+  return m.connected && m.missed === 0 ? 'here' : 'away';
+}
+
+export function namesFor(view: GameView, seats: { name: string }[]): NameOf {
+  return (seat) => (seat === view.you ? 'You' : (seats[seat]?.name ?? 'Stranger'));
+}
+
+/** One line for the table and the log, or `null` when another event already says it. */
+export function describe(event: ViewEvent, you: number | null, name: NameOf): string | null {
+  /** Picks the verb form for "you" or for a name. */
+  const does = (seat: number, own: string, other: string) =>
+    seat === you ? `You ${own}` : `${name(seat)} ${other}`;
+  const them = (seat: number) => (seat === you ? 'you' : name(seat));
+  const whose = (seat: number) => (seat === you ? 'Your' : `${name(seat)}’s`);
+
+  switch (event.type) {
+    case 'started':
+      return 'The cards are dealt.';
+    case 'turn':
+      return event.seat === you ? 'Your turn.' : `${name(event.seat)}’s turn.`;
+    case 'drew': {
+      const shown = event.cards.filter((c) => c !== null).map((c) => cardName(c.effect));
+      const what =
+        shown.length === event.cards.length ? shown.join(' and ') : cardsText(event.cards.length);
+      if (event.from === 'reward')
+        return `${does(event.seat, 'draw', 'draws')} ${String(event.cards.length)} cards as a reward.`;
+      if (event.from === 'draft') return stop(`${does(event.seat, 'take', 'takes')} ${what}`);
+      const tail = event.from === 'discard' ? ' from the discard pile' : '';
+      return stop(`${does(event.seat, 'draw', 'draws')} ${what}${tail}`);
+    }
+    case 'revealed':
+      return `${does(event.seat, 'show', 'shows')} ${pipText(event.card)}${event.extra ? ' and may draw again' : ''}.`;
+    case 'took':
+      return stop(
+        `${does(event.seat, 'take', 'takes')} ${event.card ? cardName(event.card.effect) : 'a card'} from ${them(event.from)}`,
+      );
+    case 'removed':
+      return `${does(event.from, 'lose', 'loses')} ${stop(cardName(event.card.effect))}`;
+    case 'played': {
+      const at = event.target === undefined ? '' : ` on ${them(event.target)}`;
+      if (event.card.effect === 'shot' || event.card.effect === 'duel') return null;
+      return stop(`${does(event.seat, 'play', 'plays')} ${cardName(event.card.effect)}${at}`);
+    }
+    case 'equipped':
+      return event.target === event.seat
+        ? `${does(event.seat, 'put', 'puts')} down ${stop(cardName(event.card.effect))}`
+        : `${does(event.seat, 'put', 'puts')} ${cardName(event.card.effect)} on ${them(event.target)}.`;
+    case 'fate': {
+      const flips = event.cards.map(pipText).join(' and ');
+      const end = {
+        barrel: event.good ? 'The shot is stopped.' : 'It stops nothing.',
+        jail: event.good ? 'Free to go.' : 'Still locked up.',
+        dynamite: event.good ? 'The fuse burns on.' : 'It blows!',
+      }[event.test];
+      return `${whose(event.seat)} fate: ${flips}. ${end}`;
+    }
+    case 'dynamitePassed':
+      return `${cardName(event.card.effect)} moves on to ${them(event.to)}.`;
+    case 'skipped':
+      return `${does(event.seat, 'miss', 'misses')} this turn.`;
+    case 'attacked':
+      switch (event.attack) {
+        case 'shot':
+          return `${does(event.source, 'shoot', 'shoots')} at ${them(event.target)}.`;
+        case 'duel':
+          return `${does(event.source, 'challenge', 'challenges')} ${them(event.target)} to a ${cardName('duel')}.`;
+        default:
+          return null;
+      }
+    case 'answered':
+      return stop(`${does(event.seat, 'play', 'plays')} ${cardName(event.card.effect)}`);
+    case 'hit':
+      return `${does(event.seat, 'lose', 'loses')} ${String(event.amount)} health.`;
+    case 'healed':
+      return `${does(event.seat, 'regain', 'regains')} ${String(event.amount)} health.`;
+    case 'mended':
+      return `${does(event.seat, 'trade', 'trades')} 2 cards for 1 health.`;
+    case 'draft':
+      return null;
+    case 'discarded':
+      return stop(
+        `${does(event.seat, 'discard', 'discards')} ${event.cards.map((c) => cardName(c.effect)).join(', ')}`,
+      );
+    case 'out':
+      return `${event.seat === you ? 'You are' : `${name(event.seat)} is`} out: ${roleName(event.role)}.`;
+    case 'inherited':
+      return `${does(event.seat, 'take', 'takes')} everything ${them(event.from)} had.`;
+    case 'penalty':
+      return `${does(event.seat, 'lose', 'loses')} every card for shooting a ${roleName('deputy')}.`;
+    case 'reshuffled':
+      return 'The discard pile is shuffled back in.';
+    case 'ended':
+      return endTitle(event.side);
+  }
+}
+
+export function endTitle(side: 'law' | 'outlaws' | 'renegade'): string {
+  if (side === 'law') return 'The law holds';
+  if (side === 'outlaws') return `The ${roleName('sheriff')} is down`;
+  return `The ${roleName('renegade')} stands alone`;
+}
+
+export function endText(side: 'law' | 'outlaws' | 'renegade'): string {
+  if (side === 'law') return 'The last threat is gone and the town is quiet.';
+  if (side === 'outlaws') return `The ${roleName('outlaw')}s take the town.`;
+  return 'Nobody is left to tell the story.';
+}

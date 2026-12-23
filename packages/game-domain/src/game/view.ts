@@ -1,0 +1,174 @@
+import { z } from 'zod';
+import { cardSchema, characterEffectSchema, roleSchema } from '../content/effects';
+import type { GameAction } from './actions';
+import { answersFor, canMend, distance, moveFor, reachOf } from './rules';
+import { cardOf, must, playerAt, type GameState, type Random } from './state';
+
+const seat = z.int().nonnegative();
+const cardId = z.int().nonnegative();
+
+export const playerViewSchema = z.strictObject({
+  seat,
+  character: characterEffectSchema,
+  hp: z.int(),
+  maxHp: z.int(),
+  handCount: z.int(),
+  gear: z.array(cardSchema),
+  alive: z.boolean(),
+  /** `null` while the role is hidden from this viewer. */
+  role: roleSchema.nullable(),
+  /** From the viewer, or `null` for a watcher and when either of them is out. */
+  distance: z.int().nullable(),
+  inReach: z.boolean(),
+  sheriffAttacks: z.int(),
+  shotsFired: z.int(),
+});
+export type PlayerView = z.infer<typeof playerViewSchema>;
+
+export const pendingViewSchema = z.strictObject({
+  id: z.int(),
+  kind: z.enum(['attack', 'duel', 'draft', 'keep', 'dying']),
+  attack: z.enum(['shot', 'mass_shot', 'mass_shot_discard']).nullable(),
+  source: seat.nullable(),
+  target: seat,
+  needed: z.int(),
+  /** Face-up cards of a draft, or the viewer's own three cards. Otherwise empty. */
+  cards: z.array(cardSchema),
+});
+export type PendingView = z.infer<typeof pendingViewSchema>;
+
+export const moveSchema = z.strictObject({
+  card: cardId,
+  targets: z.array(seat).nullable(),
+  blocked: z
+    .enum(['shot_limit', 'no_target', 'full_health', 'two_left', 'response_only', 'duplicate'])
+    .nullable(),
+});
+
+/** Everything one viewer may know. Hidden cards, roles and the deck are not in it. */
+export const gameViewSchema = z.strictObject({
+  contentId: z.string(),
+  /** The viewer's seat, or `null` for somebody who only watches. */
+  you: seat.nullable(),
+  players: z.array(playerViewSchema),
+  turn: seat,
+  round: z.int(),
+  phase: z.enum(['draw', 'play', 'discard']),
+  deckCount: z.int(),
+  discardCount: z.int(),
+  discardTop: cardSchema.nullable(),
+  hand: z.array(cardSchema),
+  /** One per hand card, on the viewer's own turn. */
+  moves: z.array(moveSchema),
+  /** Hand cards that answer what the game is waiting for from the viewer. */
+  answers: z.array(cardId),
+  canMend: z.boolean(),
+  pending: pendingViewSchema.nullable(),
+  result: z
+    .strictObject({ side: z.enum(['law', 'outlaws', 'renegade']), winners: z.array(seat) })
+    .nullable(),
+});
+export type GameView = z.infer<typeof gameViewSchema>;
+
+export function viewFor(s: GameState, you: number | null): GameView {
+  const me = you === null ? null : playerAt(s, you);
+  const w = s.pending;
+  const reach = me ? reachOf(s, me) : 0;
+  const top = s.discard.at(-1);
+  const cards = (ids: number[]) => ids.map((id) => cardOf(s, id));
+
+  return {
+    contentId: s.contentId,
+    you,
+    players: s.players.map((p) => {
+      const away = p.alive && me?.alive && p.seat !== you ? distance(s, me.seat, p.seat) : null;
+      return {
+        seat: p.seat,
+        character: p.character,
+        hp: p.hp,
+        maxHp: p.maxHp,
+        handCount: p.hand.length,
+        gear: cards(p.gear),
+        alive: p.alive,
+        role: p.role === 'sheriff' || !p.alive || p.seat === you || s.result ? p.role : null,
+        distance: away,
+        inReach: away !== null && away <= reach,
+        sheriffAttacks: p.sheriffAttacks,
+        shotsFired: p.shotsFired,
+      };
+    }),
+    turn: s.turn,
+    round: s.round,
+    phase: s.phase,
+    deckCount: s.deck.length,
+    discardCount: s.discard.length,
+    discardTop: top === undefined ? null : cardOf(s, top),
+    hand: cards(me?.hand ?? []),
+    moves:
+      me && s.turn === you && s.phase === 'play' && !w && !s.result
+        ? me.hand.map((card) => ({ card, ...moveFor(s, me, card) }))
+        : [],
+    answers: me ? answersFor(s, me) : [],
+    canMend: me !== null && canMend(s, me),
+    pending: w && {
+      id: w.id,
+      kind: w.kind,
+      attack: w.kind === 'attack' ? w.attack : null,
+      source: w.kind === 'attack' || w.kind === 'duel' ? w.source : null,
+      target: w.target,
+      needed: w.kind === 'attack' ? w.needed : 1,
+      cards: w.kind === 'draft' || (w.kind === 'keep' && w.target === you) ? cards(w.cards) : [],
+    },
+    result: s.result,
+  };
+}
+
+/** The seat the game is waiting for, or `null` once it is over. */
+export function actingSeat(s: GameState): number | null {
+  if (s.result) return null;
+  return s.pending?.target ?? s.turn;
+}
+
+const KEEP: Record<string, number> = { dodge: 9, heal: 8, shot: 6, mass_shot: 7, duel: 5 };
+
+/** The least useful hand card, for a computer player's discards. */
+export function weakestCard(view: GameView): number {
+  const owned = new Set(view.players[must(view.you)]?.gear.map((c) => c.effect));
+  const worth = (c: (typeof view.hand)[number]) =>
+    owned.has(c.effect) ? 0 : (KEEP[c.effect] ?? 4);
+  return must([...view.hand].sort((a, b) => worth(a) - worth(b))[0], 'hand card').id;
+}
+
+/**
+ * What happens when a player's time runs out. A last hit is answered for them if they can, so a slow
+ * phone never puts anyone out of the game. Cards over the limit are discarded at random, and anything
+ * else simply happens.
+ */
+export function timeoutAction(
+  s: GameState,
+  random: Random,
+): { seat: number; action: GameAction } | null {
+  const seat = actingSeat(s);
+  if (seat === null) return null;
+  const p = playerAt(s, seat);
+  const w = s.pending;
+  if (!w) {
+    if (s.phase === 'draw') return { seat, action: { type: 'draw', from: 'deck' } };
+    if (s.phase === 'play') return { seat, action: { type: 'endTurn' } };
+    return {
+      seat,
+      action: { type: 'discard', card: must(p.hand[Math.floor(random() * p.hand.length)]) },
+    };
+  }
+  if (w.kind === 'draft' || w.kind === 'keep')
+    return { seat, action: { type: 'pick', pending: w.id, card: must(w.cards[0]) } };
+
+  if (p.hp <= 1) {
+    const answers = answersFor(s, p);
+    const heals = answers.filter((id) => cardOf(s, id).effect === 'heal');
+    const stops = answers.filter((id) => !heals.includes(id));
+    const card = stops.length >= (w.kind === 'attack' ? w.needed : 1) ? stops[0] : heals[0];
+    if (card !== undefined) return { seat, action: { type: 'answer', pending: w.id, card } };
+  }
+  return { seat, action: { type: 'pass', pending: w.id } };
+}

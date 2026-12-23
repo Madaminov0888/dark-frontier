@@ -1,0 +1,91 @@
+import { basePack } from '@dark-frontier/game-content';
+import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
+import type { MemberView, Person } from '@dark-frontier/shared-contracts';
+import { face, gearNote, picture } from '../../design/design';
+import { Avatar } from '../../ui/people';
+import { Icon, Pips } from '../../ui/ui';
+import { cardName, roleName } from './words';
+
+/** The place at the bottom edge: face, health, role and roomy gear cards. */
+export function Mine({
+  player: p,
+  person,
+  onSelf,
+  onRole,
+}: {
+  player: PlayerView;
+  /** Who sits here, when somebody else watches. */
+  person: MemberView | Person | null;
+  onSelf: () => void;
+  onRole: () => void;
+}) {
+  const weapon = p.gear.find((c) => weaponRange(c.effect) !== undefined);
+  const others = p.gear.filter((c) => c !== weapon);
+  const { name, range } = basePack.startingWeapon;
+  const rows = [
+    weapon
+      ? {
+          key: weapon.id,
+          art: weapon.effect,
+          name: cardName(weapon.effect),
+          note: gearNote(weapon.effect),
+        }
+      : { key: -1, art: 'weapon_2', name, note: `Range ${String(range)}` },
+    ...others.map((c) => ({
+      key: c.id,
+      art: c.effect,
+      name: cardName(c.effect),
+      note: gearNote(c.effect),
+    })),
+  ];
+  return (
+    <div id="mine">
+      <button
+        type="button"
+        className="mf"
+        aria-label={person ? person.name : 'Your character'}
+        onClick={onSelf}
+      >
+        <img src={face(p.character)} alt="" />
+      </button>
+      <div>
+        <b>
+          {person ? (
+            <>
+              <Avatar person={person} bot={'bot' in person && person.bot} />
+              {person.name}
+            </>
+          ) : (
+            basePack.characters[p.character].name
+          )}
+        </b>
+        <Pips value={p.hp} of={p.maxHp} />
+      </div>
+      {(!person || p.role === 'sheriff') && (
+        <button
+          type="button"
+          className="role"
+          aria-label={person ? roleName('sheriff') : 'Your role'}
+          onClick={person ? onSelf : onRole}
+        >
+          <Icon name={p.role === 'sheriff' ? 'star' : 'lock'} />
+          <small>{person ? roleName('sheriff') : 'Role'}</small>
+        </button>
+      )}
+      <ul className="rig">
+        {rows.map((row) => (
+          <li key={row.key}>
+            <button type="button" onClick={onSelf}>
+              <img src={picture(`card-${row.art}`)} alt="" />
+              <span>
+                <b>{row.name}</b>
+                <small>{row.note}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+        {others.length === 0 && <li className="none">No passives yet</li>}
+      </ul>
+    </div>
+  );
+}

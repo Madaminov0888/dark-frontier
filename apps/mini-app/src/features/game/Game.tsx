@@ -1,0 +1,514 @@
+import type { CardEffect, GameAction, GameView } from '@dark-frontier/game-domain';
+import { ANSWER_MS, CHOICE_MS } from '@dark-frontier/game-room';
+import type { MemberView, RoomView, Snapshot } from '@dark-frontier/shared-contracts';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { loadCharacter, picture, pip } from '../../design/design';
+import type { TableScene } from '../../game-renderer/table-scene';
+import type { ClientState, RoomClient } from '../../net/client';
+import { useToast } from '../../ui/toast';
+import { AvatarStack, WatchersSheet } from '../../ui/people';
+import { Button, Icon, IconButton, Sheet } from '../../ui/ui';
+import { InfoBook } from '../book/InfoBook';
+import { ChatSheet } from '../chat/ChatSheet';
+import { SettingsList } from '../menu/Settings';
+import { ActBar } from './ActBar';
+import { animate } from './animate';
+import { ClosedHand, Hand } from './Hand';
+import { Mine } from './Mine';
+import { LogSheet, LootSheet, PlayerSheet, RoleSheet } from './PlayerSheets';
+import { playSounds } from './sound-cues';
+import { baseSeat, spotOf } from './table-layout';
+import { Table } from './Table';
+import { TimeBar } from './TimeBar';
+import { useCountdown } from './useCountdown';
+import { useSaid } from './useSaid';
+import { cardName, describe, namesFor } from './words';
+
+const RESULTS_AFTER_MS = 3_200;
+
+type Open =
+  | { sheet: 'log' | 'chat' | 'menu' | 'role' | 'sound' | 'leave' | 'watchers' }
+  | { sheet: 'player'; seat: number }
+  | { sheet: 'book'; entry?: CardEffect }
+  | { sheet: 'loot'; card: number; seat: number; verb: 'Take' | 'Remove' };
+
+interface GameProps {
+  client: RoomClient;
+  state: ClientState;
+  room: RoomView;
+  game: NonNullable<Snapshot['game']>;
+  onResults: () => void;
+  onLeave: () => void;
+}
+
+/** Waits for the portraits of this match, then shows the table. */
+export function Game(props: GameProps) {
+  const [ready, setReady] = useState(false);
+  const { players } = props.game.view;
+  const cast = players.map((p) => p.character).join();
+  const characters = useRef(players.map((p) => p.character));
+  useEffect(() => {
+    let gone = false;
+    window.Sound.warm();
+    window.Sound.fx('shuffle');
+    void Promise.allSettled(characters.current.map(loadCharacter)).then(() => {
+      if (!gone) setReady(true);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [cast]);
+  if (ready) return <Match {...props} />;
+  return (
+    <section className="screen game">
+      <div className="load">
+        <img src={window.Cards.backUrl} alt="" />
+        <b>Shuffling the deck</b>
+      </div>
+    </section>
+  );
+}
+
+function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
+  const { view, seats } = game;
+  const [open, setOpen] = useState<Open | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  /** Two cards being traded for health, or `null` outside that mode. */
+  const [trade, setTrade] = useState<number[] | null>(null);
+  const scene = useRef<TableScene | null>(null);
+  const toast = useToast();
+  const name = namesFor(view, seats);
+  const watching = view.you === null;
+  const base = baseSeat(view);
+  const me = view.players[base];
+  const members = seats.map((s) => room.members.find((m) => m.id === s.id));
+  const people = seats.map((s, i) => members[i] ?? { ...s, photo: null });
+  const latest = useLatestLine(state, view, seats);
+  const { said, add } = useSaid(latest);
+
+  const { pending: w } = view;
+  const clockKey = state.snapshot?.clock?.key ?? '';
+  const left = useCountdown(state.endsAt);
+  const answering = w?.kind === 'attack' || w?.kind === 'duel' || w?.kind === 'dying';
+  const seconds = answering ? left : null;
+  const asked = answering && w.target === view.you;
+  const choosing = w && (w.kind === 'draft' || w.kind === 'keep') ? w : null;
+  const myPick = choosing?.target === view.you;
+  const myTurn = view.turn === view.you && !w && !view.result;
+
+  const current = useRef({ view, seats });
+  useEffect(() => {
+    current.current = { view, seats };
+  });
+
+  // Pictures, sounds and lines for what just happened.
+  const shooter = useRef<number | null>(w?.source ?? null);
+  useEffect(
+    () =>
+      client.onEvents((logged) => {
+        // The snapshot is already the newest one, even though it is not on screen yet.
+        const now = client.getState().snapshot?.game ?? current.current;
+        const events = logged.map((l) => l.event);
+        playSounds(events, now.view);
+        const spot = (seat: number) => spotOf(seat, baseSeat(now.view), now.view.players.length);
+        if (scene.current) shooter.current = animate(scene.current, events, spot, shooter.current);
+        const names = namesFor(now.view, now.seats);
+        add(events.flatMap((e) => describe(e, now.view.you, names) ?? []));
+      }),
+    [client, add],
+  );
+
+  // Everyone hears the same ticks, whoever is being shot at and whatever they hold.
+  const ticking = w?.kind === 'attack' || w?.kind === 'duel' ? left : null;
+  useEffect(() => {
+    if (ticking !== null && ticking > 0 && ticking < 5) window.Sound.fx('tick');
+  }, [ticking]);
+
+  const over = view.result !== null;
+  const showResults = useRef(onResults);
+  useEffect(() => {
+    showResults.current = onResults;
+  });
+  useEffect(() => {
+    if (!over) return;
+    const timer = setTimeout(() => {
+      showResults.current();
+    }, RESULTS_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [over]);
+
+  if (!me) return null;
+
+  const close = () => {
+    setOpen(null);
+  };
+  const act = (action: GameAction) => {
+    setSelected(null);
+    setTrade(null);
+    setOpen(null);
+    client.send({ type: 'game.action', action });
+  };
+
+  const pool = choosing ? choosing.cards : view.hand;
+  const card = pool.find((c) => c.id === selected) ?? null;
+  const move = view.moves.find((m) => m.card === card?.id) ?? null;
+  const character = me.character;
+  const mayRob = myTurn && view.phase === 'draw' && character === 'draw_from_player';
+  const lit =
+    move?.targets && move.blocked === null
+      ? move.targets
+      : mayRob
+        ? view.players
+            .filter((p) => p.alive && p.seat !== view.you && p.handCount > 0)
+            .map((p) => p.seat)
+        : null;
+
+  const tapSeat = (seat: number) => {
+    const target = view.players[seat];
+    if (!target) return;
+    if (mayRob && lit?.includes(seat)) {
+      act({ type: 'draw', from: 'player', seat });
+      return;
+    }
+    if (!card || !lit || mayRob) {
+      setOpen({ sheet: 'player', seat });
+      return;
+    }
+    if (!lit.includes(seat)) {
+      toast(`${name(seat)} can’t be chosen for ${cardName(card.effect)}.`);
+      return;
+    }
+    if (card.effect === 'steal_near' || card.effect === 'force_discard') {
+      const verb = card.effect === 'steal_near' ? 'Take' : 'Remove';
+      if (target.gear.length > 0) setOpen({ sheet: 'loot', card: card.id, seat, verb });
+      else act({ type: 'play', card: card.id, target: seat, pick: 'hand' });
+      return;
+    }
+    act({ type: 'play', card: card.id, target: seat });
+  };
+
+  const tapCard = (id: number) => {
+    window.Sound.fx('tap');
+    if (asked && !trade) {
+      if (view.answers.includes(id)) act({ type: 'answer', pending: w.id, card: id });
+      return;
+    }
+    if (trade) {
+      setTrade(trade.includes(id) ? trade.filter((c) => c !== id) : [...trade, id].slice(-2));
+      return;
+    }
+    setSelected(selected === id ? null : id);
+  };
+
+  /** Tapping the table or any empty spot puts the card back. A near miss of Play does not. */
+  const tapEmpty = (event: MouseEvent) => {
+    const { target } = event;
+    if (target instanceof Element && !target.closest('button, .iw, #act, .spread, .veil'))
+      setSelected(null);
+  };
+
+  const totalMs = clockKey.startsWith('turn')
+    ? room.settings.turnSeconds * 1_000
+    : w?.kind === 'attack' || w?.kind === 'duel'
+      ? ANSWER_MS
+      : CHOICE_MS;
+  const step = view.result
+    ? 'the game is over'
+    : watching
+      ? 'watching'
+      : myTurn
+        ? view.phase
+        : asked || myPick
+          ? 'your answer'
+          : 'wait';
+
+  return (
+    <section className="screen game" onClick={tapEmpty}>
+      <header className="gtop">
+        <div id="status" role="status">
+          <b>{view.turn === view.you ? 'Your turn' : `${name(view.turn)}’s turn`}</b>
+          <small>
+            Round {view.round}, {step}{' '}
+          </small>
+        </div>
+        {room.watchers.length > 0 && (
+          <div id="watch">
+            <button
+              type="button"
+              aria-label={`${String(room.watchers.length)} watching`}
+              onClick={() => {
+                setOpen({ sheet: 'watchers' });
+              }}
+            >
+              <AvatarStack people={room.watchers} />
+              <small>
+                <Icon name="eye" />
+                {room.watchers.length}
+              </small>
+            </button>
+          </div>
+        )}
+        <IconButton
+          icon="log"
+          label="What happened"
+          onClick={() => {
+            setOpen({ sheet: 'log' });
+          }}
+        />
+        {!client.practice && (
+          <IconButton
+            icon="chat"
+            label="Chat"
+            onClick={() => {
+              setOpen({ sheet: 'chat' });
+            }}
+          />
+        )}
+        <IconButton
+          icon="more"
+          label="Game menu"
+          onClick={() => {
+            setOpen({ sheet: 'menu' });
+          }}
+        />
+      </header>
+
+      <Table
+        view={view}
+        name={name}
+        people={people}
+        members={members}
+        seconds={seconds}
+        lit={lit}
+        canDraw={myTurn && view.phase === 'draw'}
+        said={said}
+        scene={scene}
+        onSeat={tapSeat}
+        onDraw={() => {
+          act({ type: 'draw', from: 'deck' });
+        }}
+      >
+        {choosing && choosing.cards.length > 0 && (
+          <div className="spread">
+            <p>
+              {choosing.kind === 'keep'
+                ? 'Choose one to put back'
+                : myPick
+                  ? 'Choose your card'
+                  : `${name(choosing.target)} is choosing`}
+            </p>
+            {choosing.cards.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                disabled={!myPick}
+                aria-pressed={selected === c.id}
+                aria-label={cardName(c.effect)}
+                onClick={() => {
+                  tapCard(c.id);
+                }}
+              >
+                <img src={window.Cards.url(c.effect, pip(c))} alt="" />
+              </button>
+            ))}
+          </div>
+        )}
+      </Table>
+
+      <Mine
+        player={me}
+        person={watching ? (people[base] ?? null) : null}
+        onSelf={() => {
+          setOpen({ sheet: 'player', seat: base });
+        }}
+        onRole={() => {
+          setOpen({ sheet: 'role' });
+        }}
+      />
+      {watching ? (
+        <ClosedHand count={me.handCount} />
+      ) : (
+        <Hand
+          cards={view.hand}
+          selected={trade ?? (card && !choosing ? [card.id] : [])}
+          answers={asked && !trade ? view.answers : null}
+          onCard={(id) => {
+            if (!choosing) tapCard(id);
+          }}
+          onInfo={(info) => {
+            setOpen({ sheet: 'book', entry: info.effect });
+          }}
+        />
+      )}
+      <TimeBar
+        seconds={state.endsAt !== null && !view.result ? left : null}
+        totalMs={totalMs}
+        mine={asked || myPick || myTurn}
+      />
+      <ActBar
+        view={view}
+        name={name}
+        seconds={seconds}
+        asked={asked}
+        myPick={myPick}
+        myTurn={myTurn}
+        watching={watching ? watchNote(room, seats) : null}
+        card={card}
+        move={move}
+        trade={trade}
+        onTrade={setTrade}
+        onAction={act}
+        onResults={onResults}
+      />
+
+      {open?.sheet === 'log' && (
+        <LogSheet log={state.log} you={view.you} name={name} onClose={close} />
+      )}
+      {open?.sheet === 'chat' && <ChatSheet client={client} room={room} onClose={close} />}
+      {open?.sheet === 'role' && <RoleSheet player={me} onClose={close} />}
+      {open?.sheet === 'player' && (
+        <PlayerInfo
+          view={view}
+          seat={open.seat}
+          title={name(open.seat)}
+          member={members[open.seat]}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'watchers' && <WatchersSheet people={room.watchers} onClose={close} />}
+      {open?.sheet === 'book' && <InfoBook start={open.entry} onClose={close} />}
+      {open?.sheet === 'loot' && (
+        <Loot
+          view={view}
+          open={open}
+          title={name(open.seat)}
+          onPick={(pick) => {
+            act({ type: 'play', card: open.card, target: open.seat, pick });
+          }}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'sound' && (
+        <Sheet title="Settings" onClose={close}>
+          <SettingsList />
+        </Sheet>
+      )}
+      {open?.sheet === 'menu' && (
+        <Sheet title="Game menu" onClose={close}>
+          <div className="stack">
+            <Button className="main" onClick={close}>
+              {watching ? 'Keep watching' : 'Keep playing'}
+            </Button>
+            <Button
+              onClick={() => {
+                setOpen({ sheet: 'book' });
+              }}
+            >
+              Info book
+            </Button>
+            <Button
+              onClick={() => {
+                setOpen({ sheet: 'sound' });
+              }}
+            >
+              Sound and motion
+            </Button>
+            <Button
+              onClick={() => {
+                setOpen({ sheet: 'leave' });
+              }}
+            >
+              Leave the game
+            </Button>
+          </div>
+        </Sheet>
+      )}
+      {open?.sheet === 'leave' && (
+        <Sheet title="Leave the game?" onClose={close}>
+          <p>
+            {client.practice
+              ? 'This practice game ends.'
+              : watching
+                ? 'You stop watching. The others keep playing.'
+                : 'The computer plays your cards until the end, so the others can finish.'}
+          </p>
+          <div className="stack">
+            <Button className="main" onClick={onLeave}>
+              Leave
+            </Button>
+            <Button onClick={close}>Stay</Button>
+          </div>
+        </Sheet>
+      )}
+      <img hidden src={picture('dusk')} alt="" />
+    </section>
+  );
+}
+
+function watchNote(room: RoomView, seats: { id: string }[]): string {
+  return seats.some((s) => s.id === room.you)
+    ? 'You missed 2 turns in a row, so the computer finishes your hand.'
+    : 'You get a free seat before the next game.';
+}
+
+function useLatestLine(state: ClientState, view: GameView, seats: { name: string }[]): string {
+  const [first] = useState(() => {
+    const names = namesFor(view, seats);
+    for (const { event } of [...state.log].reverse()) {
+      const text = describe(event, view.you, names);
+      if (text) return text;
+    }
+    return '';
+  });
+  return first;
+}
+
+function PlayerInfo({
+  view,
+  seat,
+  title,
+  member,
+  onClose,
+}: {
+  view: GameView;
+  seat: number;
+  title: string;
+  member: MemberView | undefined;
+  onClose: () => void;
+}) {
+  const player = view.players[seat];
+  return (
+    player && (
+      <PlayerSheet
+        player={player}
+        title={title}
+        you={seat === view.you}
+        member={member}
+        onClose={onClose}
+      />
+    )
+  );
+}
+
+function Loot({
+  view,
+  open,
+  title,
+  onPick,
+  onClose,
+}: {
+  view: GameView;
+  open: Extract<Open, { sheet: 'loot' }>;
+  title: string;
+  onPick: (pick: 'hand' | number) => void;
+  onClose: () => void;
+}) {
+  const player = view.players[open.seat];
+  // The turn can end while the sheet is open.
+  if (!player || !view.moves.some((m) => m.card === open.card)) return null;
+  return (
+    <LootSheet player={player} name={title} verb={open.verb} onPick={onPick} onClose={onClose} />
+  );
+}

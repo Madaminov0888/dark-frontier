@@ -1,0 +1,127 @@
+# Decisions
+
+Newest last. Add an entry when a choice would surprise someone reading the code.
+
+## 1. CSS Modules instead of Tailwind (2026-12-23)
+
+The specification asks for one of the two. The hand-drawn look needs custom textures, borders and
+layering more than utility classes, and CSS Modules come with Vite.
+
+## 2. TypeScript 6.0, not 7 (2026-12-23)
+
+`typescript-eslint` 8.77 supports TypeScript below 6.1. Move to 7 when it does.
+
+## 3. Wrangler, with `wrangler.jsonc` (2026-12-23)
+
+The specification names Wrangler and shows `wrangler.toml`. Both formats work, and Cloudflare's newer
+examples use JSONC. Wrangler itself now recommends Cloudflare's new `cf` tool as the default. We stay
+on Wrangler because the specification chose it, and can revisit that before the first deployment.
+
+## 4. `.env.example` lives in `apps/worker` (2026-12-23)
+
+The specification puts it at the root, but Wrangler reads `.env` from the Worker's folder. The app has
+no settings of its own, and keeping secrets out of its folder keeps them out of the browser bundle.
+
+## 5. No Durable Object or database yet (2026-12-23)
+
+Empty versions would add setup without testing anything. When rooms are built, declare the class with
+Cloudflare's `exports` setting and SQLite storage. The older `migrations` list is now marked legacy,
+and a Worker cannot use both for Durable Objects.
+
+## 6. Dependency install scripts stay off (2026-12-23)
+
+pnpm blocks them by default. `esbuild` and `workerd` ask for one, and the build and tests pass without
+it, so `pnpm-workspace.yaml` refuses both.
+
+## 7. Original names, text and art (2026-12-23)
+
+Replaced in part by entry 8. Chosen by the owner. The published game's name does not appear in this repository, and `/frontier` is
+a working name for the group command.
+
+## 8. Original card and role names, our own characters (2026-12-23)
+
+The owner reports that the publisher allows the original content while the game is free with nothing
+to buy. Cards and roles use the original names. The 16 characters, the art and the rules wording stay
+ours, and so does the title. All names are in `packages/game-content/src/base/text.ts`, so our own
+card names can return by replacing that one file. The written permission itself is not in this
+repository.
+
+## 9. A room is its own package (2026-12-23)
+
+`packages/game-room` holds the lobby, clocks, computer players and event log, with time and
+randomness passed in. The Durable Object runs it online, and the browser runs the same code for
+practice. The Durable Object only stores the room, wakes it and sends messages.
+
+## 10. Nobody can tell what a player holds (2026-12-23)
+
+The owner asked for this. A shot always waits up to 5 seconds, with the same countdown and ticks,
+whether or not the player can answer. Computer players wait a random 1 to 4 seconds. If time runs out
+on a player's last health, a card that saves them is played for them. Otherwise the hit lands.
+
+## 11. People who leave, stop playing or arrive late (2026-12-23)
+
+The owner's rules, with our reading where they left room:
+
+- The host role goes to whoever sat down next. It moves at once when the host leaves, and after a
+  minute when the host only disappears, so there is time to send an invite from another chat.
+- A turn that runs out without a move counts as missed, and any move clears the count. After two in a
+  row the person loses the seat. The computer finishes the hand and the role stays hidden, because a
+  missing Sheriff would otherwise end the match for everyone.
+- Time that runs out while answering a shot never counts, or everyone could tell who let one through.
+- Nobody loses a seat while no other person is there to wait for them.
+- A lost connection is covered by the computer after 20 seconds, until the person is back.
+- People who arrive during a match, or when every seat is taken, watch. They see no hand and no hidden
+  role, and take a free seat between matches in the order they came.
+- With the timer off, a turn still ends after three minutes when other people are waiting.
+
+## 12. The design files are copied, not rewritten (2026-12-23)
+
+`cards.js`, `sound.js`, `prototype.css` and `tokens.css` come from the clickable prototype, which is
+still changing. Keeping them as plain copies makes each update a file copy, so the app uses plain CSS
+instead of the CSS Modules from entry 1. `cards.js` has one added function, `add`. Pictures come from
+`scripts/sync-art.py`.
+
+## 13. Sign-in and sockets (2026-12-23)
+
+The Worker checks Telegram's signed launch data and returns its own signed session. Browsers cannot
+add headers to a WebSocket, so the session travels as a second subprotocol and stays out of URLs and
+logs. Guests with only a name are accepted when `ENVIRONMENT` is `local`, and nowhere else.
+`TELEGRAM_WEBHOOK_SECRET` proves that a call to the bot's address comes from Telegram.
+
+## 14. New dependencies (2026-12-23)
+
+`@fontsource/rye` and `@fontsource/alegreya-sans` serve the two fonts from our own site. `zod` is now
+also used by the app and the engine, to check what crosses the network.
+
+## 15. The suits and values need one check (2026-12-23)
+
+They are written from memory in `packages/game-content/src/base/deck.ts`, with 20 cards per suit.
+Compare them with a physical deck.
+
+## 16. The turn timer (2026-12-23)
+
+The owner asked for a shrinking bar and a time the host sets. The room keeps the time, and phones only
+draw it. A turn lasts 30, 45 (the default), 60 or 90 seconds, or has no limit. It pauses while someone
+answers a shot. When it runs out the turn ends, and extra cards are discarded at random.
+
+## 17. The bot answers without its token (2026-12-23)
+
+Telegram accepts an answer inside the reply to its own call, so `/start` and `/frontier` need no call
+back and no token. `/frontier` in a group opens a room with the sender as host and posts one button.
+The button is a `t.me` link with the room's code, because buttons that open a Mini App directly only
+work in private chats. `/frontier` is a working name.
+
+`scripts/setup-bot.mjs` connects the bot. It runs on the owner's computer and asks for the token
+without showing it, so the token never passes through a chat, a file or the shell history.
+
+Profile photos come from Telegram's signed launch data. They are `https` addresses that each phone
+loads itself, and people who hide their photo get the first letter of their name.
+
+## 18. Invites from the lobby (2026-12-23)
+
+`Invite friends` opens Telegram's own list of chats and sends a picture, two lines and a button that
+opens this room. Telegram only allows that for a message the bot has prepared
+(`savePreparedInlineMessage`), so the Worker makes one call with the bot's token. If that fails, or
+the person's Telegram is older than version 8.0 of the Mini App interface, the app shares a plain link.
+The picture is `apps/mini-app/public/invite.jpg`. When it changes, raise its number in
+`apps/worker/src/bot/invite.ts`, because Telegram remembers pictures by address.

@@ -1,0 +1,22 @@
+{
+  "name": "@dark-frontier/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "wrangler types",
+    "dev": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "build": "wrangler deploy --dry-run --outdir dist --env=\"\"",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "play": "wrangler dev --ip 0.0.0.0 --port 8787"
+  },
+  "dependencies": {
+    "@dark-frontier/game-room": "workspace:*",
+    "@dark-frontier/shared-contracts": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "wrangler": "^4.177.0"
+  }
+}

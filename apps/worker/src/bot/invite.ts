@@ -1,0 +1,19 @@
+import type { Config } from '../config/env';
+
+/** What every invite says, whether it comes from the lobby or from `/frontier` in a group. */
+
+/** Raise the number when the picture changes, because Telegram remembers pictures by address. */
+const PICTURE = { path: 'invite.jpg?v=1', width: 1280, height: 720 };
+
+/** Opens the Mini App from any chat. The room's code reaches the app as `start_param`. */
+export const inviteLink = (bot: string, code: string) => `https://t.me/${bot}?startapp=${code}`;
+
+export const inviteText = (name: string, code: string) =>
+  `${name} opened a table in Dark Frontier.\nRoom ${code}. The first 7 sit down, and everyone else can watch.`;
+
+/** Telegram fetches the picture itself, so there is none on a server it cannot reach. */
+export function picture(config: Config): { url: string; width: number; height: number } | null {
+  if (!config.APP_BASE_URL?.startsWith('https:')) return null;
+  const { path, width, height } = PICTURE;
+  return { url: new URL(path, config.APP_BASE_URL).href, width, height };
+}

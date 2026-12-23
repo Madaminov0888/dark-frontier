@@ -1,0 +1,263 @@
+/* What the beta adds to the prototype's styles. */
+#root {
+  height: 100%;
+}
+.menu .beta-row {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+}
+.sub.first {
+  margin-top: 4px;
+}
+.steps {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 6px;
+}
+.list.roles li {
+  grid-template-columns: 1fr;
+  padding-left: 14px;
+}
+.code-input {
+  text-align: center;
+  letter-spacing: 0.3em;
+  font: 400 30px var(--display) !important;
+}
+.big-code {
+  text-align: center;
+  font: 400 54px/1.1 var(--display);
+  letter-spacing: 0.12em;
+  color: var(--glow);
+}
+.link {
+  text-align: center;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.chatlog .room-note {
+  background: none;
+  color: var(--soft);
+  padding: 2px 0;
+}
+.sheet:focus {
+  outline: none;
+}
+.opts .level {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  align-items: center;
+  gap: 12px;
+  background: var(--dark-rust);
+  padding: 4px 12px;
+  min-height: 56px;
+}
+.level input {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--sunset);
+}
+.sheet .opts > * {
+  background: var(--coal);
+}
+
+.opts .timer-row {
+  flex-wrap: wrap;
+}
+.timer-row .seg {
+  flex: 1 0 auto;
+}
+.timer-row .seg button {
+  flex: 1;
+}
+
+.last svg {
+  width: 21px;
+  height: 21px;
+  vertical-align: -4px;
+}
+
+/* Everyone's role at the end */
+.roster {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 8px;
+  padding: 12px 6px 8px;
+  background: color-mix(in srgb, var(--ink) 82%, transparent);
+}
+.roster li {
+  width: 74px;
+  display: grid;
+  justify-items: center;
+  line-height: 1.15;
+}
+.roster img {
+  width: 54px;
+  height: 57px;
+  object-fit: cover;
+  margin-bottom: 5px;
+  box-shadow: 0 0 0 3px var(--ink);
+  filter: brightness(0.6) saturate(0.6);
+}
+.roster .won img {
+  filter: none;
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 0 5px var(--glow);
+}
+.roster b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.roster .won small {
+  color: var(--glow);
+}
+
+/* Cards everyone chooses from, laid out on the table */
+.spread {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: color-mix(in srgb, var(--ink) 75%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+}
+.spread p {
+  flex: 1 0 100%;
+  text-align: center;
+  font-weight: 700;
+}
+.spread button {
+  width: min(82px, 21%);
+  aspect-ratio: 5/7;
+}
+.spread img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 6px;
+}
+.spread [aria-pressed='true'] img {
+  box-shadow: 0 0 0 4px var(--glow);
+}
+.spread button:disabled {
+  cursor: default;
+}
+
+.foe .who {
+  max-width: 100%;
+}
+.foe .who span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Photo fallbacks: a letter on one of five colors */
+.tint-0 {
+  --tint: var(--tint-a);
+}
+.tint-1 {
+  --tint: var(--tint-b);
+}
+.tint-2 {
+  --tint: var(--tint-c);
+}
+.tint-3 {
+  --tint: var(--tint-d);
+}
+.tint-4 {
+  --tint: var(--tint-e);
+}
+
+/* A watcher sees the hand at the bottom from behind */
+.card.shut {
+  left: calc(50% - 59px + var(--k) * 90px * var(--gap));
+}
+
+#act {
+  flex-wrap: wrap;
+  align-content: center;
+}
+#act .extra {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 8px;
+}
+#act .extra .btn {
+  flex: 1;
+}
+.offline {
+  position: absolute;
+  z-index: 44;
+  inset: 0 0 auto;
+  padding: 8px 16px;
+  text-align: center;
+  background: var(--glow);
+  color: var(--ink) !important;
+  font-weight: 700;
+}
+
+@media (max-height: 700px) {
+  .results {
+    padding-top: 18px;
+  }
+  .results h1 {
+    font-size: 32px;
+  }
+  .results .acts {
+    gap: 8px;
+  }
+  .results .btn,
+  .results .btn.big {
+    min-height: 50px;
+    font-size: 21px;
+  }
+  .results dd {
+    font-size: 24px;
+  }
+}
+
+/* Short phones: the table gets the room, and one's own gear moves beside the name. */
+@media (max-height: 700px) {
+  #mine {
+    flex-wrap: nowrap;
+  }
+  #mine > div {
+    flex: 0 1 auto;
+  }
+  #mine .rig {
+    flex: 1 1 0;
+  }
+  .rig .none {
+    display: none;
+  }
+  .role {
+    order: 3;
+  }
+  .spread {
+    padding: 8px;
+    gap: 6px;
+  }
+}
+
+.lobby .hero .mode {
+  margin: 0 0 0 6px;
+  min-height: 34px;
+}
+
+.lobby .invite {
+  width: 100%;
+  margin-top: 4px;
+}

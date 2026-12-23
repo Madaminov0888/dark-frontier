@@ -1,0 +1,78 @@
+import type { GameView } from '@dark-frontier/game-domain';
+import { face, picture } from '../../design/design';
+import { Button } from '../../ui/ui';
+import { endText, endTitle, roleName } from '../game/words';
+
+export function Results({
+  view,
+  seats,
+  practice,
+  onAgain,
+  onLobby,
+  onHome,
+}: {
+  view: GameView;
+  seats: { name: string }[];
+  practice: boolean;
+  onAgain: () => void;
+  onLobby: () => void;
+  onHome: () => void;
+}) {
+  const { result } = view;
+  if (!result) return null;
+  const { you } = view;
+  const won = you !== null && result.winners.includes(you);
+  return (
+    <section className="screen results">
+      <img className="bg" src={picture('dusk')} alt="" />
+      <header>
+        <h1>{endTitle(result.side)}</h1>
+        <p>
+          {you === null ? '' : won ? 'You win. ' : 'You lose. '}
+          {endText(result.side)}
+        </p>
+      </header>
+      <div className="acts">
+        <ul className="roster">
+          {view.players.map((p) => (
+            <li key={p.seat} className={result.winners.includes(p.seat) ? 'won' : ''}>
+              <img src={face(p.character)} alt="" />
+              <b>{p.seat === you ? 'You' : seats[p.seat]?.name}</b>
+              <small>{p.role && roleName(p.role)}</small>
+            </li>
+          ))}
+        </ul>
+        <dl>
+          <div>
+            <dt>Rounds</dt>
+            <dd>{view.round}</dd>
+          </div>
+          {you !== null && (
+            <div>
+              <dt>Your shots</dt>
+              <dd>{view.players[you]?.shotsFired ?? 0}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Players out</dt>
+            <dd>{view.players.filter((p) => !p.alive).length}</dd>
+          </div>
+        </dl>
+        {practice ? (
+          <Button className="main big" onClick={onAgain}>
+            Play again
+          </Button>
+        ) : (
+          <Button className="main big" onClick={onLobby}>
+            Back to the room
+          </Button>
+        )}
+        {practice ? (
+          <Button onClick={onLobby}>Back to the lobby</Button>
+        ) : (
+          <Button onClick={onHome}>Leave room</Button>
+        )}
+      </div>
+    </section>
+  );
+}

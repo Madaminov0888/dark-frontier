@@ -1,0 +1,92 @@
+import { z } from 'zod';
+import { cardSchema, roleSchema, type Card, type Role } from '../content/effects';
+import type { AttackKind, Side } from './state';
+
+/** What happened, in order. `private` marks cards that only `seat` (and `from`) may see. */
+export type GameEvent =
+  | { type: 'started' }
+  | { type: 'turn'; seat: number }
+  | { type: 'drew'; seat: number; cards: Card[]; from: 'deck' | 'discard' | 'draft' | 'reward' }
+  | { type: 'revealed'; seat: number; card: Card; extra: boolean }
+  | { type: 'took'; seat: number; from: number; card: Card; hidden: boolean }
+  | { type: 'removed'; seat: number; from: number; card: Card }
+  | { type: 'played'; seat: number; card: Card; target?: number }
+  | { type: 'equipped'; seat: number; card: Card; target: number }
+  | {
+      type: 'fate';
+      seat: number;
+      test: 'barrel' | 'jail' | 'dynamite';
+      cards: Card[];
+      good: boolean;
+    }
+  | { type: 'dynamitePassed'; from: number; to: number; card: Card }
+  | { type: 'skipped'; seat: number }
+  | { type: 'attacked'; source: number; target: number; attack: AttackKind | 'duel' }
+  | { type: 'answered'; seat: number; card: Card; safe: boolean }
+  | { type: 'hit'; seat: number; source: number | null; amount: number }
+  | { type: 'healed'; seat: number; amount: number }
+  | { type: 'mended'; seat: number; cards: Card[] }
+  | { type: 'draft'; cards: Card[] }
+  | { type: 'discarded'; seat: number; cards: Card[] }
+  | { type: 'out'; seat: number; role: Role; killer: number | null }
+  | { type: 'inherited'; seat: number; from: number; count: number }
+  | { type: 'penalty'; seat: number }
+  | { type: 'reshuffled' }
+  | { type: 'ended'; side: Side };
+
+const seat = z.int().nonnegative();
+const attack = z.enum(['shot', 'mass_shot', 'mass_shot_discard', 'duel']);
+
+/** The same events as one player may see them. A `null` card is one they may not see. */
+export const viewEventSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('started') }),
+  z.strictObject({ type: z.literal('turn'), seat }),
+  z.strictObject({
+    type: z.literal('drew'),
+    seat,
+    cards: z.array(cardSchema.nullable()),
+    from: z.enum(['deck', 'discard', 'draft', 'reward']),
+  }),
+  z.strictObject({ type: z.literal('revealed'), seat, card: cardSchema, extra: z.boolean() }),
+  z.strictObject({
+    type: z.literal('took'),
+    seat,
+    from: seat,
+    card: cardSchema.nullable(),
+    hidden: z.boolean(),
+  }),
+  z.strictObject({ type: z.literal('removed'), seat, from: seat, card: cardSchema }),
+  z.strictObject({ type: z.literal('played'), seat, card: cardSchema, target: seat.optional() }),
+  z.strictObject({ type: z.literal('equipped'), seat, card: cardSchema, target: seat }),
+  z.strictObject({
+    type: z.literal('fate'),
+    seat,
+    test: z.enum(['barrel', 'jail', 'dynamite']),
+    cards: z.array(cardSchema),
+    good: z.boolean(),
+  }),
+  z.strictObject({ type: z.literal('dynamitePassed'), from: seat, to: seat, card: cardSchema }),
+  z.strictObject({ type: z.literal('skipped'), seat }),
+  z.strictObject({ type: z.literal('attacked'), source: seat, target: seat, attack }),
+  z.strictObject({ type: z.literal('answered'), seat, card: cardSchema, safe: z.boolean() }),
+  z.strictObject({ type: z.literal('hit'), seat, source: seat.nullable(), amount: z.int() }),
+  z.strictObject({ type: z.literal('healed'), seat, amount: z.int() }),
+  z.strictObject({ type: z.literal('mended'), seat, cards: z.array(cardSchema) }),
+  z.strictObject({ type: z.literal('draft'), cards: z.array(cardSchema) }),
+  z.strictObject({ type: z.literal('discarded'), seat, cards: z.array(cardSchema) }),
+  z.strictObject({ type: z.literal('out'), seat, role: roleSchema, killer: seat.nullable() }),
+  z.strictObject({ type: z.literal('inherited'), seat, from: seat, count: z.int() }),
+  z.strictObject({ type: z.literal('penalty'), seat }),
+  z.strictObject({ type: z.literal('reshuffled') }),
+  z.strictObject({ type: z.literal('ended'), side: z.enum(['law', 'outlaws', 'renegade']) }),
+]);
+export type ViewEvent = z.infer<typeof viewEventSchema>;
+
+/** Hides cards that `viewer` has not seen. A watcher (`null`) sees what everyone sees. Only drawing and taking from a hand are secret. */
+export function eventFor(event: GameEvent, viewer: number | null): ViewEvent {
+  if (event.type === 'drew' && event.from !== 'discard' && event.from !== 'draft')
+    return event.seat === viewer ? event : { ...event, cards: event.cards.map(() => null) };
+  if (event.type === 'took' && event.hidden && event.seat !== viewer && event.from !== viewer)
+    return { ...event, card: null };
+  return event;
+}

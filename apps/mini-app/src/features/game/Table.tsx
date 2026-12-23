@@ -1,0 +1,302 @@
+import type { CardEffect, GameView, PlayerView } from '@dark-frontier/game-domain';
+import type { MemberView, Person } from '@dark-frontier/shared-contracts';
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { face, gearMark, picture } from '../../design/design';
+import type { TableScene } from '../../game-renderer/table-scene';
+import { Avatar } from '../../ui/people';
+import { Icon, Pips } from '../../ui/ui';
+import { baseSeat, gearSide, othersFrom, spotOf } from './table-layout';
+import { drawRing } from './turn-ring';
+import { cardName, presence, roleName, type NameOf } from './words';
+
+const FAN_MAX = 8;
+
+export function Table({
+  view,
+  name,
+  people,
+  members,
+  seconds,
+  lit,
+  canDraw,
+  said,
+  scene,
+  onSeat,
+  onDraw,
+  children,
+}: {
+  view: GameView;
+  name: NameOf;
+  /** By seat. */
+  people: (Person | MemberView)[];
+  /** By seat. `undefined` when that person has left the room. */
+  members: (MemberView | undefined)[];
+  /** Seconds left to answer a shot, or `null` when nobody is answering one. */
+  seconds: number | null;
+  /** Seats that can be chosen now, or `null` when nothing is being aimed. */
+  lit: number[] | null;
+  canDraw: boolean;
+  said: { text: string; key: number };
+  scene: RefObject<TableScene | null>;
+  onSeat: (seat: number) => void;
+  onDraw: () => void;
+  children?: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const { pending: w } = view;
+  const you = baseSeat(view);
+  const count = view.players.length;
+  const others = othersFrom(you, count);
+  const aim =
+    w && (w.kind === 'attack' || w.kind === 'duel') && w.source !== null
+      ? { from: spotOf(w.source, you, count), to: spotOf(w.target, you, count) }
+      : null;
+
+  useScene(box, scene, view);
+  useRing(box, view, others);
+
+  return (
+    <div id="table" ref={box}>
+      <svg id="ring" aria-hidden="true" />
+      <div id="seats" className={`n${String(count - 1)}`}>
+        {aim && (
+          <svg className="aimline" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+            {['a', 'b'].map((c) => (
+              <line
+                key={c}
+                className={c}
+                x1={aim.from[0]}
+                y1={aim.from[1]}
+                x2={aim.to[0]}
+                y2={aim.to[1]}
+              />
+            ))}
+          </svg>
+        )}
+        {others.map((seat) => {
+          const p = view.players[seat];
+          if (!p) return null;
+          return (
+            <Foe
+              key={seat}
+              player={p}
+              name={name(seat)}
+              person={people[seat]}
+              member={members[seat]}
+              players={count}
+              spot={spotOf(seat, you, count)}
+              active={view.turn === seat && !view.result}
+              seconds={
+                w?.target === seat && w.kind !== 'draft' && w.kind !== 'keep' ? seconds : null
+              }
+              lit={lit?.includes(seat) ?? null}
+              onClick={() => {
+                onSeat(seat);
+              }}
+            />
+          );
+        })}
+      </div>
+      <button
+        id="deckb"
+        type="button"
+        aria-label="Draw 2 cards"
+        disabled={!canDraw}
+        onClick={onDraw}
+      >
+        {canDraw && <span>Draw 2</span>}
+      </button>
+      {children}
+      <p id="say" key={said.key} className="pop" aria-live="polite">
+        {said.text}
+      </p>
+    </div>
+  );
+}
+
+function Foe({
+  player: p,
+  name,
+  person,
+  member,
+  players,
+  spot,
+  active,
+  seconds,
+  lit,
+  onClick,
+}: {
+  player: PlayerView;
+  name: string;
+  person: Person | undefined;
+  member: MemberView | undefined;
+  players: number;
+  spot: readonly [number, number];
+  active: boolean;
+  seconds: number | null;
+  lit: boolean | null;
+  onClick: () => void;
+}) {
+  const tag = presence(member);
+  const shown = Math.min(p.handCount, FAN_MAX);
+  const classes = [
+    'foe',
+    p.alive ? '' : 'out',
+    active ? 'now' : '',
+    seconds === null ? '' : 'hit',
+    lit === null ? '' : lit ? 'aim' : 'far',
+  ];
+  const gearNames = p.gear.map((c) => cardName(c.effect)).join(', ') || 'none';
+  return (
+    <button
+      type="button"
+      className={classes.join(' ')}
+      style={{ left: `${String(spot[0] * 100)}%`, top: `${String(spot[1] * 100)}%` }}
+      aria-label={
+        p.alive
+          ? `${name}, ${String(p.hp)} health, ${String(p.handCount)} cards${p.distance === null ? '' : `, distance ${String(p.distance)}`}, gear: ${gearNames}`
+          : `${name}, out`
+      }
+      onClick={onClick}
+    >
+      <img src={face(p.character)} alt="" />
+      {p.role === 'sheriff' && (
+        <i className="badge" title={roleName('sheriff')}>
+          <Icon name="star" />
+        </i>
+      )}
+      {p.alive && (
+        <span className="fan" aria-hidden="true">
+          {Array.from({ length: shown }, (_, k) => (
+            <i
+              key={k}
+              ref={(node) => node?.style.setProperty('--k', String(k - (shown - 1) / 2))}
+            />
+          ))}
+          <u>{p.handCount}</u>
+        </span>
+      )}
+      {seconds !== null && <i className="ct">{seconds}</i>}
+      <span className={`fg ${gearSide(spot, players)}`}>
+        {p.gear.map((c) => (
+          <GearTag key={c.id} effect={c.effect} />
+        ))}
+      </span>
+      {lit !== null && p.distance !== null && <em className="ds">Distance {p.distance}</em>}
+      <b className="who">
+        {person && <Avatar person={person} bot={tag === 'computer' || member?.bot === true} />}
+        <span>{name}</span>
+      </b>
+      {p.alive ? (
+        <Pips value={p.hp} of={p.maxHp} />
+      ) : (
+        <small>{p.role && roleName(p.role)}, out</small>
+      )}
+      {tag !== 'here' && p.alive && !member?.bot && (
+        <em className="away">{tag === 'away' ? 'Away' : 'Computer'}</em>
+      )}
+    </button>
+  );
+}
+
+function GearTag({ effect }: { effect: CardEffect }) {
+  return (
+    <i title={cardName(effect)}>
+      <img src={picture(`card-${effect}`)} alt="" />
+      <u>{gearMark(effect)}</u>
+    </i>
+  );
+}
+
+/** Mounts the moving picture under the seats. The game stays playable if it cannot start. */
+function useScene(
+  box: RefObject<HTMLDivElement | null>,
+  scene: RefObject<TableScene | null>,
+  view: GameView,
+) {
+  const top = useRef(view.discardTop);
+  useEffect(() => {
+    let gone = false;
+    let mounted: TableScene | null = null;
+    const host = box.current;
+    if (!host) return;
+    import('../../game-renderer/table-scene')
+      .then((module) => module.mountTableScene(host))
+      .then((ready) => {
+        if (gone) {
+          ready.destroy();
+          return;
+        }
+        mounted = ready;
+        scene.current = ready;
+        if (top.current) ready.lay(top.current);
+      })
+      .catch((error: unknown) => {
+        console.warn('The table effects did not start.', error);
+      });
+    return () => {
+      gone = true;
+      scene.current = null;
+      mounted?.destroy();
+    };
+  }, [box, scene]);
+}
+
+/** Redraws the turn arrows after every change, once the seats have their final places. */
+function useRing(box: RefObject<HTMLDivElement | null>, view: GameView, others: number[]) {
+  const draw = useRef<() => void>(() => undefined);
+  useLayoutEffect(() => {
+    draw.current = () => {
+      const table = box.current;
+      const ring = table?.querySelector('#ring');
+      if (!table || !ring || !table.clientWidth) return;
+      const width = table.clientWidth;
+      const height = table.clientHeight;
+      const you = baseSeat(view);
+      const origin = table.getBoundingClientRect();
+      const taken = Array.from(
+        table.querySelectorAll('.foe>img,.foe>b,.foe>.pips,.foe>small,.foe .fg i,.fan'),
+        (node) => node.getBoundingClientRect(),
+      )
+        .filter((r) => r.width > 0)
+        .map(
+          (r) =>
+            [
+              r.left - origin.left,
+              r.top - origin.top,
+              r.right - origin.left,
+              r.bottom - origin.top,
+            ] as const,
+        );
+      const seats = [you, ...others].flatMap((seat) => {
+        const p = view.players[seat];
+        if (!p?.alive) return [];
+        const [x, y] = spotOf(seat, you, view.players.length);
+        const here: [number, number] = [x * width, y * height];
+        const mine = seat === you;
+        return [
+          {
+            from: mine ? ([width * 0.26, height - 8] as [number, number]) : here,
+            to: mine ? ([width * 0.74, height - 8] as [number, number]) : here,
+            distance: p.distance,
+            inReach: p.inReach,
+            active: seat === view.turn,
+          },
+        ];
+      });
+      ring.setAttribute('viewBox', `0 0 ${String(width)} ${String(height)}`);
+      ring.innerHTML = drawRing(width, height, seats, taken);
+    };
+    draw.current();
+  });
+  useEffect(() => {
+    if (!box.current) return;
+    const observer = new ResizeObserver(() => {
+      draw.current();
+    });
+    observer.observe(box.current);
+    return () => {
+      observer.disconnect();
+    };
+  }, [box]);
+}

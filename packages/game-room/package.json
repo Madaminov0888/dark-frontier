@@ -1,0 +1,17 @@
+{
+  "name": "@dark-frontier/game-room",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dark-frontier/game-content": "workspace:*",
+    "@dark-frontier/game-domain": "workspace:*",
+    "@dark-frontier/shared-contracts": "workspace:*"
+  }
+}

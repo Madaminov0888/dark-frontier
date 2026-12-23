@@ -1,0 +1,199 @@
+import { basePack } from '@dark-frontier/game-content';
+import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
+import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
+import { picture } from '../../design/design';
+import { Button, Sheet } from '../../ui/ui';
+import { cardName, describe, presence, roleName, type NameOf } from './words';
+
+const { characters, cards, roles, startingWeapon } = basePack;
+
+function CharacterCard({ player }: { player: PlayerView }) {
+  const { name, text } = characters[player.character];
+  return (
+    <div className="cc">
+      <img src={window.Cards.person(player.character)} alt={`${name}. ${text}`} draggable={false} />
+    </div>
+  );
+}
+
+function GearList({ player }: { player: PlayerView }) {
+  const armed = player.gear.some((c) => weaponRange(c.effect) !== undefined);
+  return (
+    <>
+      <h3>Gear in play</h3>
+      <ul className="list">
+        {!armed && (
+          <li>
+            <img src={picture('card-weapon_2')} alt="" />
+            <span>
+              <b>{startingWeapon.name}</b>
+              <small>Weapon, range 1. Everyone starts with one.</small>
+            </span>
+          </li>
+        )}
+        {player.gear.map((c) => (
+          <li key={c.id}>
+            <img src={picture(`card-${c.effect}`)} alt="" />
+            <span>
+              <b>{cardName(c.effect)}</b>
+              <small>{cards[c.effect].text}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function AwayNote({ member: m }: { member: MemberView | undefined }) {
+  const state = presence(m);
+  if (state === 'here' || m?.bot) return null;
+  return (
+    <p className="state">
+      {state === 'computer' ? (
+        <b>The computer plays this hand for now.</b>
+      ) : (
+        <>
+          <b>Away.</b>{' '}
+          {m?.missed ? 'They missed the last turn. After one more they lose the seat.' : ''}
+        </>
+      )}
+    </p>
+  );
+}
+
+export function PlayerSheet({
+  player: p,
+  title,
+  you,
+  member,
+  onClose,
+}: {
+  player: PlayerView;
+  title: string;
+  you: boolean;
+  /** `undefined` when that person has left the room. */
+  member: MemberView | undefined;
+  onClose: () => void;
+}) {
+  const role =
+    p.role === null
+      ? 'Role hidden.'
+      : p.role === 'sheriff'
+        ? `The ${roleName('sheriff')}. This role is public.`
+        : `Role: ${roleName(p.role)}.`;
+  return (
+    <Sheet title={title} onClose={onClose}>
+      {p.alive && !you && <AwayNote member={member} />}
+      <CharacterCard player={p} />
+      {!you && (
+        <p>
+          {role}{' '}
+          {p.alive &&
+            `${p.distance === null ? '' : `Distance from you: ${String(p.distance)}. `}Holds ${String(p.handCount)} ${p.handCount === 1 ? 'card' : 'cards'}.`}
+        </p>
+      )}
+      <GearList player={p} />
+    </Sheet>
+  );
+}
+
+export function RoleSheet({ player, onClose }: { player: PlayerView; onClose: () => void }) {
+  if (!player.role) return null;
+  return (
+    <Sheet title="Your role" onClose={onClose}>
+      <div className="big">
+        <img src={picture('pack-canyon')} alt="" />
+      </div>
+      <h3>{roles[player.role].name}</h3>
+      <p>{roles[player.role].text}</p>
+      {player.role !== 'sheriff' && <p className="hint">Only you can see this.</p>}
+    </Sheet>
+  );
+}
+
+/** What to take or remove. A hand card is always picked at random. */
+export function LootSheet({
+  player,
+  name,
+  verb,
+  onPick,
+  onClose,
+}: {
+  player: PlayerView;
+  name: string;
+  verb: 'Take' | 'Remove';
+  onPick: (pick: 'hand' | number) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet title={`${verb} from ${name}`} onClose={onClose}>
+      <ul className="list">
+        {player.handCount > 0 && (
+          <li>
+            <img src={window.Cards.backUrl} alt="" />
+            <span>
+              <b>A hand card</b>
+              <small>Picked at random</small>
+            </span>
+            <Button
+              className="sm"
+              onClick={() => {
+                onPick('hand');
+              }}
+            >
+              {verb}
+            </Button>
+          </li>
+        )}
+        {player.gear.map((c) => (
+          <li key={c.id}>
+            <img src={picture(`card-${c.effect}`)} alt="" />
+            <span>
+              <b>{cardName(c.effect)}</b>
+              <small>{cards[c.effect].text}</small>
+            </span>
+            <Button
+              className="sm"
+              aria-label={`${verb} ${cardName(c.effect)}`}
+              onClick={() => {
+                onPick(c.id);
+              }}
+            >
+              {verb}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}
+
+export function LogSheet({
+  log,
+  you,
+  name,
+  onClose,
+}: {
+  log: LoggedEvent[];
+  you: number | null;
+  name: NameOf;
+  onClose: () => void;
+}) {
+  const lines = log.flatMap(({ seq, round, event }) => {
+    const text = describe(event, you, name);
+    return text === null ? [] : [{ seq, round, text }];
+  });
+  return (
+    <Sheet title="What happened" onClose={onClose}>
+      <ul className="log">
+        {lines.reverse().map((line) => (
+          <li key={line.seq}>
+            <small>Round {line.round}</small>
+            {line.text}
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}

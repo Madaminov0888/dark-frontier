@@ -1,0 +1,7 @@
+/* The only place palette values are written (spec section 3.2). Kept equal to the prototype. */
+:root{color-scheme:dark;
+--coal:#241B1B;--dark-rust:#492522;--blood-red:#8C3029;--sunset:#C65B35;--dust:#D1A477;--aged-paper:#B99A78;--muted-ink:#6C5146;
+--ink:#140d0d;--glow:#F0A24E;--bone:#F0DDC0;--soft:#C9AD8F;
+--tint-a:#7A4A2B;--tint-b:#3E5A4B;--tint-c:#6B2F45;--tint-d:#4A4A6B;--tint-e:#7A6224;
+--gear:#4F8FC4;--gear-deep:#17324F;
+--display:"Rye","Rockwell","Georgia",serif;--body:"Alegreya Sans","Gill Sans","Trebuchet MS",sans-serif}

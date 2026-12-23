@@ -1,0 +1,602 @@
+import { basePack, basePacks } from '@dark-frontier/game-content';
+import {
+  actingSeat,
+  applyAction,
+  chooseBotAction,
+  createGame,
+  eventFor,
+  RuleError,
+  timeoutAction,
+  viewFor,
+  type GameAction,
+  type GameEvent,
+  type GameState,
+  type Random,
+} from '@dark-frontier/game-domain';
+import type {
+  ChatLine,
+  ClientMessage,
+  Clock,
+  LoggedEvent,
+  Person,
+  RoomError,
+  RoomSettings,
+  Snapshot,
+} from '@dark-frontier/shared-contracts';
+
+/** Time to answer a shot. The same with or without a card to play, so the wait gives nothing away. */
+export const ANSWER_MS = 5_000;
+/** Hidden extra time that covers a slow network. */
+const GRACE_MS = 700;
+export const CHOICE_MS = 20_000;
+/** A player who loses their connection gets this long before the computer plays for them. */
+export const COVER_AFTER_MS = 20_000;
+/** A host who is gone this long hands over the room. Long enough to send friends an invite. */
+export const HOST_AWAY_MS = 60_000;
+/** With the turn timer off, a turn still cannot hold up other people for longer than this. */
+export const IDLE_TURN_MS = 3 * 60_000;
+/** Turns in a row that may run out without a move before the person loses their seat. */
+export const MISSED_LIMIT = 2;
+export const EXPIRE_MS = 2 * 60 * 60 * 1000;
+const MAX_CHAT = 40;
+const MAX_LOG = 60;
+const MAX_WATCHERS = 12;
+const BOT_NAMES = ['Cole', 'Ida', 'Rex', 'Vera', 'Otto', 'Pearl', 'Hank', 'June'];
+
+interface Member extends Person {
+  bot: boolean;
+  ready: boolean;
+  /** When the last connection closed, or `null` while connected. */
+  awaySince: number | null;
+  /** Left during a match. The computer keeps the seat until the match ends. */
+  left: boolean;
+  /** Turns in a row that ran out without a move. At the limit the person loses the seat. */
+  missed: number;
+}
+
+/** Somebody without a seat. */
+interface Watcher extends Person {
+  awaySince: number | null;
+}
+
+/** Plain data, so a server can store it and carry on after a restart. */
+export interface RoomState {
+  code: string;
+  hostId: string;
+  contentId: string;
+  settings: RoomSettings;
+  /** In the order they sat down, which is also the order in which they become host. */
+  members: Member[];
+  watchers: Watcher[];
+  chat: ChatLine[];
+  nextId: number;
+  match: number;
+  seats: { id: string; name: string }[];
+  game: GameState | null;
+  log: { seq: number; round: number; event: GameEvent }[];
+  clock: { key: string; endsAt: number } | null;
+  /** Time left of a turn that is waiting for somebody else's answer. */
+  turnLeft: { key: string; ms: number } | null;
+  /** The turn in which its player last moved, and the last turn that counted as missed. */
+  movedIn: string | null;
+  missedIn: string | null;
+  /** Who watched the last match to its end, and so may see its result. */
+  audience: string[];
+  botAt: number | null;
+  activeAt: number;
+}
+
+export type Outcome = { ok: true } | { ok: false; code: RoomError };
+const OK: Outcome = { ok: true };
+const no = (code: RoomError): Outcome => ({ ok: false, code });
+
+/**
+ * One room: who sits in it, its match, its clock and its computer players. It has no sockets, timers
+ * or storage. The caller passes in the time, calls `tick` at `nextWake`, and sends out snapshots.
+ */
+export class Room {
+  constructor(
+    readonly state: RoomState,
+    private readonly random: Random,
+  ) {}
+
+  static create(code: string, host: Person, now: number, random: Random) {
+    const room = new Room(
+      {
+        code,
+        hostId: host.id,
+        contentId: basePack.rules.contentId,
+        settings: { turnSeconds: 45, maxPlayers: basePack.rules.maxPlayers },
+        members: [],
+        watchers: [],
+        chat: [],
+        nextId: 1,
+        match: 0,
+        seats: [],
+        game: null,
+        log: [],
+        clock: null,
+        turnLeft: null,
+        movedIn: null,
+        missedIn: null,
+        audience: [],
+        botAt: null,
+        activeAt: now,
+      },
+      random,
+    );
+    room.join(host, now);
+    return room;
+  }
+
+  private get playing(): boolean {
+    return this.state.game !== null && this.state.game.result === null;
+  }
+
+  private member(id: string): Member | undefined {
+    return this.state.members.find((m) => m.id === id);
+  }
+
+  /** The person's own seat, unless the computer has taken it over for good. */
+  private seated(id: string): Member | undefined {
+    const m = this.member(id);
+    return m?.left ? undefined : m;
+  }
+
+  /** Whether the person lost their seat because they did not play. */
+  missedOut(id: string): boolean {
+    const m = this.member(id);
+    return m !== undefined && !this.watcher(id) && m.left && m.missed >= MISSED_LIMIT;
+  }
+
+  private watcher(id: string): Watcher | undefined {
+    return this.state.watchers.find((w) => w.id === id);
+  }
+
+  has(id: string): boolean {
+    return this.seated(id) !== undefined || this.watcher(id) !== undefined;
+  }
+
+  /** People who are here now, with or without a seat, other than `id`. */
+  private othersHere(id: string): boolean {
+    const { members, watchers } = this.state;
+    return (
+      members.some((m) => !m.bot && !m.left && m.awaySince === null && m.id !== id) ||
+      watchers.some((w) => w.awaySince === null && w.id !== id)
+    );
+  }
+
+  /**
+   * Sits down, or comes back to a seat. During a match, and while every seat is taken, newcomers
+   * watch instead.
+   */
+  join(user: Person, now: number): Outcome {
+    const { state } = this;
+    const { id, name, photo } = user;
+    state.activeAt = now;
+    const known = this.watcher(id) ?? this.member(id);
+    if (known && !this.missedOut(id)) {
+      if ('left' in known && known.left) {
+        known.left = false;
+        this.note('is back.', user);
+      }
+      Object.assign(known, { name, photo, awaySince: null });
+    } else if (!this.playing && state.members.length < state.settings.maxPlayers) {
+      this.sit(user);
+      this.note('joined the room.', user);
+    } else {
+      if (state.watchers.length >= MAX_WATCHERS) return no('room_full');
+      state.watchers.push({ id, name, photo, awaySince: null });
+      this.note('came to watch.', user);
+    }
+    this.schedule(now);
+    return OK;
+  }
+
+  private sit({ id, name, photo }: Person, bot = false): void {
+    this.state.members.push({
+      id,
+      name,
+      photo,
+      bot,
+      ready: bot,
+      awaySince: null,
+      left: false,
+      missed: 0,
+    });
+  }
+
+  /** The person's last connection closed. */
+  disconnect(id: string, now: number): void {
+    const who = this.seated(id) ?? this.watcher(id);
+    if (!who) return;
+    who.awaySince = now;
+    this.schedule(now);
+  }
+
+  private remove(m: Member, now: number): void {
+    const { state } = this;
+    if (this.playing && !m.bot) {
+      m.left = true;
+      m.awaySince ??= now;
+    } else {
+      state.members = state.members.filter((o) => o !== m);
+    }
+    this.schedule(now);
+  }
+
+  /** Whether the host has left, or has been gone for too long. */
+  private hostGone(now: number): boolean {
+    const host = this.seated(this.state.hostId);
+    return !host || (host.awaySince !== null && now - host.awaySince >= HOST_AWAY_MS);
+  }
+
+  private nextHost(): Member | undefined {
+    const people = this.state.members.filter(
+      (m) => !m.bot && !m.left && m.id !== this.state.hostId,
+    );
+    // Somebody who is away can only take over from a host who has really left.
+    return (
+      people.find((m) => m.awaySince === null) ??
+      (this.seated(this.state.hostId) ? undefined : people[0])
+    );
+  }
+
+  /**
+   * Keeps the people in order: drops watchers who are gone, fills free seats between matches, and
+   * passes the room on when its host is gone.
+   */
+  private tidy(now: number): boolean {
+    const { state } = this;
+    const before = state.nextId;
+    const count = state.watchers.length;
+    state.watchers = state.watchers.filter(
+      (w) => w.awaySince === null || now - w.awaySince < COVER_AFTER_MS,
+    );
+    while (!this.playing && state.members.length < state.settings.maxPlayers) {
+      const next = state.watchers.find((w) => w.awaySince === null);
+      if (!next) break;
+      state.watchers = state.watchers.filter((w) => w !== next);
+      this.sit(next);
+      this.note('took a free seat.', next);
+    }
+    const heir = this.hostGone(now) ? this.nextHost() : undefined;
+    if (heir) {
+      state.hostId = heir.id;
+      this.note('is the host now.', heir);
+    }
+    return state.nextId !== before || state.watchers.length !== count;
+  }
+
+  handle(id: string, message: ClientMessage, now: number): Outcome {
+    const { state } = this;
+    const m = this.seated(id);
+    if (!m) return this.handleWatcher(id, message, now);
+    state.activeAt = now;
+    const hostOnly = ['room.settings', 'room.addBot', 'room.remove', 'room.start'].includes(
+      message.type,
+    );
+    if (hostOnly && state.hostId !== id) return no('not_host');
+    if (hostOnly && this.playing) return no('game_running');
+
+    switch (message.type) {
+      case 'room.ready':
+        if (this.playing) return no('game_running');
+        m.ready = message.ready;
+        return OK;
+      case 'room.settings':
+        if (message.settings.maxPlayers < state.members.length) return no('room_full');
+        state.settings = message.settings;
+        for (const o of state.members) o.ready = o.bot;
+        this.say(null, 'Room', 'The setup changed. Ready up again.');
+        this.schedule(now);
+        return OK;
+      case 'room.addBot': {
+        if (state.members.length >= state.settings.maxPlayers) return no('room_full');
+        const name = BOT_NAMES.find((n) => !state.members.some((o) => o.name === n)) ?? 'Stranger';
+        this.sit({ id: `bot-${String(state.nextId++)}`, name, photo: null }, true);
+        return OK;
+      }
+      case 'room.remove': {
+        const other = this.member(message.memberId);
+        if (!other || other === m) return no('bad_message');
+        this.note('was removed by the host.', other);
+        this.remove(other, now);
+        return OK;
+      }
+      case 'room.leave':
+        this.note('left the room.', m);
+        this.remove(m, now);
+        return OK;
+      case 'chat.send':
+        this.say(m.id, m.name, message.text);
+        return OK;
+      case 'room.start':
+        return this.start(now);
+      case 'game.action': {
+        const seat = state.seats.findIndex((s) => s.id === id);
+        if (!state.game || seat < 0) return no('illegal_action');
+        const turn = this.turnKey(state.game);
+        const outcome = this.act(seat, message.action, now);
+        if (outcome.ok) {
+          m.missed = 0;
+          if (seat === turn.seat) state.movedIn = turn.key;
+        }
+        return outcome;
+      }
+    }
+  }
+
+  private handleWatcher(id: string, message: ClientMessage, now: number): Outcome {
+    const { state } = this;
+    const w = this.watcher(id);
+    if (!w) return no('bad_message');
+    state.activeAt = now;
+    switch (message.type) {
+      case 'chat.send':
+        this.say(w.id, w.name, message.text);
+        return OK;
+      case 'room.leave':
+        state.watchers = state.watchers.filter((o) => o !== w);
+        this.note('stopped watching.', w);
+        return OK;
+      default:
+        return no('watching');
+    }
+  }
+
+  /** Tells the room what happened to somebody. */
+  private note(what: string, { id, name, photo }: Person): void {
+    this.say(null, 'Room', `${name} ${what}`, { id, name, photo });
+  }
+
+  private say(by: string | null, name: string, text: string, about: Person | null = null): void {
+    this.state.chat.push({ id: this.state.nextId++, by, name, text, about });
+    this.state.chat = this.state.chat.slice(-MAX_CHAT);
+  }
+
+  // Matches
+
+  private start(now: number): Outcome {
+    const { state } = this;
+    const pack = basePacks.get(state.contentId);
+    if (!pack || state.members.length < pack.rules.minPlayers) return no('not_enough_players');
+    if (state.members.some((m) => !m.ready)) return no('not_ready');
+
+    // Seats are drawn by lot. The browser turns the table so everyone sits at the bottom.
+    const seats = state.members.map(({ id, name }) => ({ id, name, order: this.random() }));
+    state.seats = seats.sort((a, b) => a.order - b.order).map(({ id, name }) => ({ id, name }));
+    state.match++;
+    state.log = [];
+    state.turnLeft = null;
+    state.movedIn = null;
+    state.missedIn = null;
+    state.audience = [];
+    for (const m of state.members) m.missed = 0;
+    const step = createGame(pack.rules, state.seats.length, this.random);
+    this.advance(step.state, step.events, now);
+    return OK;
+  }
+
+  private act(seat: number, action: GameAction, now: number): Outcome {
+    const { game } = this.state;
+    if (!game) return no('illegal_action');
+    try {
+      const step = applyAction(game, seat, action, this.random);
+      this.advance(step.state, step.events, now);
+      return OK;
+    } catch (error) {
+      if (error instanceof RuleError) return no('illegal_action');
+      throw error;
+    }
+  }
+
+  private advance(game: GameState, events: GameEvent[], now: number): void {
+    const { state } = this;
+    state.game = game;
+    for (const event of events) state.log.push({ seq: state.nextId++, round: game.round, event });
+    state.log = state.log.slice(-MAX_LOG);
+    state.botAt = null;
+    if (game.result) {
+      state.members = state.members.filter((m) => !m.left);
+      for (const m of state.members) {
+        m.ready = m.bot;
+        m.missed = 0;
+      }
+      state.audience = state.watchers.map((w) => w.id);
+    }
+    this.schedule(now);
+  }
+
+  // Time
+
+  private turnKey({ round, turn }: GameState): { seat: number; key: string } {
+    return {
+      seat: turn,
+      key: `turn-${String(this.state.match)}-${String(round)}-${String(turn)}`,
+    };
+  }
+
+  private actor(): Member | undefined {
+    const { game, seats } = this.state;
+    const seat = game && actingSeat(game);
+    return seat === null ? undefined : this.member(seats[seat]?.id ?? '');
+  }
+
+  private covered(m: Member, now: number): boolean {
+    return m.bot || m.left || (m.awaySince !== null && now - m.awaySince >= COVER_AFTER_MS);
+  }
+
+  /**
+   * Works out when the current wait ends and when a computer player should move. Returns whether
+   * anybody's place in the room changed.
+   */
+  private schedule(now: number): boolean {
+    const { state } = this;
+    const changed = this.tidy(now);
+    const { game } = state;
+    const actor = this.actor();
+    if (!game || !actor) {
+      state.clock = null;
+      state.botAt = null;
+      return changed;
+    }
+
+    const w = game.pending;
+    const { key: turnKey } = this.turnKey(game);
+    const key = w ? `wait-${String(state.match)}-${String(w.id)}` : turnKey;
+    if (state.clock?.key !== key) {
+      // A turn's own clock stops while somebody else is answering.
+      if (state.clock?.key === turnKey)
+        state.turnLeft = { key: turnKey, ms: state.clock.endsAt - now };
+      if (w) {
+        const ms = w.kind === 'attack' || w.kind === 'duel' ? ANSWER_MS + GRACE_MS : CHOICE_MS;
+        state.clock = { key, endsAt: now + ms };
+      } else if (state.settings.turnSeconds === 0) {
+        const waiting = !actor.bot && this.othersHere(actor.id);
+        state.clock = waiting ? { key, endsAt: now + IDLE_TURN_MS } : null;
+      } else {
+        const kept = state.turnLeft?.key === key ? Math.max(state.turnLeft.ms, 5_000) : null;
+        state.clock = { key, endsAt: now + (kept ?? state.settings.turnSeconds * 1000) };
+      }
+    }
+
+    if (!this.covered(actor, now)) state.botAt = null;
+    else state.botAt ??= now + this.botPause(game);
+    return changed;
+  }
+
+  /** Computer players take 1 to 4 seconds to answer a shot, whether or not they can stop it. */
+  private botPause(game: GameState): number {
+    const kind = game.pending?.kind;
+    if (kind === 'attack' || kind === 'duel' || kind === 'dying')
+      return 1_000 + this.random() * 3_000;
+    return 1_100 + this.random() * 900;
+  }
+
+  /** When `tick` is next needed. */
+  nextWake(): number {
+    const { state } = this;
+    const times = [state.activeAt + EXPIRE_MS];
+    if (state.clock) times.push(state.clock.endsAt);
+    if (state.botAt !== null) times.push(state.botAt);
+    const actor = this.actor();
+    if (actor && state.botAt === null && actor.awaySince !== null)
+      times.push(actor.awaySince + COVER_AFTER_MS);
+    for (const w of state.watchers)
+      if (w.awaySince !== null) times.push(w.awaySince + COVER_AFTER_MS);
+    const host = this.seated(state.hostId);
+    if (host && host.awaySince !== null && this.nextHost())
+      times.push(host.awaySince + HOST_AWAY_MS);
+    return Math.min(...times);
+  }
+
+  expired(now: number): boolean {
+    return now >= this.state.activeAt + EXPIRE_MS;
+  }
+
+  /** Lets time pass. Returns whether anything changed. */
+  tick(now: number): boolean {
+    const { state } = this;
+    const changed = this.schedule(now);
+    const { game } = state;
+    const seat = game && actingSeat(game);
+    if (!game || seat === null) return changed;
+
+    if (state.botAt !== null && now >= state.botAt) {
+      this.countMissed(game);
+      const action = chooseBotAction(viewFor(game, seat), this.random);
+      if (action && this.act(seat, action, now).ok) return true;
+      // A computer player must never hold up a match, so fall back to the plain timeout move.
+      return this.timeout(game, now);
+    }
+    if (state.clock && now >= state.clock.endsAt) return this.timeout(game, now);
+    return changed;
+  }
+
+  /**
+   * Counts a turn that passes without a move from its own player, once. Answers to a shot never
+   * count, or everyone could tell who let one through. Nobody loses a seat when no other person is
+   * here to wait for them.
+   */
+  private countMissed(game: GameState): void {
+    const { state } = this;
+    const { key } = this.turnKey(game);
+    const m = this.actor();
+    if (!m || m.bot || m.left || game.pending || !this.othersHere(m.id)) return;
+    if (state.movedIn === key || state.missedIn === key) return;
+    state.missedIn = key;
+    m.missed++;
+    if (m.missed < MISSED_LIMIT) {
+      this.note('missed a turn.', m);
+      return;
+    }
+    // The computer finishes the hand, so the match stays fair for everyone else.
+    m.left = true;
+    this.note(`missed ${String(MISSED_LIMIT)} turns and was removed.`, m);
+  }
+
+  private timeout(game: GameState, now: number): boolean {
+    this.countMissed(game);
+    const late = timeoutAction(game, this.random);
+    return late !== null && this.act(late.seat, late.action, now).ok;
+  }
+
+  // What each person sees
+
+  /** Everything `id` may know. `after` is the last event they already have. */
+  snapshotFor(id: string, now: number, after = 0): Snapshot {
+    const { state } = this;
+    const { game } = state;
+    const own = this.seated(id) ? state.seats.findIndex((s) => s.id === id) : -1;
+    const seat = own < 0 ? null : own;
+    // The long limit behind a timer that is off is not on show.
+    const quiet = state.settings.turnSeconds === 0 && state.clock?.key.startsWith('turn');
+    const clock: Clock | null =
+      !state.clock || quiet
+        ? null
+        : {
+            key: state.clock.key,
+            leftMs: Math.max(
+              0,
+              Math.round(state.clock.endsAt - now) -
+                (state.clock.key.startsWith('wait') ? GRACE_MS : 0),
+            ),
+          };
+    const shown = game !== null && (seat !== null || this.playing || state.audience.includes(id));
+    const events: LoggedEvent[] = shown
+      ? state.log
+          .filter((l) => l.seq > after)
+          .map((l) => ({ ...l, event: eventFor(l.event, seat) }))
+      : [];
+    return {
+      type: 'room.snapshot',
+      room: {
+        code: state.code,
+        hostId: state.hostId,
+        you: id,
+        settings: state.settings,
+        members: state.members.map((m) => ({
+          id: m.id,
+          name: m.name,
+          photo: m.photo,
+          bot: m.bot,
+          ready: m.ready,
+          connected: m.bot || (m.awaySince === null && !m.left),
+          covered: !m.bot && this.covered(m, now),
+          missed: m.missed,
+        })),
+        watchers: state.watchers.map(({ id, name, photo }) => ({ id, name, photo })),
+        chat: state.chat,
+        match: state.match,
+      },
+      game: shown ? { view: viewFor(game, seat), seats: state.seats } : null,
+      clock,
+      events,
+    };
+  }
+
+  get lastEvent(): number {
+    return this.state.log.at(-1)?.seq ?? 0;
+  }
+}

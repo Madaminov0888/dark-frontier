@@ -1,0 +1,97 @@
+import { z } from 'zod';
+
+/** What each role, character and card does. Names and text belong to a content pack. */
+export const roleSchema = z.enum(['sheriff', 'deputy', 'outlaw', 'renegade']);
+export type Role = z.infer<typeof roleSchema>;
+
+export const characterEffectSchema = z.enum([
+  'draw_on_damage',
+  'reveal_second_draw',
+  'swap_shot_and_dodge',
+  'steal_from_attacker',
+  'draw_from_player',
+  'built_in_barrel',
+  'choose_two_of_three',
+  'double_fate',
+  'built_in_mustang',
+  'draw_from_discard',
+  'built_in_scope',
+  'discard_two_to_heal',
+  'double_dodge_needed',
+  'draw_when_empty',
+  'inherit_cards',
+  'unlimited_shots',
+]);
+export type CharacterEffect = z.infer<typeof characterEffectSchema>;
+
+export const cardEffectSchema = z.enum([
+  'shot',
+  'dodge',
+  'heal',
+  'steal_near',
+  'force_discard',
+  'duel',
+  'draw_two',
+  'draw_three',
+  'shared_draft',
+  'mass_shot_discard',
+  'mass_shot',
+  'mass_heal',
+  'barrel',
+  'mustang',
+  'scope',
+  'jail',
+  'dynamite',
+  'weapon_rapid',
+  'weapon_2',
+  'weapon_3',
+  'weapon_4',
+  'weapon_5',
+]);
+export type CardEffect = z.infer<typeof cardEffectSchema>;
+
+export const suitSchema = z.enum(['S', 'H', 'D', 'C']);
+export type Suit = z.infer<typeof suitSchema>;
+/** 2 to 14, where 11 to 14 are jack, queen, king and ace. */
+export const rankSchema = z.int().min(2).max(14);
+
+export const cardSchema = z.strictObject({
+  id: z.int().nonnegative(),
+  effect: cardEffectSchema,
+  suit: suitSchema,
+  rank: rankSchema,
+});
+export type Card = z.infer<typeof cardSchema>;
+
+/** The part of a content pack the rules need. */
+export interface GameRules {
+  readonly contentId: string;
+  readonly contentVersion: string;
+  readonly minPlayers: number;
+  readonly maxPlayers: number;
+  readonly characters: readonly { effect: CharacterEffect; health: number }[];
+  readonly deck: readonly Omit<Card, 'id'>[];
+}
+
+const WEAPON_RANGE: Partial<Record<CardEffect, number>> = {
+  weapon_rapid: 1,
+  weapon_2: 2,
+  weapon_3: 3,
+  weapon_4: 4,
+  weapon_5: 5,
+};
+export const weaponRange = (effect: CardEffect): number | undefined => WEAPON_RANGE[effect];
+
+const GEAR: ReadonlySet<CardEffect> = new Set([
+  'barrel',
+  'mustang',
+  'scope',
+  'jail',
+  'dynamite',
+  'weapon_rapid',
+  'weapon_2',
+  'weapon_3',
+  'weapon_4',
+  'weapon_5',
+]);
+export const isGear = (effect: CardEffect): boolean => GEAR.has(effect);

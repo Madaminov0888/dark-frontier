@@ -1,0 +1,54 @@
+import type { GameView } from '@dark-frontier/game-domain';
+import type { Spot } from '../../game-renderer/table-scene';
+
+/** Where the others sit, by how many there are, clockwise from the viewer's left. */
+const SPOTS: Record<number, Spot[]> = {
+  3: [
+    [0.13, 0.62],
+    [0.5, 0.235],
+    [0.87, 0.62],
+  ],
+  4: [
+    [0.13, 0.72],
+    [0.2, 0.23],
+    [0.8, 0.23],
+    [0.87, 0.72],
+  ],
+  5: [
+    [0.13, 0.76],
+    [0.13, 0.31],
+    [0.5, 0.235],
+    [0.87, 0.31],
+    [0.87, 0.76],
+  ],
+  6: [
+    [0.12, 0.8],
+    [0.12, 0.42],
+    [0.36, 0.2],
+    [0.68, 0.2],
+    [0.88, 0.42],
+    [0.88, 0.8],
+  ],
+};
+const OFF_TABLE: Spot = [0.5, 1.05];
+const ACROSS: Spot = [0.5, 0.235];
+
+/** The place of a seat on the viewer's own table. The viewer sits just below its edge. */
+/** The seat at the bottom edge: the viewer's own, or the first one for a watcher. */
+export const baseSeat = (view: Pick<GameView, 'you'>): number => view.you ?? 0;
+
+export function spotOf(seat: number, you: number, players: number): Spot {
+  if (seat === you) return OFF_TABLE;
+  return SPOTS[players - 1]?.[((seat - you + players) % players) - 1] ?? ACROSS;
+}
+
+/** Seats in turn order, starting after the viewer. */
+export const othersFrom = (you: number, players: number): number[] =>
+  Array.from({ length: players - 1 }, (_, i) => (you + 1 + i) % players);
+
+/** Gear hangs on the side of the seat that has room. */
+export function gearSide([x, y]: Spot, players: number): string {
+  const full = players === 7;
+  const left = x > 0.5 !== (full && y < 0.25);
+  return `${left ? 'l' : ''} ${full && y === 0.42 ? 'lo' : ''}`;
+}

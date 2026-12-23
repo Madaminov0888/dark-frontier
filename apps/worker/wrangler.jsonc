@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dark-frontier",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "../mini-app/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }] },
+  "exports": { "GameRoom": { "type": "durable-object", "storage": "sqlite" } },
+  // Variables only. Secrets never go in this file, see docs/DEPLOYMENT.md.
+  "vars": { "ENVIRONMENT": "local", "BOT_USERNAME": "bangerGame_bot" },
+  "env": {
+    "staging": {
+      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }] },
+      "vars": { "ENVIRONMENT": "staging", "BOT_USERNAME": "bangerGame_bot" },
+    },
+    "production": {
+      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }] },
+      "vars": { "ENVIRONMENT": "production", "BOT_USERNAME": "bangerGame_bot" },
+    },
+  },
+}

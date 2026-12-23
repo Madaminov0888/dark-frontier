@@ -1,0 +1,13 @@
+dist
+dist-practice
+.wrangler
+worker-configuration.d.ts
+pnpm-lock.yaml
+playwright-report
+test-results
+# Owner-supplied document. Not reformatted, so it stays comparable with the original.
+docs/PROJECT_SPEC.md
+# Drop-in copies from the design threads, kept identical to the originals.
+apps/mini-app/src/design/*.js
+apps/mini-app/src/design/prototype.css
+apps/mini-app/src/design/tokens.css

@@ -1,0 +1,73 @@
+"""Copies approved art into the app, sized for phones, and writes the asset manifest.
+
+usage: python3 scripts/sync-art.py PROTOTYPE_SITE STYLE_SAMPLE_ASSETS
+
+Needs Pillow. Run it again whenever a picture changes.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+OUT = Path(__file__).parent.parent / "apps/mini-app/public"
+
+# Card effect -> picture name in the prototype. The other cards are named after their effect.
+CARDS = {
+    "shot": "gunshot", "dodge": "cover", "heal": "bandage-classic", "steal_near": "snatch",
+    "draw_two": "supply", "mass_heal": "campfire-classic", "weapon_4": "rifle", "weapon_2": "revolver",
+    "mustang": "mare", "scope": "spyglass", "barrel": "coffin-classic", "mass_shot_discard": "mass_shot_discard-classic",
+}
+CARDS |= {effect: effect for effect in (
+    "force_discard", "duel", "draw_three", "shared_draft", "mass_shot",
+    "jail", "dynamite", "weapon_rapid", "weapon_3", "weapon_5",
+)}
+CHARACTERS = {
+    "draw_on_damage": "jonah", "reveal_second_draw": "drifter", "swap_shot_and_dodge": "widow",
+    "steal_from_attacker": "silas", "draw_from_player": "fingers", "built_in_barrel": "undertaker",
+    "choose_two_of_three": "solomon", "double_fate": "abel", "built_in_mustang": "dust",
+    "draw_from_discard": "joss", "built_in_scope": "iris", "discard_two_to_heal": "wren",
+    "double_dodge_needed": "gideon", "draw_when_empty": "magpie", "inherit_cards": "amos",
+    "unlimited_shots": "wick",
+}
+SCENES = {"town": "menu", "saloon": "lobby", "table": "game", "dusk": "results", "pack-canyon": "role"}
+# The part of an 800x1000 portrait that holds the hat and face.
+FACE = (100, 40, 700, 670)
+
+
+def main() -> None:
+    site, portraits = Path(sys.argv[1]) / "assets", Path(sys.argv[2])
+    (OUT / "assets").mkdir(parents=True, exist_ok=True)
+    assets: dict[str, dict[str, object]] = {}
+
+    def save(key: str, image: Image.Image, category: str, use: str, quality: int = 80) -> None:
+        path = f"assets/{key}.webp"
+        image.save(OUT / path, quality=quality, method=5)
+        assets[key] = {
+            "path": path, "category": category, "width": image.width, "height": image.height,
+            "format": "webp", "transparent": image.mode == "RGBA", "use": use,
+            "source": "Original, drawn in code for this project",
+        }
+
+    for name, use in SCENES.items():
+        save(name, Image.open(site / f"{name}.webp").convert("RGB"), "background", use)
+    save("card-frame", Image.open(site / "card-frame.webp").convert("RGBA"), "frame", "cards", 85)
+    for effect, name in CARDS.items():
+        image = Image.open(site / f"card-{name}.webp").convert("RGB")
+        image.thumbnail((480, 480))
+        save(f"card-{effect}", image, "card", "cards")
+    for effect, name in CHARACTERS.items():
+        found = portraits / f"portrait-{name}.webp"
+        if not found.exists():
+            found = site / f"who-{name}.webp"
+        image = Image.open(found).convert("RGB").resize((800, 1000))
+        save(f"who-{effect}", image.resize((560, 700), Image.LANCZOS), "portrait", "character card")
+        save(f"face-{effect}", image.crop(FACE).resize((240, 252), Image.LANCZOS), "portrait", "seats")
+
+    text = json.dumps({"version": 1, "assets": assets}, indent=2)
+    (OUT / "assets-manifest.json").write_text(text + "\n")
+
+
+if __name__ == "__main__":
+    main()
