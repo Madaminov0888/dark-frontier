@@ -311,11 +311,11 @@ function content({
     );
 
   if (view.phase === 'discard') {
-    const over = view.hand.length - me.hp;
+    const over = view.hand.length - view.handLimit;
     if (!card)
       return (
         <p>
-          You can keep {me.hp}. Discard {over} more.
+          You can keep {view.handLimit}. Discard {over} more.
         </p>
       );
     return (

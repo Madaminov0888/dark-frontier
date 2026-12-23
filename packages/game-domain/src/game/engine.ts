@@ -128,7 +128,10 @@ export function createGame(
     nextPendingId: 1,
     result: null,
   };
-  for (const p of players) p.hand = state.deck.splice(-(p.hp + (duel && p.seat !== first ? 1 : 0)));
+  for (const p of players) {
+    const dealt = Math.min(p.hp, mode.handCap(p.role));
+    p.hand = state.deck.splice(-(dealt + (duel && p.seat !== first ? 1 : 0)));
+  }
   const run = new Run(state, random);
   run.emit({ type: 'started' });
   run.startTurn(first);

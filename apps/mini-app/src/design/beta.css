@@ -493,3 +493,11 @@
   flex-wrap: wrap;
   justify-content: center;
 }
+/* So much health takes smaller marks, or it pushes the name and role aside. */
+#mine .pips:has(i:nth-child(9)) {
+  gap: 2px;
+}
+.wide #mine .pips:has(i:nth-child(9)) i {
+  width: calc(var(--u) * 9);
+  height: calc(var(--u) * 18);
+}

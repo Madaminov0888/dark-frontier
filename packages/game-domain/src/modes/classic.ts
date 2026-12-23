@@ -38,6 +38,7 @@ export const classic: Mode = {
   openRoles: (count) => count === DUEL_PLAYERS || count === TRIO,
   starter: (players) => players.find((p) => p.role === 'deputy'),
   extraDraw: () => 0,
+  handCap: () => Infinity,
   freeShots: () => false,
   payout(s, fallen, killer) {
     if (!killer) return NOTHING;

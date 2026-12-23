@@ -39,7 +39,8 @@ export const isImmune = (s: GameState, p: PlayerState, card: number | null): boo
   card !== null && has(s, p, 'ignore_diamonds') && suitOf(s, card) === 'D';
 
 export function handLimit(s: GameState, p: PlayerState): number {
-  return has(s, p, 'hold_ten') ? Math.max(10, p.hp) : p.hp;
+  const limit = Math.min(p.hp, modeOf(s).handCap(p.role));
+  return has(s, p, 'hold_ten') ? Math.max(10, limit) : limit;
 }
 
 export function reachOf(s: GameState, p: PlayerState): number {

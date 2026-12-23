@@ -149,3 +149,22 @@ the class `wide` on the page and sets `--u`, one unit of a 1440 by 860 drawing. 
 measured in that unit, so it looks the same on a small laptop and a large screen. Its styles are in
 `design/wide.css`, and the phone's styles are untouched. The two layouts share every component and all
 game code. Only places, sizes and pictures differ, and changing the window's size in a match is safe.
+
+## 22. Our own game modes (2026-12-23)
+
+The owner asked for new modes and left the choice to us. A mode is one object in
+`packages/game-domain/src/modes`: table sizes, roles, extra health and cards, rewards, and who has won.
+The engine asks it at a few fixed moments and has no rules about single modes, so every mode works with
+every expansion. The room stores the mode in its settings and the match keeps it from the start.
+
+- Blood Feud: two open gangs in alternating seats. A gang that loses someone draws cards.
+- Last One Standing: no roles. After round 5, a turn that begins without having hurt anyone since the
+  last one costs 1 health, so nobody wins by hiding and every match ends.
+- Most Wanted: one player with more health and cards against everyone else.
+- Restless Dead: the classic game, but players who are out take a short turn as a ghost.
+
+The numbers come from matches between computer players, a few hundred for each table size, until both
+sides won about equally often. People play differently, so expect to change them. They are at the top of
+each mode's file. The Legend holds at most 8 cards, because more do not fit in a hand on a phone.
+
+The covers are put together from approved pictures by `scripts/mode-covers.py`.
