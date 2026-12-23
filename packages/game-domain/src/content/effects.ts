@@ -51,6 +51,15 @@ export const characterEffectSchema = z.enum([
   'hold_ten',
   'strong_heal',
   'copy_character',
+  // The Valley of Shadows
+  'clubs_shoot',
+  'sure_shot',
+  'shot_hits_all',
+  'shoot_for_cards',
+  'shoot_takers',
+  'sip_along',
+  'dodge_tricks',
+  'draw_bare',
   // Two characters of our own.
   'draw_when_stopped',
   'draw_for_fallen',
@@ -103,6 +112,22 @@ export const cardEffectSchema = z.enum([
   'pony_express',
   'sombrero',
   'ten_gallon_hat',
+  // The Valley of Shadows
+  'aim',
+  'backfire',
+  'bandidos',
+  'bounty',
+  'escape',
+  'fanning',
+  'ghost',
+  'last_call',
+  'lemat',
+  'poker',
+  'rattlesnake',
+  'saved',
+  'shotgun',
+  'tomahawk',
+  'tornado',
 ]);
 export type CardEffect = z.infer<typeof cardEffectSchema>;
 
@@ -140,6 +165,8 @@ const WEAPON_RANGE: Partial<Record<CardEffect, number>> = {
   weapon_3: 3,
   weapon_4: 4,
   weapon_5: 5,
+  lemat: 1,
+  shotgun: 1,
 };
 export const weaponRange = (effect: CardEffect): number | undefined => WEAPON_RANGE[effect];
 
@@ -174,6 +201,11 @@ const GEAR: ReadonlySet<CardEffect> = new Set([
   'weapon_5',
   'binoculars',
   'hideout',
+  'bounty',
+  'ghost',
+  'lemat',
+  'rattlesnake',
+  'shotgun',
   ...DELAYED,
 ]);
 /** A match for exactly this many people is a duel, whatever mode or expansions it uses. */
@@ -187,6 +219,9 @@ const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
   'heal_when_out',
   'draw_when_out',
   'strong_heal',
+  'fanning',
+  'ghost',
+  'sip_along',
 ]);
 export const fitsDuel = (effect: CardEffect | CharacterEffect): boolean =>
   !NOT_IN_DUELS.has(effect);
@@ -196,6 +231,7 @@ export const isGear = (effect: CardEffect): boolean => GEAR.has(effect);
 /** How far cards other than the plain shot can shoot. `reach` stands for the weapon's own range. */
 const SHOOTS: Partial<Record<CardEffect, number | 'reach'>> = {
   punch: 1,
+  tomahawk: 2,
   knife: 1,
   derringer: 1,
   pepperbox: 'reach',
@@ -207,6 +243,7 @@ export const shotRange = (effect: CardEffect): number | 'reach' | undefined => S
 const STOPS: ReadonlySet<CardEffect> = new Set([
   'dodge',
   'dodge_draw',
+  'backfire',
   'bible',
   'iron_plate',
   'sombrero',
@@ -221,9 +258,14 @@ const EXTRA_COST: ReadonlySet<CardEffect> = new Set([
   'springfield',
   'tequila',
   'whisky',
+  'aim',
 ]);
 /** Cards that are only played by discarding another hand card with them. */
 export const extraCost = (effect: CardEffect): number => (EXTRA_COST.has(effect) ? 1 : 0);
+
+/** Gear that is put in front of somebody else. */
+export const isPlaced = (effect: CardEffect): boolean =>
+  effect === 'jail' || effect === 'bounty' || effect === 'rattlesnake' || effect === 'ghost';
 
 /** Cards that also draw one for their user. */
 export const drawsOne = (effect: CardEffect): boolean =>

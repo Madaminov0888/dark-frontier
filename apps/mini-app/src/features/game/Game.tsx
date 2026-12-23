@@ -137,6 +137,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const mySeat = w?.kind === 'choose' && w.target === view.you ? w : null;
   const myStrip = w?.kind === 'strip' && w.target === view.you ? w : null;
   const mySwap = w?.kind === 'swap' && w.target === view.you;
+  const myToss = w?.kind === 'toss' && w.target === view.you;
   const haunting = w?.kind === 'haunt' ? w : null;
   const myHaunt = haunting !== null && view.haunt !== null;
   const myTurn = view.turn === view.you && !w && !view.result;
@@ -326,11 +327,16 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const tapCard = (id: number) => {
     window.Sound.fx('tap');
     if (asked && !trade) {
-      if (view.answers.includes(id)) act({ type: 'answer', pending: w.id, card: id });
+      if (view.saves.includes(id)) act({ type: 'save', pending: w.id, card: id, from: 'deck' });
+      else if (view.answers.includes(id)) act({ type: 'answer', pending: w.id, card: id });
       return;
     }
     if (trade) {
       setTrade(trade.includes(id) ? trade.filter((c) => c !== id) : [...trade, id].slice(-2));
+      return;
+    }
+    if (myToss) {
+      setPaid(paid.includes(id) ? paid.filter((c) => c !== id) : [...paid, id].slice(-w.count));
       return;
     }
     if (mySwap) {
@@ -338,7 +344,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       return;
     }
     if (plan && plan.cards > 0 && id !== selected) {
-      const from = power ? power.from : view.hand.map((c) => c.id);
+      const from = (power ?? move)?.from ?? [];
       if (from.includes(id))
         setPaid(
           paid.includes(id) ? paid.filter((c) => c !== id) : [...paid, id].slice(-plan.cards),
@@ -374,7 +380,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       ? 'watching'
       : myTurn
         ? view.phase
-        : asked || myPick || myCheck || myHaunt || mySeat || myStrip || mySwap
+        : asked || myPick || myCheck || myHaunt || mySeat || myStrip || mySwap || myToss
           ? 'your answer'
           : 'wait';
 
@@ -517,7 +523,13 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         <Hand
           cards={view.hand}
           selected={trade ?? (choosing ? [] : [...(card ? [card.id] : []), ...paid])}
-          answers={asked && !trade ? view.answers : null}
+          answers={
+            asked && !trade
+              ? [...view.answers, ...view.saves]
+              : view.saves.length > 0
+                ? view.saves
+                : null
+          }
           onCard={(id) => {
             if (!choosing) tapCard(id);
           }}
@@ -529,7 +541,17 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       <TimeBar
         seconds={state.endsAt !== null && !view.result ? left : null}
         totalMs={totalMs}
-        mine={asked || myPick || myCheck || myHaunt || !!mySeat || !!myStrip || mySwap || myTurn}
+        mine={
+          asked ||
+          myPick ||
+          myCheck ||
+          myHaunt ||
+          !!mySeat ||
+          !!myStrip ||
+          mySwap ||
+          myToss ||
+          myTurn
+        }
       />
       <ActBar
         view={view}
@@ -556,6 +578,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           setPutAway(null);
         }}
         swap={mySwap ? paid : null}
+        toss={myToss ? paid : null}
         trade={trade}
         onTrade={setTrade}
         onAction={act}

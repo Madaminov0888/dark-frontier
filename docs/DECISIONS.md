@@ -150,6 +150,25 @@ measured in that unit, so it looks the same on a small laptop and a large screen
 `design/wide.css`, and the phone's styles are untouched. The two layouts share every component and all
 game code. Only places, sizes and pictures differ, and changing the window's size in a match is safe.
 
+## 22. Our own game modes (2026-12-23)
+
+The owner asked for new modes and left the choice to us. A mode is one object in
+`packages/game-domain/src/modes`: table sizes, roles, extra health and cards, rewards, and who has won.
+The engine asks it at a few fixed moments and has no rules about single modes, so every mode works with
+every expansion. The room stores the mode in its settings and the match keeps it from the start.
+
+- Blood Feud: two open gangs in alternating seats. A gang that loses someone draws cards.
+- Last One Standing: no roles. After round 5, a turn that begins without having hurt anyone since the
+  last one costs 1 health, so nobody wins by hiding and every match ends.
+- Most Wanted: one player with more health and cards against everyone else.
+- Restless Dead: the classic game, but players who are out take a short turn as a ghost.
+
+The numbers come from matches between computer players, a few hundred for each table size, until both
+sides won about equally often. People play differently, so expect to change them. They are at the top of
+each mode's file. The Legend holds at most 8 cards, because more do not fit in a hand on a phone.
+
+The covers are put together from approved pictures by `scripts/mode-covers.py`.
+
 ## Duels for two (2026-12-23)
 
 The owner asked for a one on one duel with a friend, like the end of a full game, that works with the
@@ -165,6 +184,10 @@ mode whose `players` include 2, with any expansions.
 - Beer, Jail and the character who takes a fallen player's cards stay out, because they do nothing with
   2 players or work for only one side. The list is `NOT_IN_DUELS` in
   `packages/game-domain/src/content/effects.ts`.
+- Some event cards stay out as well (`NOT_IN_DUELS` in `packages/game-domain/src/content/events.ts`).
+  Most would do nothing. Blood Brothers can only help the enemy. Russian Roulette asks in turn order,
+  so whoever went first won only about 1 in 3 of the duels it appeared in. Without those two, whoever
+  goes first wins 49% to 55% with the event cards on, over 3,000 computer duels for each mix.
 - A duel starts when both people are ready. The room counts who won how many, and they take turns to
   go first.
 - Leaving, or missing 2 turns in a row, loses the duel. At a full table the computer finishes the hand

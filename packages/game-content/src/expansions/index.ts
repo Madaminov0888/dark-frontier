@@ -1,6 +1,7 @@
 import { lanternRegulars } from './lantern-regulars';
 import { dodgeCity } from './dodge-city';
 import { fistfulOfCards, highNoon } from './events';
+import { valleyOfShadows } from './valley-of-shadows';
 import type { Expansion } from './types';
 
 export type { Expansion } from './types';
@@ -10,5 +11,6 @@ export const expansions: readonly Expansion[] = [
   dodgeCity,
   highNoon,
   fistfulOfCards,
+  valleyOfShadows,
   lanternRegulars,
 ];

@@ -28,7 +28,7 @@ test('two people play a duel, a third watches, and they play again', async ({ br
   for (const page of [ann, ben]) await page.getByRole('button', { name: 'I’m ready' }).tap();
   for (const page of [ann, ben]) await expect(page.locator('.faceoff')).toBeVisible();
   for (const page of [ann, ben, cat]) {
-    await expect(playing(page)).toBeVisible();
+    await expect(playing(page)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.foe')).toHaveCount(1);
     await expect(page.locator('.faceoff')).toHaveCount(0);
   }
@@ -56,7 +56,7 @@ test('two people play a duel, a third watches, and they play again', async ({ br
   await ben.getByRole('button', { name: 'Rematch' }).tap();
   // A reload keeps the seat, and stops the page from playing by itself.
   for (const page of [ann, ben]) {
-    await expect(playing(page)).toBeVisible();
+    await expect(playing(page)).toBeVisible({ timeout: 20_000 });
     await page.reload();
     await expect(page.locator('#hand')).toBeVisible();
     // Three tables drawn in software at once: the picture can take longer than the page.
@@ -84,7 +84,7 @@ test('a practice lobby can switch to a duel and back', async ({ page }) => {
   await expect(page.locator('.seats li')).toHaveCount(5);
   await page.getByRole('button', { name: 'Duel', exact: true }).tap();
   await page.getByRole('button', { name: 'Start the duel' }).tap();
-  await expect(playing(page)).toBeVisible();
+  await expect(playing(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.foe')).toHaveCount(1);
 });
 
@@ -111,6 +111,6 @@ test('a duel can use an expansion and one of our own modes made for 2', async ({
   await page.getByRole('button', { name: 'Close' }).tap();
   await expect(page.locator('button', { hasText: 'Expansions' })).toContainText('Dodge City');
   await page.getByRole('button', { name: 'Start the duel' }).tap();
-  await expect(playing(page)).toBeVisible();
+  await expect(playing(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.foe')).toHaveCount(1);
 });

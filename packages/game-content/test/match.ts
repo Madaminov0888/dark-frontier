@@ -2,6 +2,7 @@ import {
   actingSeat,
   applyAction,
   chooseBotAction,
+  chooseBotRescue,
   createGame,
   eventFor,
   eventPowers,
@@ -123,7 +124,9 @@ function checkTargets(s: GameState, seat: number): void {
     )
       continue;
     const near = s.players
-      .filter((p) => p.alive && p.seat !== seat && walk(s, seat, p.seat) <= weapon(s, seat))
+      .filter(
+        (p) => p.alive && !p.ghost && p.seat !== seat && walk(s, seat, p.seat) <= weapon(s, seat),
+      )
       .filter((p) => !isDiamond(s, move.card) || !able(s, p.seat, 'ignore_diamonds'))
       .map((p) => p.seat);
     expect(move.targets).toEqual(near);
@@ -149,15 +152,25 @@ export function match(
     if (++steps > 4000) throw new Error('The match never ends');
     const view = viewFor(state, seat);
     const late = sleepy && random() < 0.3 ? timeoutAction(state, random)?.action : null;
-    const action = late ?? chooseBotAction(view, random);
+    let actor = seat;
+    let action = late ?? chooseBotAction(view, random);
+    if (action?.type === 'pass')
+      for (const { seat: other } of state.players) {
+        const rescue = chooseBotRescue(viewFor(state, other));
+        if (rescue) [actor, action] = [other, rescue];
+      }
     if (!action) throw new Error('Nobody can move');
     checkShot(state, seat, action);
     checkTargets(state, seat);
-    const step = applyAction(state, seat, gameActionSchema.parse(action), random);
+    const step = applyAction(state, actor, gameActionSchema.parse(action), random);
     state = step.state;
     check(state);
     for (const { type, ...event } of step.events) {
-      if ((type === 'played' || type === 'equipped') && 'card' in event && event.card)
+      if (
+        (type === 'played' || type === 'equipped' || type === 'saved') &&
+        'card' in event &&
+        event.card
+      )
         used.add(event.card.effect);
       if (type === 'event' && 'event' in event) used.add(event.event);
       if (type === 'ability' && 'ability' in event) used.add(event.ability);
@@ -189,8 +202,8 @@ export function playExpansions(mode: ModeId): void {
 
 /** Expects that every card, event and started ability came up in the matches so far. */
 export function expectAllSeen(): void {
-  // These two only answer a shot.
-  const answers: string[] = ['dodge', 'dodge_draw'];
+  // These only answer something.
+  const answers: string[] = ['dodge', 'dodge_draw', 'backfire', 'escape'];
   const unseen = expansions
     .flatMap((e) => [
       ...e.deck.map((card) => card.effect),

@@ -1,10 +1,14 @@
 import { z } from 'zod';
-import { characterEffectSchema } from '../content/effects';
+import { cardEffectSchema, characterEffectSchema } from '../content/effects';
 import { eventEffectSchema } from '../content/events';
 
 const card = z.int().nonnegative().max(999);
 const seat = z.int().nonnegative().max(7);
 const pending = z.int().nonnegative();
+
+/** What a player can start by a button: an ability, or something an event or gear allows. */
+export const powerIdSchema = z.union([characterEffectSchema, eventEffectSchema, cardEffectSchema]);
+export type PowerId = z.infer<typeof powerIdSchema>;
 
 /** Everything a player can ask for during a match. */
 export const gameActionSchema = z.discriminatedUnion('type', [
@@ -35,8 +39,7 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   /** An ability that the player starts by themselves. */
   z.strictObject({
     type: z.literal('ability'),
-    /** A character's ability, or something an event card allows. */
-    ability: z.union([characterEffectSchema, eventEffectSchema]),
+    ability: powerIdSchema,
     cards: z.array(card).max(2),
     target: seat.optional(),
     pick: card.optional(),
@@ -45,6 +48,15 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('guess'), red: z.boolean() }),
   /** Swap hand cards for as many new ones. */
   z.strictObject({ type: z.literal('swap'), pending, cards: z.array(card).max(60) }),
+  /** Throw away the hand cards that the game asks for. */
+  z.strictObject({ type: z.literal('toss'), pending, cards: z.array(card).max(2) }),
+  /** Keep somebody from losing 1 health, then take 2 cards from them or from the deck. */
+  z.strictObject({
+    type: z.literal('save'),
+    pending,
+    card,
+    from: z.enum(['deck', 'hand']),
+  }),
   z.strictObject({ type: z.literal('endTurn') }),
   z.strictObject({ type: z.literal('discard'), card }),
   z.strictObject({ type: z.literal('answer'), pending, card }),

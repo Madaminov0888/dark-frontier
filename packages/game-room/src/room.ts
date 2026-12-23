@@ -3,6 +3,7 @@ import {
   actingSeat,
   applyAction,
   chooseBotAction,
+  chooseBotRescue,
   concede,
   createGame,
   DUEL_PLAYERS,
@@ -454,6 +455,7 @@ export class Room {
   private act(seat: number, action: GameAction, now: number): Outcome {
     const { game } = this.state;
     if (!game) return no('illegal_action');
+    if (action.type === 'pass' && this.rescue(game, action.pending, now)) return OK;
     try {
       const step = applyAction(game, seat, action, this.random);
       this.advance(step.state, step.events, now);
@@ -462,6 +464,17 @@ export class Room {
       if (error instanceof RuleError) return no('illegal_action');
       throw error;
     }
+  }
+
+  /** Computer players may step in right before somebody takes a hit. */
+  private rescue(game: GameState, pending: number, now: number): boolean {
+    if (game.pending?.id !== pending) return false;
+    for (const [seat, { id }] of this.state.seats.entries()) {
+      const m = this.member(id);
+      const action = m && this.covered(m, now) ? chooseBotRescue(viewFor(game, seat)) : null;
+      if (action && this.act(seat, action, now).ok) return true;
+    }
+    return false;
   }
 
   private advance(game: GameState, events: GameEvent[], now: number): void {

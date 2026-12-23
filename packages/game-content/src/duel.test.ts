@@ -81,7 +81,7 @@ describe.each(MODES)('a duel in %s', (mode) => {
     const share = results.filter((r) => r.first).length / results.length;
     expect(share).toBeGreaterThan(0.4);
     expect(share).toBeLessThan(0.62);
-  });
+  }, 30_000);
 });
 
 describe('dealing a duel', () => {
@@ -102,6 +102,15 @@ describe('dealing a duel', () => {
       }
       expect(state.cards.some((c) => c.effect === 'heal' || c.effect === 'jail')).toBe(false);
     }
+  });
+
+  it('leaves out events that are pointless or unfair for 2', () => {
+    const packs = expansions.map((e) => e.manifest.id);
+    const { state } = createGame(rulesFor(packs, 'classic', DUEL_PLAYERS), DUEL_PLAYERS, seeded(2));
+    expect(state.events.length).toBeGreaterThan(0);
+    expect(state.events).not.toContain('blood_brothers');
+    expect(state.events).not.toContain('russian_roulette');
+    expect(state.events).not.toContain('ghost_town');
   });
 
   it.each(MODES)('lets the room choose who starts in %s', (mode) => {

@@ -503,8 +503,12 @@
 .sash-blue {
   --sash: var(--gear);
 }
-.foe:is(.sash-red, .sash-blue) > img {
-  border-bottom: 9px solid var(--sash);
+.foe:is(.sash-red, .sash-blue) .who > span:last-child {
+  padding: 0 7px;
+  background: var(--sash);
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow: 0 0 0 2px var(--ink);
 }
 .role:is(.sash-red, .sash-blue) svg {
   color: var(--sash);
@@ -530,6 +534,34 @@
 .foe .pips {
   flex-wrap: wrap;
   justify-content: center;
+}
+/* So much health takes smaller marks, or it pushes the name and role aside. */
+#mine .pips:has(i:nth-child(9)) {
+  gap: 2px;
+}
+.wide #mine .pips:has(i:nth-child(9)) i {
+  width: calc(var(--u) * 9);
+  height: calc(var(--u) * 18);
+}
+
+/* Gear beside a seat overlaps when the column would run out of room. The marks stay in sight. */
+.fg {
+  --room: 144px;
+  gap: 0;
+}
+.fg.low {
+  --room: 107px;
+}
+.fg u {
+  z-index: 1;
+}
+.fg i + i {
+  margin-top: min(4px, calc((var(--room) - 33px) / (var(--n) - 1) - 33px));
+}
+@media (max-height: 700px) {
+  .fg.low {
+    --room: 88px;
+  }
 }
 
 /* The event that counts now: a strip above the table on phones, a card on the table when it is wide */

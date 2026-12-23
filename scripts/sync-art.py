@@ -38,6 +38,8 @@ EXPANSION_CHARACTERS = {
     "heal_when_out": "ephraim", "draw_when_out": "cyrus", "gear_for_cards": "mateo",
     "draw_off_turn": "june", "draw_from_gear": "desmond", "draw_three_cards": "tam",
     "hold_ten": "barrow", "strong_heal": "otis", "copy_character": "sibyl",
+    "clubs_shoot": "rosa", "sure_shot": "clay", "shot_hits_all": "viktor", "shoot_for_cards": "ada",
+    "shoot_takers": "enoch", "sip_along": "milo", "dodge_tricks": "nathan", "draw_bare": "diego",
 }
 # Card effect -> the base card whose picture stands in until its own is drawn (cards/card-<effect>.webp).
 EXPANSION_CARDS = {
@@ -47,6 +49,10 @@ EXPANSION_CARDS = {
     "canteen": "heal", "conestoga": "draw_two", "derringer": "weapon_2", "howitzer": "mass_shot",
     "iron_plate": "dodge", "knife": "shot", "pepperbox": "weapon_2", "pony_express": "mustang",
     "sombrero": "dodge", "ten_gallon_hat": "dodge",
+    "aim": "shot", "backfire": "dodge", "bandidos": "mass_shot", "bounty": "jail", "escape": "dodge",
+    "fanning": "shot", "ghost": "jail", "last_call": "heal", "lemat": "weapon_2", "poker": "draw_two",
+    "rattlesnake": "dynamite", "saved": "dodge", "shotgun": "weapon_2", "tomahawk": "shot",
+    "tornado": "draw_two",
 }
 # Event cards. Their keys start with `event-`, because one shares its name with a playing card.
 EVENTS = (
@@ -60,6 +66,8 @@ SCENES = {"town": "menu", "saloon": "lobby", "table": "game", "dusk": "results",
 COVERS = {
     "dodge-city": "pack-base",
 }
+# Other expansions show one of their cards.
+CARD_COVERS = {"valley-of-shadows": "ghost"}
 # Expansions of events show their last event.
 EVENT_COVERS = {"high-noon": "high_noon", "fistful-of-cards": "fistful_of_cards"}
 # The part of an 800x1000 portrait that holds the hat and face.
@@ -109,6 +117,9 @@ def main() -> None:
         save(f"event-{event}", image, "event", "table")
     for namespace, event in EVENT_COVERS.items():
         assets[f"pack-{namespace}"] = {**assets[f"event-{event}"], "category": "cover", "use": "lobby"}
+    for namespace, card in CARD_COVERS.items():
+        assets[f"pack-{namespace}"] = {**assets[f"card-{card}"], "category": "cover", "use": "lobby"}
+        del assets[f"pack-{namespace}"]["expansion"]
     for effect, name in (CHARACTERS | EXPANSION_CHARACTERS).items():
         found = portraits / f"portrait-{name}.webp"
         if not found.exists():

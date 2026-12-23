@@ -43,9 +43,17 @@ function drawFrom(view: GameView, me: PlayerView, random: Random): GameAction {
   if (offers.includes('hard_liquor') && (me.hp <= 1 || (me.hp <= 2 && view.hand.length >= 3)))
     return { type: 'ability', ability: 'hard_liquor', cards: [] };
   if (offers.includes('blood_brothers') && me.hp >= 3) {
-    const friend = view.players.find((p) => p.hp <= 1 && p.alive && isFriend(me, p));
+    const power = view.powers.find((p) => p.ability === 'blood_brothers');
+    const friend = view.players.find(
+      (p) => p.hp <= 1 && power?.targets?.includes(p.seat) && isFriend(me, p),
+    );
     if (friend)
       return { type: 'ability', ability: 'blood_brothers', cards: [], target: friend.seat };
+  }
+  if (offers.includes('shoot_for_cards') && random() < 0.35) {
+    const power = view.powers.find((p) => p.ability === 'shoot_for_cards');
+    const foe = enemies(view, me, random).find((p) => power?.targets?.includes(p.seat));
+    if (foe) return { type: 'ability', ability: 'shoot_for_cards', cards: [], target: foe.seat };
   }
   if (view.event === 'peyote') return { type: 'guess', red: random() < 0.5 };
   if (can(me, 'draw_from_gear')) {
@@ -124,7 +132,7 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     const worn = me.gear.includes(card);
     const type = worn ? 'use' : 'play';
     const spareCard = [...view.hand]
-      .filter((c) => c !== card)
+      .filter((c) => move.from.includes(c.id))
       .sort((x, y) => keepValue(x, me) - keepValue(y, me))[0];
     const pay = move.cost > 0 && spareCard ? { cost: spareCard.id } : {};
     // Paying with a good card is rarely worth it.
@@ -165,6 +173,32 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       case 'weapon_rapid':
         play(reach === 1 && shots > 1 && !hasRapid(me) ? 15 : 0);
         break;
+      case 'shotgun':
+      case 'lemat':
+        play(reach === 1 && !me.gear.some((c) => weaponRange(c.effect)) ? 14 : 0);
+        break;
+      case 'last_call':
+        play(me.hp <= 2 || view.hand.length > me.hp ? 14 : 4);
+        break;
+      case 'aim':
+      case 'fanning':
+        at(target, 11);
+        break;
+      case 'bandidos':
+      case 'poker':
+      case 'tornado':
+        play(friends.length * 2 >= others.length ? 0 : 9);
+        break;
+      case 'bounty':
+      case 'rattlesnake':
+        at(target, 10);
+        break;
+      case 'ghost': {
+        // Somebody on the same side, as far as the open roles tell.
+        const friend = view.players.find((p) => move.targets?.includes(p.seat) && isFriend(me, p));
+        at(friend, 10);
+        break;
+      }
       case 'weapon_2':
       case 'weapon_3':
       case 'weapon_4':
@@ -240,6 +274,11 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     };
     if (ability === 'bleed_to_draw') use(me.hp >= 4 && view.hand.length < 3 ? 5 : 0);
     if (ability === 'gear_for_cards') use(10);
+    if (ability === 'shot_hits_all' && friends.length * 2 < others.length) use(11);
+    if (ability === 'clubs_shoot' || (ability === 'lemat' && view.hand.length > 2)) {
+      const foe = foes.find((p) => targets?.includes(p.seat));
+      if (foe) use(ability === 'lemat' ? 6 : 9, foe.seat);
+    }
     if (ability === 'sniper' && shots > 2) {
       const foe = foes.find((p) => targets?.includes(p.seat));
       if (foe) use(12, foe.seat);
@@ -268,7 +307,22 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
 function keepValue({ effect }: Card, me: PlayerView): number {
   if (me.gear.some((c) => c.effect === effect)) return 0;
   if (stopsShot(effect)) return 4;
-  return effect === 'heal' ? 5 : effect === 'shot' ? 2 : 3;
+  if (effect === 'saved' || effect === 'escape') return 4;
+  return effect === 'heal' || effect === 'last_call' ? 5 : effect === 'shot' ? 2 : 3;
+}
+
+/**
+ * Whether to keep somebody from losing health. Asked of players the game is not waiting for, right
+ * before the one it waits for lets something happen.
+ */
+export function chooseBotRescue(view: GameView): GameAction | null {
+  const { pending: w, you, saves } = view;
+  const [card] = saves;
+  if (!w || you === null || card === undefined) return null;
+  const me = must(view.players[you]);
+  const target = must(view.players[w.target]);
+  if (target.hp > w.damage || (target !== me && !isFriend(me, target))) return null;
+  return { type: 'save', pending: w.id, card, from: 'deck' };
 }
 
 const hasRapid = (p: PlayerView) => p.gear.some((c) => c.effect === 'weapon_rapid');
@@ -279,6 +333,21 @@ function respond(view: GameView, random: Random): GameAction {
   if (w.kind === 'check') return { type: 'check', pending: w.id };
   if (w.kind === 'haunt') return haunt(view, random);
   const me = must(view.players[must(view.you)]);
+  if (w.kind === 'toss') {
+    const [escape] = view.answers;
+    if (escape !== undefined) return { type: 'answer', pending: w.id, card: escape };
+    const dull = [...view.hand].sort((x, y) => keepValue(x, me) - keepValue(y, me));
+    const price = dull.slice(0, w.count).reduce((sum, c) => sum + keepValue(c, me), 0);
+    const keeps =
+      w.by === 'sip_along' ? me.hp > 2 && price > 3 : w.by === 'bandidos' && me.hp > 2 && price > 6;
+    return keeps
+      ? { type: 'pass', pending: w.id }
+      : { type: 'toss', pending: w.id, cards: dull.slice(0, w.count).map((c) => c.id) };
+  }
+  if (w.kind === 'choose' && w.by === 'fanning') {
+    const foe = enemies(view, me, random).find((p) => w.seats.includes(p.seat));
+    return { type: 'choose', pending: w.id, seat: foe?.seat ?? must(w.seats[0]) };
+  }
   if (w.kind === 'choose') {
     const seats = w.seats.filter((seat) => view.players[seat]?.character !== 'copy_character');
     const pool = seats.length ? seats : w.seats;
@@ -325,8 +394,10 @@ function respond(view: GameView, random: Random): GameAction {
     .filter((c) => !heals.includes(c))
     .sort((x, y) => Number(stopsShot(y.effect)) - Number(stopsShot(x.effect)));
   const enough = stops.length >= w.needed;
-  const willing = me.hp <= 2 || w.kind === 'roulette' || random() < 0.85;
+  const willing = me.hp <= w.damage + 1 || w.kind === 'roulette' || random() < 0.85;
   if (stops[0] && enough && willing) return { type: 'answer', pending: w.id, card: stops[0].id };
+  const rescue = chooseBotRescue(view);
+  if (rescue) return rescue;
   if (me.hp <= 1 && heals[0]) return { type: 'answer', pending: w.id, card: heals[0].id };
   const [a, b] = view.hand;
   if (me.hp <= 1 && view.canMend && a && b) return { type: 'mend', cards: [a.id, b.id] };

@@ -191,6 +191,13 @@ describe('Most Wanted', () => {
     expect(legend?.maxHp).toBeGreaterThanOrEqual(11);
   });
 
+  it('never deals or leaves the Legend more than 8 cards', () => {
+    const { state } = createGame(rulesFor([], 'most_wanted'), 7, Math.random);
+    const legend = state.players.find((p) => p.role === 'legend');
+    expect(legend?.hand).toHaveLength(8);
+    expect(viewFor(state, legend?.seat ?? 0).handLimit).toBe(8);
+  });
+
   it('lets the Legend shoot again and again, but nobody else', () => {
     const s = deal('most_wanted', 4, { 0: ['shot', 'shot'], 1: ['shot', 'shot'] }, at0);
     const once = pass(play(s, 0, 'shot', 1));

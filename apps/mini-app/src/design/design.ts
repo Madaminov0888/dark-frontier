@@ -29,6 +29,11 @@ const GEAR_NOTE: Partial<Record<CardEffect, { mark: string; note: string }>> = {
   conestoga: { mark: '↙', note: 'Take a card' },
   can_can: { mark: '×', note: 'Discard a card' },
   howitzer: { mark: '•••', note: 'Shoots everyone' },
+  bounty: { mark: '$', note: 'Hits on you pay a card' },
+  rattlesnake: { mark: '♠', note: 'May cost 1 health a turn' },
+  ghost: { mark: '~', note: 'Keeps a ghost here' },
+  lemat: { mark: '1', note: 'Range 1, any card shoots' },
+  shotgun: { mark: '1', note: 'Range 1, hits cost a card' },
   weapon_rapid: { mark: '1+', note: 'Range 1, no shot limit' },
 };
 /** The tiny tag on a gear card at the table. */

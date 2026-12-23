@@ -41,6 +41,8 @@ export interface Mode {
   openRoles(count: number): boolean;
   /** Cards on top of the two that everybody draws in a turn. */
   extraDraw(role: Role, count: number): number;
+  /** The most cards a player starts with and keeps, however healthy they are. */
+  handCap(role: Role): number;
   freeShots(role: Role): boolean;
   payout(s: GameState, fallen: PlayerState, killer: PlayerState | null): Payout;
   /** Goes first when nobody holds the leader's role. */

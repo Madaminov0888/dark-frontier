@@ -9,6 +9,7 @@ import type {
   ViewEvent,
 } from '@dark-frontier/game-domain';
 import type { MemberView } from '@dark-frontier/shared-contracts';
+import type { PowerId } from '@dark-frontier/game-domain';
 import { pipText } from '../../design/design';
 
 export type NameOf = (seat: number) => string;
@@ -17,13 +18,13 @@ export const cardName = (effect: CardEffect) => library.cards[effect].name;
 export const abilityName = (ability: CharacterEffect) => library.characters[ability].name;
 export const eventName = (event: EventEffect) => library.events[event].name;
 /** The name and words of something a player can start: an ability, or what an event allows. */
-export const powerWords = (ability: CharacterEffect | EventEffect) =>
-  ability in library.events
-    ? library.events[ability as EventEffect]
-    : library.characters[ability as CharacterEffect];
+export const powerWords = (ability: PowerId): { name: string; text: string } =>
+  library.events[ability as EventEffect] ??
+  library.characters[ability as CharacterEffect] ??
+  library.cards[ability as CardEffect];
 /** What the top card is turned over for. */
 export const testName = (test: NonNullable<NonNullable<GameView['pending']>['test']>) =>
-  test === 'vendetta' ? eventName(test) : cardName(test);
+  powerWords(test).name;
 /** Whether a player has an ability now. */
 export const can = (p: PlayerView | null | undefined, ability: CharacterEffect): boolean =>
   p?.abilities.includes(ability) ?? false;
@@ -104,6 +105,8 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         barrel: event.good ? 'The shot is stopped.' : 'It stops nothing.',
         jail: event.good ? 'Free to go.' : 'Still locked up.',
         dynamite: event.good ? 'The fuse burns on.' : 'It blows!',
+        rattlesnake: event.good ? 'It does not bite.' : 'It bites!',
+        sure_shot: event.good ? 'The shot can be stopped.' : 'Nothing can stop this shot.',
         vendetta: event.good ? 'Another turn!' : 'The turn is over.',
       }[event.test];
       return `${whose(event.seat)} fate: ${flips}. ${end}`;
@@ -169,6 +172,12 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
       return event.ghost
         ? `${does(event.seat, 'come', 'comes')} back as a ghost for one turn.`
         : `${does(event.seat, 'climb', 'climbs')} out of the grave.`;
+    case 'faded':
+      return `${does(event.seat, 'fade', 'fades')} away.`;
+    case 'saved':
+      return stop(
+        `${does(event.seat, 'play', 'plays')} ${cardName(event.card.effect)}${event.target === event.seat ? '' : ` for ${them(event.target)}`}`,
+      );
     case 'night':
       return `${does(event.seat, 'hurt', 'hurt')} nobody, and the night bites.`;
     case 'haunted':

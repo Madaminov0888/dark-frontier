@@ -46,6 +46,7 @@ export const modeTexts: Record<ModeId, ModeText> = {
     rules: [
       'One player, drawn by lot, is the Legend. Everyone else rides in the Posse.',
       `The Legend has extra health, draws extra cards, plays any number of ${cards.shot.name} cards and can’t be put in ${cards.jail.name}. The bigger the Posse, the stronger the Legend.`,
+      'However healthy, the Legend starts with 8 cards at most, and keeps no more than 8.',
       'The Legend draws 2 cards for each rider they take out.',
       'The Posse wins together when the Legend falls. The Legend wins alone.',
     ],

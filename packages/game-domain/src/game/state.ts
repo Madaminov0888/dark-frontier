@@ -1,6 +1,7 @@
 import type { Card, CharacterEffect, Role } from '../content/effects';
 import type { EventEffect } from '../content/events';
 import type { ModeId } from '../modes/mode';
+import type { PowerId } from './actions';
 import type { PackId } from '../content/packs';
 
 export type Phase = 'draw' | 'play' | 'discard';
@@ -11,7 +12,37 @@ export type AttackKind =
   /** A shot at a gear card instead of its owner. */
   | 'ricochet'
   /** Shots from nowhere, one for each hand card. */
-  | 'barrage';
+  | 'barrage'
+  /** A card that takes or removes a card. */
+  | 'trick';
+
+/** What an attack is like, besides whom it hits. */
+export interface Force {
+  /** Health it costs, if not 1. */
+  damage?: number;
+  /** Nothing stops it. */
+  sure?: boolean;
+  /** A real shot card, or a card played as one. */
+  bang?: boolean;
+  /** The card a trick is after. */
+  pick?: number | 'hand';
+}
+
+/** Why players throw cards away one after the other. */
+export type TossReason = 'bandidos' | 'poker' | 'tornado' | 'shotgun' | 'sip_along';
+export interface Toss {
+  why: TossReason;
+  source: number;
+  queue: number[];
+  card: number | null;
+  /** What was thrown in so far, if somebody may take from it. */
+  cards: number[];
+}
+
+/** What still has to happen once nobody has to answer anything. */
+export type Task =
+  | { do: 'shoot'; source: number; target: number; card: number | null; bang?: boolean }
+  | ({ do: 'toss' } & Toss);
 
 export interface PlayerState {
   seat: number;
@@ -37,15 +68,25 @@ export interface PlayerState {
   haunted: boolean;
   /** Out of the game, but back for this one turn. Cannot lose or gain health. */
   ghost: boolean;
+  /** A ghost for as long as a card in front of them says so. */
+  bound: boolean;
 }
 
 /** What a turn goes through before its player draws, in this order. */
-export const TURN_STEPS = ['reveal', 'event', 'borrow', 'night', 'dynamite', 'jail'] as const;
+export const TURN_STEPS = [
+  'reveal',
+  'event',
+  'borrow',
+  'night',
+  'dynamite',
+  'jail',
+  'rattlesnake',
+] as const;
 export type TurnStep = (typeof TURN_STEPS)[number];
 
 /** Something the game waits for before the turn goes on. `id` changes with every new wait. */
 export type Pending =
-  | {
+  | (Force & {
       kind: 'attack';
       id: number;
       attack: AttackKind;
@@ -57,15 +98,17 @@ export type Pending =
       card: number | null;
       /** The gear card that is shot at, if it is not the player. */
       gear?: number;
-    }
+    })
   /** Everybody in turn throws away a dodge. The first who does not loses 2 health. */
   | { kind: 'roulette'; id: number; target: number }
   /** The target may swap hand cards for new ones. */
   | { kind: 'swap'; id: number; target: number }
-  | { kind: 'duel'; id: number; source: number; target: number; other: number }
+  | { kind: 'duel'; id: number; source: number; target: number; other: number; card: number }
+  /** The target throws away hand cards, or takes what comes instead. */
+  | ({ kind: 'toss'; id: number; target: number; count: number } & Toss)
   | { kind: 'draft'; id: number; target: number; cards: number[]; queue: number[] }
-  /** The target chooses whose ability to borrow. */
-  | { kind: 'choose'; id: number; target: number; seats: number[] }
+  /** The target chooses whose ability to borrow, or whom the second shot of a card hits. */
+  | { kind: 'choose'; id: number; target: number; seats: number[]; why: 'borrow' | 'fanning' }
   /** The target chooses what `victim` discards. */
   | {
       kind: 'strip';
@@ -76,12 +119,24 @@ export type Pending =
       card: number | null;
     }
   | { kind: 'keep'; id: number; target: number; cards: number[] }
-  | { kind: 'dying'; id: number; target: number; lost: number; next: TurnStep | null }
+  | {
+      kind: 'dying';
+      id: number;
+      target: number;
+      lost: number;
+      next: TurnStep | null;
+      source: number | null;
+    }
   /** A player who is out may help or hurt one living player before `next` takes their turn. */
   | { kind: 'haunt'; id: number; target: number; queue: number[]; next: number }
   /** The target turns over the top card of the deck to see what their gear does. */
-  | { kind: 'check'; id: number; target: number; test: 'dynamite' | 'jail' | 'vendetta' }
   | {
+      kind: 'check';
+      id: number;
+      target: number;
+      test: 'dynamite' | 'jail' | 'rattlesnake' | 'vendetta';
+    }
+  | (Force & {
       kind: 'check';
       id: number;
       target: number;
@@ -94,7 +149,7 @@ export type Pending =
       gear?: number;
       /** Barrel checks still open against this attack, with this one. */
       tries: number;
-    };
+    });
 
 export const sides = [
   'law',
@@ -129,7 +184,7 @@ export interface GameState {
   phase: Phase;
   shotsThisTurn: number;
   /** How often each ability with a limit was used this turn. */
-  used: Partial<Record<CharacterEffect | EventEffect, number>>;
+  used: Partial<Record<PowerId, number>>;
   /** Event cards still to come, the next one first, and the one that counts now. */
   events: EventEffect[];
   event: EventEffect | null;
@@ -144,6 +199,10 @@ export interface GameState {
   /** A drawn card that has to be played this turn if it can be. */
   mustPlay: number | null;
   pending: Pending | null;
+  /** What comes after it. */
+  later: Task[];
+  /** Seats that were shot at instead of drawing cards this turn. */
+  marked: number[];
   nextPendingId: number;
   result: GameResult | null;
 }

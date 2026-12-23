@@ -523,6 +523,171 @@
       "source": "Original, drawn in code for this project",
       "expansion": true
     },
+    "card-aim": {
+      "path": "assets/card-aim.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-backfire": {
+      "path": "assets/card-backfire.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-bandidos": {
+      "path": "assets/card-bandidos.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-bounty": {
+      "path": "assets/card-bounty.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-escape": {
+      "path": "assets/card-escape.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-fanning": {
+      "path": "assets/card-fanning.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-ghost": {
+      "path": "assets/card-ghost.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-last_call": {
+      "path": "assets/card-last_call.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-lemat": {
+      "path": "assets/card-lemat.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-poker": {
+      "path": "assets/card-poker.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-rattlesnake": {
+      "path": "assets/card-rattlesnake.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-saved": {
+      "path": "assets/card-saved.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-shotgun": {
+      "path": "assets/card-shotgun.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-tomahawk": {
+      "path": "assets/card-tomahawk.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-tornado": {
+      "path": "assets/card-tornado.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
     "pack-dodge-city": {
       "path": "assets/pack-dodge-city.webp",
       "category": "cover",
@@ -825,6 +990,16 @@
     },
     "pack-fistful-of-cards": {
       "path": "assets/event-fistful_of_cards.webp",
+      "category": "cover",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "pack-valley-of-shadows": {
+      "path": "assets/card-ghost.webp",
       "category": "cover",
       "width": 480,
       "height": 435,
@@ -1485,6 +1660,166 @@
     },
     "face-copy_character": {
       "path": "assets/face-copy_character.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-clubs_shoot": {
+      "path": "assets/who-clubs_shoot.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-clubs_shoot": {
+      "path": "assets/face-clubs_shoot.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-sure_shot": {
+      "path": "assets/who-sure_shot.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-sure_shot": {
+      "path": "assets/face-sure_shot.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-shot_hits_all": {
+      "path": "assets/who-shot_hits_all.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-shot_hits_all": {
+      "path": "assets/face-shot_hits_all.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-shoot_for_cards": {
+      "path": "assets/who-shoot_for_cards.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-shoot_for_cards": {
+      "path": "assets/face-shoot_for_cards.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-shoot_takers": {
+      "path": "assets/who-shoot_takers.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-shoot_takers": {
+      "path": "assets/face-shoot_takers.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-sip_along": {
+      "path": "assets/who-sip_along.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-sip_along": {
+      "path": "assets/face-sip_along.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-dodge_tricks": {
+      "path": "assets/who-dodge_tricks.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-dodge_tricks": {
+      "path": "assets/face-dodge_tricks.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-draw_bare": {
+      "path": "assets/who-draw_bare.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-draw_bare": {
+      "path": "assets/face-draw_bare.webp",
       "category": "portrait",
       "width": 240,
       "height": 252,

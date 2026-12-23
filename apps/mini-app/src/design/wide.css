@@ -507,7 +507,7 @@
 .wide .rig small {
   display: none;
 }
-/* More gear than fits in two rows: smaller pictures, with their names in a tooltip. */
+/* More gear than fits in one row: smaller pictures, with their names in a tooltip. */
 .wide .rig.many button {
   width: calc(var(--u) * 50);
 }
@@ -585,6 +585,10 @@
 .wide #act .btn {
   flex: 1;
   min-height: max(40px, calc(var(--u) * 58));
+}
+/* A ghost's choice shares one row with Skip. */
+.wide #act .seg.extra {
+  flex: 3;
 }
 
 /* The event lies on the table, to the right of the pile */

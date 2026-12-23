@@ -216,7 +216,12 @@ function Foe({
         </span>
       )}
       {seconds !== null && <i className="ct">{seconds}</i>}
-      <span className={`fg ${gearSide(spot, players, wide)}`}>
+      <span
+        className={`fg ${gearSide(spot, players, wide)}`}
+        ref={(node) => {
+          node?.style.setProperty('--n', String(p.gear.length));
+        }}
+      >
         {p.gear.map((c) => (
           <GearTag key={c.id} effect={c.effect} />
         ))}

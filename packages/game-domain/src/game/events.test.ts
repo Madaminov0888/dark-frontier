@@ -15,6 +15,7 @@ import {
   type Spec,
 } from '../../test/table';
 import type { EventEffect } from '../content/events';
+import type { GameAction } from './actions';
 import { distance, drawsPerTurn, moveFor, suitOf } from './rules';
 import { must, type GameState } from './state';
 import { timeoutAction, viewFor } from './view';
@@ -172,7 +173,12 @@ describe('A Fistful of Cards', () => {
   });
 
   it('Blood Brothers gives 1 health away, never the last', () => {
-    const give = { type: 'ability', ability: 'blood_brothers', cards: [], target: 1 } as const;
+    const give: GameAction = {
+      type: 'ability',
+      ability: 'blood_brothers',
+      cards: [],
+      target: 1,
+    };
     const open = { phase: 'draw' } as const;
     const s = during('blood_brothers', [{ hp: 3 }, { hp: 1 }, {}, {}], [], open);
     const { state } = act(s, 0, give);

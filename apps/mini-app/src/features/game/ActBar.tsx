@@ -1,5 +1,5 @@
 import { library } from '@dark-frontier/game-content';
-import type { Card, GameAction, GameView } from '@dark-frontier/game-domain';
+import type { Card, CardEffect, FateTest, GameAction, GameView } from '@dark-frontier/game-domain';
 import type { ReactNode } from 'react';
 import { Button } from '../../ui/ui';
 import { can, cardName, eventName, powerWords, testName, type NameOf } from './words';
@@ -20,11 +20,13 @@ const BLOCKED: Record<NonNullable<Move['blocked']>, string> = {
   last_health: 'You can’t give up your last health.',
   event: 'The event on the table does not allow it.',
 };
-const CHECKS: Record<'barrel' | 'jail' | 'dynamite' | 'vendetta', string> = {
+const CHECKS: Record<FateTest, string> = {
   barrel: 'A heart stops the shot.',
   jail: 'A heart sets you free. Anything else skips this turn.',
   dynamite: 'A spade from 2 to 9 costs 3 health.',
   vendetta: 'A heart gives another turn.',
+  rattlesnake: 'Spades cost 1 health.',
+  sure_shot: 'On spades nothing can stop the shot.',
 };
 const cards = (n: number) => (n === 1 ? '1 card' : `${String(n)} cards`);
 const sentence = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
@@ -58,6 +60,8 @@ export function ActBar(props: {
   onTrade: (trade: number[] | null) => void;
   /** Hand cards chosen to be swapped for new ones, or `null` outside that choice. */
   swap: number[] | null;
+  /** The same for cards that have to go. */
+  toss: number[] | null;
   onAction: (action: GameAction) => void;
   onResults: () => void;
 }) {
@@ -123,6 +127,7 @@ function content({
   onGo,
   onStrip,
   swap,
+  toss,
   onAction,
   onResults,
 }: Parameters<typeof ActBar>[0]): ReactNode {
@@ -169,6 +174,79 @@ function content({
       </>
     );
 
+  if (w && toss) {
+    const { title, text, skip } = tossWords(w, w.source === null ? '' : name(w.source));
+    const dodge = toss.length === 1 ? view.answers.find((id) => id === toss[0]) : undefined;
+    const effect = view.hand.find((c) => c.id === dodge)?.effect;
+    return (
+      <>
+        <p>
+          <b>{title}</b> {text}
+          {view.answers.length > 0 && !effect && ' One of your cards can get you out of it.'}
+        </p>
+        {skip && (
+          <Button
+            onClick={() => {
+              onAction({ type: 'pass', pending: w.id });
+            }}
+          >
+            {skip}
+          </Button>
+        )}
+        <Button
+          className="main"
+          disabled={toss.length !== w.count}
+          onClick={() => {
+            onAction({ type: 'toss', pending: w.id, cards: toss });
+          }}
+        >
+          {w.count > 1 ? `Discard ${String(w.count)}` : 'Discard'}
+        </Button>
+        {dodge !== undefined && effect && (
+          <div className="extra">
+            <Button
+              className="sm"
+              onClick={() => {
+                onAction({ type: 'answer', pending: w.id, card: dodge });
+              }}
+            >
+              Get out of it with {cardName(effect)}
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (w && !asked && view.saves.length > 0) {
+    const target = view.players[w.target];
+    const picked = card && view.saves.includes(card.id) ? card.id : null;
+    return (
+      <>
+        <p>
+          <b>{name(w.target)} may lose health.</b>{' '}
+          {picked === null
+            ? `Tap ${cardName('saved')} to keep them from it.`
+            : 'What do you take for it?'}
+        </p>
+        {picked !== null &&
+          (['deck', 'hand'] as const)
+            .filter((from) => from === 'deck' || (target?.handCount ?? 0) > 0)
+            .map((from) => (
+              <Button
+                key={from}
+                className="main"
+                onClick={() => {
+                  onAction({ type: 'save', pending: w.id, card: picked, from });
+                }}
+              >
+                {from === 'deck' ? 'Draw 2' : '2 of theirs'}
+              </Button>
+            ))}
+      </>
+    );
+  }
+
   if (w && asked) {
     const holds = [
       ...new Set(
@@ -191,8 +269,15 @@ function content({
                 ? 'A bullet for every card you hold.'
                 : w.gear !== null
                   ? `${who} shoots at your ${cardName(me?.gear.find((c) => c.id === w.gear)?.effect ?? 'shot')}.`
-                  : `${who} shoots at you.`;
+                  : w.attack === 'trick'
+                    ? `${who} plays ${cardName(w.by as CardEffect)} on you.`
+                    : `${who} shoots at you.`;
     const need = w.needed > 1 ? ` It takes ${String(w.needed)} to stop this.` : '';
+    const harm = w.sure
+      ? ' Nothing can stop it.'
+      : w.damage > 1
+        ? ` It costs ${String(w.damage)} health.`
+        : '';
     return (
       <>
         {seconds !== null && (
@@ -202,11 +287,16 @@ function content({
         )}
         <p>
           <b>
-            {me && me.hp <= (w.kind === 'roulette' ? 2 : 1) && w.kind !== 'dying' && w.gear === null
+            {me &&
+            me.hp <= (w.kind === 'roulette' ? 2 : w.damage) &&
+            w.kind !== 'dying' &&
+            w.attack !== 'trick' &&
+            w.gear === null
               ? 'This one would take you out.'
               : lead}
           </b>
-          {need}{' '}
+          {need}
+          {harm}{' '}
           {holds.length > 0
             ? `Tap ${holds.length > 3 ? 'a card that is lit' : holds.join(' or ')} to play it, or take the hit.`
             : 'Nothing to play, but the others can’t tell.'}
@@ -266,7 +356,10 @@ function content({
   if (w?.kind === 'choose' && w.target === view.you)
     return (
       <p>
-        <b>Tap a player.</b> You have their ability until your next turn.
+        <b>Tap a player.</b>{' '}
+        {w.by === 'fanning'
+          ? 'The second shot hits them.'
+          : 'You have their ability until your next turn.'}
       </p>
     );
   if (w?.kind === 'strip' && w.target === view.you)
@@ -355,7 +448,7 @@ function content({
           ? 'is out, but not gone. The ghost chooses somebody.'
           : w.kind === 'draft' || w.kind === 'keep'
             ? 'is choosing a card.'
-            : w.kind === 'choose' || w.kind === 'strip' || w.kind === 'swap'
+            : w.kind === 'choose' || w.kind === 'strip' || w.kind === 'swap' || w.kind === 'toss'
               ? 'is choosing.'
               : 'has 5 seconds to answer.'}
       </p>
@@ -496,7 +589,11 @@ function content({
               ` Your weapon reaches ${String(view.reach)}.`}
           </em>
         ) : move.cost > paid ? (
-          <em>Tap another card to discard with it.</em>
+          <em>
+            {card.effect === 'aim'
+              ? `Tap the ${cardName('shot')} to play it with.`
+              : 'Tap another card to discard with it.'}
+          </em>
         ) : move.targets?.includes(me.seat) ? (
           <Button
             className="main"
@@ -530,7 +627,7 @@ function content({
         {ordered
           ? `You have to play ${cardName(ordered.effect)} before your turn ends.`
           : me.ghost
-            ? 'You are back as a ghost for this turn. Nothing can hurt you.'
+            ? 'You are a ghost, so nothing can hurt you. Your hand goes when the turn ends.'
             : view.dark && !me.drewBlood
               ? 'It is night. Cost somebody health before your next turn, or lose 1 yourself.'
               : 'Tap a card to read it.'}
@@ -547,6 +644,36 @@ function content({
       <Powers view={view} onPower={onPower} />
     </>
   );
+}
+
+/** What to say to somebody who has to throw cards away, and the button for not doing it. */
+function tossWords(
+  { by, count }: NonNullable<GameView['pending']>,
+  who: string,
+): { title: string; text: string; skip?: string } {
+  switch (by) {
+    case 'bandidos':
+      return {
+        title: sentence(cardName(by)),
+        text: `Discard ${cards(count)}, or lose 1 health.`,
+        skip: 'Lose 1 health',
+      };
+    case 'poker':
+      return {
+        title: sentence(cardName(by)),
+        text: `Discard a card. ${who} may win it, but an ace spoils the game.`,
+      };
+    case 'tornado':
+      return { title: sentence(cardName(by)), text: 'Discard a card, then draw 2.' };
+    case 'sip_along':
+      return {
+        title: `${who} drinks.`,
+        text: 'Discard a card to regain 1 health too?',
+        skip: 'No',
+      };
+    default:
+      return { title: `The ${cardName('shotgun')} hit you.`, text: 'Discard a hand card.' };
+  }
 }
 
 /** Buttons for the abilities that can be used now. */

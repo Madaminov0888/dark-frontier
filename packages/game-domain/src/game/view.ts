@@ -1,9 +1,16 @@
 import { packIdSchema } from '../content/packs';
 import { z } from 'zod';
-import { cardSchema, characterEffectSchema, isDelayed, roleSchema } from '../content/effects';
+import {
+  cardEffectSchema,
+  cardSchema,
+  characterEffectSchema,
+  isDelayed,
+  roleSchema,
+} from '../content/effects';
 import { isDark, modeIds, modeOf } from '../modes';
 import { eventEffectSchema } from '../content/events';
-import type { GameAction } from './actions';
+import { powerIdSchema, type GameAction } from './actions';
+import { fateTests } from './events';
 import {
   abilitiesOf,
   answersFor,
@@ -22,8 +29,9 @@ import {
   moveFor,
   powersFor,
   reachOf,
+  savesFor,
 } from './rules';
-import { cardOf, must, playerAt, sides, type GameState, type Random } from './state';
+import { cardOf, must, playerAt, shuffle, sides, type GameState, type Random } from './state';
 
 const seat = z.int().nonnegative();
 const cardId = z.int().nonnegative();
@@ -80,13 +88,24 @@ export const pendingViewSchema = z.strictObject({
     'haunt',
     'choose',
     'strip',
+    'toss',
   ]),
-  attack: z.enum(['shot', 'mass_shot', 'mass_shot_discard', 'ricochet', 'barrage']).nullable(),
+  attack: z
+    .enum(['shot', 'mass_shot', 'mass_shot_discard', 'ricochet', 'barrage', 'trick'])
+    .nullable(),
   /** What the target checks, or `null` for any other wait. */
-  test: z.enum(['barrel', 'jail', 'dynamite', 'vendetta']).nullable(),
+  test: z.enum(fateTests).nullable(),
   source: seat.nullable(),
   target: seat,
   needed: z.int(),
+  /** Health it costs when nothing stops it. */
+  damage: z.int(),
+  /** Nothing can stop it. */
+  sure: z.boolean(),
+  /** The card that caused the wait, for tricks and for throwing cards away. */
+  by: z.union([cardEffectSchema, characterEffectSchema]).nullable(),
+  /** Hand cards that the target has to throw away. */
+  count: z.int(),
   /** Who loses the card that the target chooses. */
   victim: seat.nullable(),
   /** The gear card that is shot at, or `null` when it is the player. */
@@ -104,11 +123,13 @@ export const moveSchema = z.strictObject({
   blocked: z.enum(blockReasons).nullable(),
   range: z.int().nullable(),
   cost: z.int(),
+  /** Hand cards that can pay for it. */
+  from: z.array(cardId),
   loot: z.enum(['take', 'remove']).nullable(),
 });
 
 export const powerSchema = z.strictObject({
-  ability: z.union([characterEffectSchema, eventEffectSchema]),
+  ability: powerIdSchema,
   cards: z.int(),
   from: z.array(cardId),
   targets: z.array(seat).nullable(),
@@ -149,6 +170,8 @@ export const gameViewSchema = z.strictObject({
   handLimit: z.int(),
   /** Hand cards that answer what the game is waiting for from the viewer. */
   answers: z.array(cardId),
+  /** Hand cards that keep whoever is in danger from losing 1 health. */
+  saves: z.array(cardId),
   canMend: z.boolean(),
   /** Cards the viewer draws from the deck at the start of a turn, before any luck. */
   draws: z.int(),
@@ -225,6 +248,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
       me && s.turn === you && s.phase !== 'discard' && !w && !s.result ? powersFor(s, me) : [],
     handLimit: me ? handLimit(s, me) : 0,
     answers: me ? answersFor(s, me) : [],
+    saves: me ? savesFor(s, me) : [],
     draws: me ? drawsPerTurn(s, me) + extraDraw(s, me) : 0,
     canMend: me !== null && canMend(s, me),
     haunt: w?.kind === 'haunt' && w.target === you ? hauntable(s) : null,
@@ -236,9 +260,20 @@ export function viewFor(s: GameState, you: number | null): GameView {
       source:
         underFire?.attack === 'barrage'
           ? null
-          : (underFire?.source ?? (w.kind === 'duel' ? w.source : null)),
+          : (underFire?.source ?? (w.kind === 'duel' || w.kind === 'toss' ? w.source : null)),
       target: w.target,
       needed: underFire?.needed ?? 1,
+      damage: underFire?.damage ?? 1,
+      sure: underFire?.sure ?? false,
+      by:
+        w.kind === 'toss'
+          ? w.why
+          : underFire?.attack === 'trick' && underFire.card !== null
+            ? cardOf(s, underFire.card).effect
+            : w.kind === 'choose' && w.why === 'fanning'
+              ? w.why
+              : null,
+      count: w.kind === 'toss' ? w.count : 0,
       gear: w.kind === 'attack' ? (w.gear ?? null) : null,
       victim: w.kind === 'strip' ? w.victim : null,
       seats: w.kind === 'choose' ? w.seats : [],
@@ -320,12 +355,24 @@ export function timeoutAction(
       },
     };
   }
+  if (w.kind === 'toss') {
+    // Losing health or a chance is never decided for somebody. Cards are.
+    const cards = shuffle(p.hand, random).slice(0, w.count);
+    return {
+      seat,
+      action:
+        w.why === 'sip_along'
+          ? { type: 'pass', pending: w.id }
+          : { type: 'toss', pending: w.id, cards },
+    };
+  }
   if (w.kind === 'draft' || w.kind === 'keep')
     return { seat, action: { type: 'pick', pending: w.id, card: must(w.cards[0]) } };
 
   if (w.kind === 'haunt' || w.kind === 'swap')
     return { seat, action: { type: 'pass', pending: w.id } };
-  if (p.hp <= (w.kind === 'roulette' ? 2 : 1)) {
+  const risk = w.kind === 'roulette' ? 2 : w.kind === 'attack' ? (w.damage ?? 1) : 1;
+  if (p.hp <= risk && !(w.kind === 'attack' && w.attack === 'trick')) {
     const answers = answersFor(s, p);
     const heals = answers.filter((id) => healsHit(s, p, id));
     const stops = answers.filter((id) => !heals.includes(id));

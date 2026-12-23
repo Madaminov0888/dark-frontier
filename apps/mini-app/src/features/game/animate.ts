@@ -48,6 +48,7 @@ export function animate(
         });
         break;
       case 'played':
+      case 'saved':
       case 'answered':
         later(() => {
           scene.fly(event.card, spot(event.seat), 'pile');

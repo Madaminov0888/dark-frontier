@@ -99,7 +99,7 @@ export function Mine({
           <small>{p.role && (person || !secret) ? roleName(p.role) : 'Role'}</small>
         </button>
       )}
-      <ul className={`rig ${rows.length > 4 ? 'many' : ''}`}>
+      <ul className={`rig ${rows.length > (wide ? 2 : 4) ? 'many' : ''}`}>
         {rows.map((row) => (
           <li
             key={row.key}

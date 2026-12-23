@@ -1,4 +1,5 @@
 import { eventEffectSchema, type EventEffect } from '../content/events';
+import { powerIdSchema, type PowerId } from './actions';
 import { z } from 'zod';
 import {
   cardSchema,
@@ -9,6 +10,17 @@ import {
   type Role,
 } from '../content/effects';
 import { sides, type AttackKind, type Side } from './state';
+
+/** Everything that turns over the top card of the deck. */
+export const fateTests = [
+  'barrel',
+  'jail',
+  'dynamite',
+  'vendetta',
+  'rattlesnake',
+  'sure_shot',
+] as const;
+export type FateTest = (typeof fateTests)[number];
 
 /** What happened, in order. `private` marks cards that only `seat` (and `from`) may see. */
 export type GameEvent =
@@ -23,7 +35,7 @@ export type GameEvent =
   | {
       type: 'fate';
       seat: number;
-      test: 'barrel' | 'jail' | 'dynamite' | 'vendetta';
+      test: FateTest;
       cards: Card[];
       good: boolean;
     }
@@ -45,7 +57,7 @@ export type GameEvent =
   | { type: 'haunted'; seat: number; target: number; card: Card | null }
   | { type: 'borrowed'; seat: number; from: number; ability: CharacterEffect }
   /** A player used their ability, and discarded these cards for it. */
-  | { type: 'ability'; seat: number; ability: CharacterEffect | EventEffect; cards: Card[] }
+  | { type: 'ability'; seat: number; ability: PowerId; cards: Card[] }
   /** A new event card counts from now on. */
   | { type: 'event'; event: EventEffect }
   /** `good` tells whether the colour was right, and so whether the card is kept. */
@@ -55,11 +67,23 @@ export type GameEvent =
   | { type: 'swapped'; seat: number; cards: Card[] }
   /** Somebody who was out is back, for one turn or for good. */
   | { type: 'returned'; seat: number; ghost: boolean }
+  /** A ghost lost the card that kept them here. */
+  | { type: 'faded'; seat: number }
+  /** `seat` kept `target` from losing 1 health. */
+  | { type: 'saved'; seat: number; target: number; card: Card }
   | { type: 'reshuffled' }
   | { type: 'ended'; side: Side };
 
 const seat = z.int().nonnegative();
-const attack = z.enum(['shot', 'mass_shot', 'mass_shot_discard', 'ricochet', 'barrage', 'duel']);
+const attack = z.enum([
+  'shot',
+  'mass_shot',
+  'mass_shot_discard',
+  'ricochet',
+  'barrage',
+  'trick',
+  'duel',
+]);
 
 /** The same events as one player may see them. A `null` card is one they may not see. */
 export const viewEventSchema = z.discriminatedUnion('type', [
@@ -85,7 +109,7 @@ export const viewEventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('fate'),
     seat,
-    test: z.enum(['barrel', 'jail', 'dynamite', 'vendetta']),
+    test: z.enum(fateTests),
     cards: z.array(cardSchema),
     good: z.boolean(),
   }),
@@ -117,7 +141,7 @@ export const viewEventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('ability'),
     seat,
-    ability: z.union([characterEffectSchema, eventEffectSchema]),
+    ability: powerIdSchema,
     cards: z.array(cardSchema),
   }),
   z.strictObject({ type: z.literal('event'), event: eventEffectSchema }),
@@ -125,6 +149,8 @@ export const viewEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ordered'), seat, card: cardSchema }),
   z.strictObject({ type: z.literal('swapped'), seat, cards: z.array(cardSchema) }),
   z.strictObject({ type: z.literal('returned'), seat, ghost: z.boolean() }),
+  z.strictObject({ type: z.literal('faded'), seat }),
+  z.strictObject({ type: z.literal('saved'), seat, target: seat, card: cardSchema }),
   z.strictObject({ type: z.literal('reshuffled') }),
   z.strictObject({ type: z.literal('ended'), side: z.enum(sides) }),
 ]);
