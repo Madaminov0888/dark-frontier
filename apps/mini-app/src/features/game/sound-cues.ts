@@ -6,6 +6,8 @@ import type { GameView, ViewEvent } from '@dark-frontier/game-domain';
  */
 export function playSounds(events: ViewEvent[], view: GameView): void {
   const { Sound } = window;
+  // What comes of a check is heard once its card has turned over.
+  let wait = 0;
 
   for (const event of events) {
     switch (event.type) {
@@ -34,14 +36,15 @@ export function playSounds(events: ViewEvent[], view: GameView): void {
         Sound.fx(event.card.effect === 'dynamite' ? 'fuse' : 'gear', 0.2);
         break;
       case 'dynamitePassed':
-        Sound.fx('fuse');
+        Sound.fx('fuse', wait);
         break;
       case 'attacked':
         if (event.attack === 'duel') Sound.fx('duel');
         break;
       case 'fate':
-        if (event.test === 'barrel' && event.good) Sound.fx('miss', 0.3);
-        if (event.test === 'dynamite' && !event.good) Sound.fx('shot', 0.3);
+        Sound.fx('draw');
+        wait = 0.7;
+        if (event.test === 'barrel' && event.good) Sound.fx('miss', wait);
         break;
       case 'answered':
         if (event.safe) {
@@ -50,14 +53,14 @@ export function playSounds(events: ViewEvent[], view: GameView): void {
         }
         break;
       case 'hit':
-        Sound.fx('shot');
-        Sound.fx('hit', 0.12);
+        Sound.fx('shot', wait);
+        Sound.fx('hit', wait + 0.12);
         break;
       case 'healed':
         Sound.fx('heal', 0.2);
         break;
       case 'out':
-        Sound.fx('out', 0.3);
+        Sound.fx('out', wait + 0.3);
         break;
       case 'ended': {
         const winners = view.result?.winners ?? [];

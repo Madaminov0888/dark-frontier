@@ -31,7 +31,21 @@ export type Pending =
   | { kind: 'duel'; id: number; source: number; target: number; other: number }
   | { kind: 'draft'; id: number; target: number; cards: number[]; queue: number[] }
   | { kind: 'keep'; id: number; target: number; cards: number[] }
-  | { kind: 'dying'; id: number; target: number; lost: number };
+  | { kind: 'dying'; id: number; target: number; lost: number }
+  /** The target turns over the top card of the deck to see what their gear does. */
+  | { kind: 'check'; id: number; target: number; test: 'dynamite' | 'jail' }
+  | {
+      kind: 'check';
+      id: number;
+      target: number;
+      test: 'barrel';
+      attack: AttackKind;
+      source: number;
+      needed: number;
+      queue: number[];
+      /** Barrel checks still open against this attack, with this one. */
+      tries: number;
+    };
 
 export type Side = 'law' | 'outlaws' | 'renegade';
 export interface GameResult {

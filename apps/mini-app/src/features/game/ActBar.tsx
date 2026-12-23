@@ -14,6 +14,11 @@ const BLOCKED: Record<NonNullable<Move['blocked']>, string> = {
   response_only: 'Keep this for when you are shot.',
   duplicate: 'You already have one in play.',
 };
+const CHECKS: Record<'barrel' | 'jail' | 'dynamite', string> = {
+  barrel: 'A heart stops the shot.',
+  jail: 'A heart sets you free. Anything else skips this turn.',
+  dynamite: 'A spade from 2 to 9 costs 3 health.',
+};
 const sentence = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
 
 /** One line of help and the buttons that fit the moment. */
@@ -23,6 +28,7 @@ export function ActBar(props: {
   seconds: number | null;
   asked: boolean;
   myPick: boolean;
+  myCheck: boolean;
   myTurn: boolean;
   /** Why this person only watches, or `null` for a player. */
   watching: string | null;
@@ -82,6 +88,7 @@ function content({
   seconds,
   asked,
   myPick,
+  myCheck,
   myTurn,
   watching,
   card,
@@ -96,6 +103,10 @@ function content({
       <b>{sentence(cardName(card.effect))}</b> {basePack.cards[card.effect].text}
     </>
   );
+
+  const aiming =
+    card?.effect === 'shot' ||
+    (card?.effect === 'dodge' && me?.character === 'swap_shot_and_dodge');
 
   if (view.result)
     return (
@@ -149,6 +160,25 @@ function content({
     );
   }
 
+  if (w?.test && myCheck)
+    return (
+      <>
+        {seconds !== null && (
+          <i className="ct big" aria-hidden="true">
+            {seconds}
+          </i>
+        )}
+        <p>
+          <b>
+            {w.source === null
+              ? `${sentence(cardName(w.test))} Tap the deck to check.`
+              : `${name(w.source)} shoots at you. Tap the deck to check.`}
+          </b>{' '}
+          {CHECKS[w.test]}
+        </p>
+      </>
+    );
+
   if (w && myPick)
     return (
       <>
@@ -179,6 +209,15 @@ function content({
   if (!me?.alive)
     return <p>You are out. You can watch until the end, or leave from the menu above.</p>;
   if (!myTurn && card) return <p>{about}</p>;
+  if (w?.test)
+    return (
+      <p>
+        <b>
+          {name(w.target)} checks {sentence(cardName(w.test))}
+        </b>{' '}
+        {w.test === 'jail' ? 'A heart opens it.' : CHECKS[w.test]}
+      </p>
+    );
   if (w)
     return (
       <p>
@@ -251,9 +290,16 @@ function content({
       <>
         <p>{about}</p>
         {move.blocked ? (
-          <em>{BLOCKED[move.blocked]}</em>
+          <em>
+            {BLOCKED[move.blocked]}
+            {move.blocked === 'no_target' &&
+              aiming &&
+              ` Your weapon reaches ${String(view.reach)}.`}
+          </em>
         ) : move.targets ? (
-          <em>Tap a player who is lit up</em>
+          <em>
+            Tap a player who is lit up{aiming && `. Your weapon reaches ${String(view.reach)}`}
+          </em>
         ) : (
           <Button
             className="main"

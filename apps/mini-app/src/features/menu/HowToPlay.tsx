@@ -33,7 +33,8 @@ export function HowToPlay({ onBack }: { onBack: () => void }) {
         <h2 className="sub">Distance</h2>
         <p>
           The arrows show turn order. The number on an arrow is your distance to that player. It
-          turns orange when your weapon reaches them.
+          turns orange when your weapon reaches them. A {cards.mustang.name} works one way: you are
+          harder to reach, and you still shoot at your normal distance.
         </p>
         <h2 className="sub">When you are shot</h2>
         <p>
@@ -42,7 +43,8 @@ export function HowToPlay({ onBack }: { onBack: () => void }) {
         </p>
         <h2 className="sub">Testing fate</h2>
         <p>
-          Some cards turn over the top card of the deck. Its suit and number decide what happens.
+          {cards.barrel.name}, {cards.jail.name} and {cards.dynamite.name} need a check. Tap the
+          deck when it says Check. The suit and number of the top card decide what happens.
         </p>
       </div>
     </section>

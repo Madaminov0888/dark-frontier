@@ -19,6 +19,10 @@ function autoplay(): void {
       if (!click('#act .btn.main')) click('.spread button');
       return;
     }
+    if (document.querySelector('#deckb.beat')) {
+      click('#deckb');
+      return;
+    }
     // The turn clock is part of the line, so it is left out here.
     const status = (document.querySelector('#status')?.textContent ?? '').replace(/\d+ s$/, '');
     if (status !== turn) tried = 0;

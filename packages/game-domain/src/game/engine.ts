@@ -17,6 +17,7 @@ import {
   seatsAfter,
   type AttackKind,
   type GameState,
+  type Pending,
   type PlayerState,
   type Random,
   type Side,
@@ -105,6 +106,7 @@ export function applyAction(
 }
 
 type Fate = Extract<GameEvent, { type: 'fate' }>['test'];
+type BarrelCheck = Extract<Pending, { test: 'barrel' }>;
 
 /** One transition. Methods change `s`, which is a private copy until `finish`. */
 class Run {
@@ -201,29 +203,60 @@ class Run {
     if (p.role === 'sheriff') s.round++;
     this.emit({ type: 'turn', seat });
 
-    if (hasGear(s, p, 'dynamite')) {
-      const safe = this.testFate(p, 'dynamite', (c) => !(c.suit === 'S' && c.rank <= 9));
-      const card = this.dropGear(p, 'dynamite');
-      if (safe) {
-        const to = must(seatsAfter(s, seat)[0]);
-        playerAt(s, to).gear.push(card.id);
-        this.emit({ type: 'dynamitePassed', from: seat, to, card });
-      } else {
-        s.discard.push(card.id);
-        p.hp -= 3;
-        this.emit({ type: 'hit', seat, source: null, amount: 3 });
-        if (p.hp <= 0) {
-          s.pending = { kind: 'dying', id: s.nextPendingId++, target: seat, lost: 3 };
-          return;
-        }
-        this.afterHit(p, 3, null);
-      }
-    }
-    this.leaveJail(p);
+    if (hasGear(s, p, 'dynamite'))
+      s.pending = { kind: 'check', id: s.nextPendingId++, target: seat, test: 'dynamite' };
+    else this.faceJail(p);
   }
 
-  private leaveJail(p: PlayerState): void {
-    if (!hasGear(this.s, p, 'jail')) return;
+  /** After the dynamite, if there was any. */
+  private faceJail(p: PlayerState): void {
+    const { s } = this;
+    if (hasGear(s, p, 'jail'))
+      s.pending = { kind: 'check', id: s.nextPendingId++, target: p.seat, test: 'jail' };
+  }
+
+  /** The player taps the deck. What was waiting for the card goes on. */
+  private check(p: PlayerState): void {
+    const { s } = this;
+    const w = s.pending;
+    if (w?.kind !== 'check') throw new RuleError('cannot_answer');
+    s.pending = null;
+    switch (w.test) {
+      case 'dynamite':
+        this.checkDynamite(p);
+        return;
+      case 'jail':
+        this.checkJail(p);
+        return;
+      case 'barrel': {
+        const stopped = this.testFate(p, 'barrel', (c) => c.suit === 'H');
+        this.face({ ...w, needed: w.needed - Number(stopped), tries: w.tries - 1 });
+      }
+    }
+  }
+
+  private checkDynamite(p: PlayerState): void {
+    const { s } = this;
+    const safe = this.testFate(p, 'dynamite', (c) => !(c.suit === 'S' && c.rank <= 9));
+    const card = this.dropGear(p, 'dynamite');
+    if (safe) {
+      const to = must(seatsAfter(s, p.seat)[0]);
+      playerAt(s, to).gear.push(card.id);
+      this.emit({ type: 'dynamitePassed', from: p.seat, to, card });
+    } else {
+      s.discard.push(card.id);
+      p.hp -= 3;
+      this.emit({ type: 'hit', seat: p.seat, source: null, amount: 3 });
+      if (p.hp <= 0) {
+        s.pending = { kind: 'dying', id: s.nextPendingId++, target: p.seat, lost: 3 };
+        return;
+      }
+      this.afterHit(p, 3, null);
+    }
+    this.faceJail(p);
+  }
+
+  private checkJail(p: PlayerState): void {
     const free = this.testFate(p, 'jail', (c) => c.suit === 'H');
     this.s.discard.push(this.dropGear(p, 'jail').id);
     if (free) return;
@@ -321,7 +354,7 @@ class Run {
 
   // Waiting for other players
 
-  /** Moves an attack to its next target. Barrels are tried before the player has to answer. */
+  /** Moves an attack to its next target. */
   private nextTarget(attack: AttackKind, source: number, queue: number[]): void {
     const { s } = this;
     s.pending = null;
@@ -332,25 +365,31 @@ class Run {
       const p = playerAt(s, target);
       if (!p.alive) continue;
       this.emit({ type: 'attacked', source, target, attack });
-      let needed =
-        attack === 'shot' && playerAt(s, source).character === 'double_dodge_needed' ? 2 : 1;
-      if (attack !== 'mass_shot_discard') {
-        const heart = (c: Card) => c.suit === 'H';
-        if (p.character === 'built_in_barrel' && this.testFate(p, 'barrel', heart)) needed--;
-        if (needed > 0 && hasGear(s, p, 'barrel') && this.testFate(p, 'barrel', heart)) needed--;
-      }
-      if (needed <= 0) continue;
-      s.pending = {
-        kind: 'attack',
-        id: s.nextPendingId++,
+      const twice = attack === 'shot' && playerAt(s, source).character === 'double_dodge_needed';
+      const barrels = Number(p.character === 'built_in_barrel') + Number(hasGear(s, p, 'barrel'));
+      this.face({
         attack,
         source,
         target,
-        needed,
+        needed: twice ? 2 : 1,
         queue: rest,
-      };
+        tries: attack === 'mass_shot_discard' ? 0 : barrels,
+      });
       return;
     }
+  }
+
+  /** Barrels are checked before the player has to answer. */
+  private face(a: Omit<BarrelCheck, 'kind' | 'id' | 'test'>): void {
+    const { s } = this;
+    const { attack, source, target, needed, queue, tries } = a;
+    if (needed <= 0) {
+      this.nextTarget(attack, source, queue);
+      return;
+    }
+    const wait = { id: s.nextPendingId++, attack, source, target, needed, queue };
+    s.pending =
+      tries > 0 ? { kind: 'check', test: 'barrel', ...wait, tries } : { kind: 'attack', ...wait };
   }
 
   private nextDraft(cards: number[], queue: number[]): void {
@@ -399,10 +438,12 @@ class Run {
         return;
       case 'answer':
       case 'pass':
+      case 'check':
       case 'pick': {
         const w = s.pending;
         if (w?.id !== action.pending || w.target !== seat) throw new RuleError('out_of_date');
         if (action.type === 'pick') this.pick(p, action.card);
+        else if (action.type === 'check') this.check(p);
         else this.answer(p, action.type === 'answer' ? action.card : null);
         return;
       }
@@ -624,7 +665,8 @@ class Run {
   private answer(p: PlayerState, id: number | null): void {
     const { s } = this;
     const w = s.pending;
-    if (!w || w.kind === 'draft' || w.kind === 'keep') throw new RuleError('cannot_answer');
+    if (!w || w.kind === 'draft' || w.kind === 'keep' || w.kind === 'check')
+      throw new RuleError('cannot_answer');
     if (id !== null && !answersFor(s, p).includes(id)) throw new RuleError('cannot_answer');
     const heals = id !== null && this.card(id).effect === 'heal';
 
@@ -674,7 +716,7 @@ class Run {
     }
     s.pending = null;
     this.afterHit(p, lost, null);
-    this.leaveJail(p);
+    this.faceJail(p);
   }
 
   private mend(p: PlayerState, [a, b]: [number, number]): void {

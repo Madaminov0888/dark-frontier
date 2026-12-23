@@ -1,7 +1,15 @@
 import { z } from 'zod';
 import { cardSchema, characterEffectSchema, roleSchema } from '../content/effects';
 import type { GameAction } from './actions';
-import { answersFor, canMend, distance, moveFor, reachOf } from './rules';
+import {
+  answersFor,
+  canMend,
+  distance,
+  distanceEffects,
+  distanceParts,
+  moveFor,
+  reachOf,
+} from './rules';
 import { cardOf, must, playerAt, type GameState, type Random } from './state';
 
 const seat = z.int().nonnegative();
@@ -19,7 +27,18 @@ export const playerViewSchema = z.strictObject({
   role: roleSchema.nullable(),
   /** From the viewer, or `null` for a watcher and when either of them is out. */
   distance: z.int().nullable(),
+  /** How that distance comes about. */
+  parts: z
+    .strictObject({
+      seats: z.int(),
+      further: z.array(z.enum(distanceEffects)),
+      closer: z.array(z.enum(distanceEffects)),
+    })
+    .nullable(),
   inReach: z.boolean(),
+  /** The way back, which gear can make longer or shorter, and whether their weapon reaches. */
+  back: z.int().nullable(),
+  reachesYou: z.boolean(),
   sheriffAttacks: z.int(),
   shotsFired: z.int(),
 });
@@ -27,8 +46,10 @@ export type PlayerView = z.infer<typeof playerViewSchema>;
 
 export const pendingViewSchema = z.strictObject({
   id: z.int(),
-  kind: z.enum(['attack', 'duel', 'draft', 'keep', 'dying']),
+  kind: z.enum(['attack', 'duel', 'draft', 'keep', 'dying', 'check']),
   attack: z.enum(['shot', 'mass_shot', 'mass_shot_discard']).nullable(),
+  /** What the target checks, or `null` for any other wait. */
+  test: z.enum(['barrel', 'jail', 'dynamite']).nullable(),
   source: seat.nullable(),
   target: seat,
   needed: z.int(),
@@ -51,6 +72,8 @@ export const gameViewSchema = z.strictObject({
   /** The viewer's seat, or `null` for somebody who only watches. */
   you: seat.nullable(),
   players: z.array(playerViewSchema),
+  /** How far the viewer's weapon shoots. 0 for a watcher. */
+  reach: z.int(),
   turn: seat,
   round: z.int(),
   phase: z.enum(['draw', 'play', 'discard']),
@@ -75,6 +98,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
   const w = s.pending;
   const reach = me ? reachOf(s, me) : 0;
   const top = s.discard.at(-1);
+  const underFire = w?.kind === 'attack' || (w?.kind === 'check' && w.test === 'barrel') ? w : null;
   const cards = (ids: number[]) => ids.map((id) => cardOf(s, id));
 
   return {
@@ -82,6 +106,7 @@ export function viewFor(s: GameState, you: number | null): GameView {
     you,
     players: s.players.map((p) => {
       const away = p.alive && me?.alive && p.seat !== you ? distance(s, me.seat, p.seat) : null;
+      const back = away !== null && me ? distance(s, p.seat, me.seat) : null;
       return {
         seat: p.seat,
         character: p.character,
@@ -92,11 +117,15 @@ export function viewFor(s: GameState, you: number | null): GameView {
         alive: p.alive,
         role: p.role === 'sheriff' || !p.alive || p.seat === you || s.result ? p.role : null,
         distance: away,
+        parts: away !== null && me ? distanceParts(s, me.seat, p.seat) : null,
         inReach: away !== null && away <= reach,
+        back,
+        reachesYou: back !== null && back <= reachOf(s, p),
         sheriffAttacks: p.sheriffAttacks,
         shotsFired: p.shotsFired,
       };
     }),
+    reach,
     turn: s.turn,
     round: s.round,
     phase: s.phase,
@@ -113,10 +142,11 @@ export function viewFor(s: GameState, you: number | null): GameView {
     pending: w && {
       id: w.id,
       kind: w.kind,
-      attack: w.kind === 'attack' ? w.attack : null,
-      source: w.kind === 'attack' || w.kind === 'duel' ? w.source : null,
+      attack: underFire?.attack ?? null,
+      test: w.kind === 'check' ? w.test : null,
+      source: underFire?.source ?? (w.kind === 'duel' ? w.source : null),
       target: w.target,
-      needed: w.kind === 'attack' ? w.needed : 1,
+      needed: underFire?.needed ?? 1,
       cards: w.kind === 'draft' || (w.kind === 'keep' && w.target === you) ? cards(w.cards) : [],
     },
     result: s.result,
@@ -160,6 +190,7 @@ export function timeoutAction(
       action: { type: 'discard', card: must(p.hand[Math.floor(random() * p.hand.length)]) },
     };
   }
+  if (w.kind === 'check') return { seat, action: { type: 'check', pending: w.id } };
   if (w.kind === 'draft' || w.kind === 'keep')
     return { seat, action: { type: 'pick', pending: w.id, card: must(w.cards[0]) } };
 

@@ -1,5 +1,5 @@
 import { basePack } from '@dark-frontier/game-content';
-import type { CardEffect, GameView, Role, ViewEvent } from '@dark-frontier/game-domain';
+import type { CardEffect, GameView, PlayerView, Role, ViewEvent } from '@dark-frontier/game-domain';
 import type { MemberView } from '@dark-frontier/shared-contracts';
 import { pipText } from '../../design/design';
 
@@ -10,6 +10,22 @@ export const roleName = (role: Role) => basePack.roles[role].name;
 /** Adds a full stop unless the words already end a sentence. */
 const stop = (text: string) => (/[!?]$/.test(text) ? text : `${text}.`);
 const cardsText = (n: number) => (n === 1 ? 'a card' : `${String(n)} cards`);
+
+/** Why somebody is as far away as they are, such as "1 seat, +1 Mustang". */
+export function distanceWhy({ parts }: PlayerView): string {
+  if (!parts) return '';
+  const what = (effect: (typeof parts.further)[number]) =>
+    effect === 'mustang' || effect === 'scope'
+      ? cardName(effect)
+      : `${basePack.characters[effect].name}’s ability`;
+  const least = parts.seats + parts.further.length - parts.closer.length < 1;
+  return [
+    parts.seats === 1 ? '1 seat' : `${String(parts.seats)} seats`,
+    ...parts.further.map((e) => `+1 ${what(e)}`),
+    ...parts.closer.map((e) => `−1 ${what(e)}`),
+    ...(least ? ['never below 1'] : []),
+  ].join(', ');
+}
 
 /** Whether the person in a seat is playing it. `undefined` stands for somebody who has left. */
 export function presence(m: MemberView | undefined): 'here' | 'away' | 'computer' {

@@ -28,6 +28,8 @@ import type {
 export const ANSWER_MS = 5_000;
 /** Hidden extra time that covers a slow network. */
 const GRACE_MS = 700;
+/** Time to tap the deck for a barrel, jail or dynamite. Then the card turns over by itself. */
+export const CHECK_MS = 6_000;
 export const CHOICE_MS = 20_000;
 /** A player who loses their connection gets this long before the computer plays for them. */
 export const COVER_AFTER_MS = 20_000;
@@ -450,7 +452,12 @@ export class Room {
       if (state.clock?.key === turnKey)
         state.turnLeft = { key: turnKey, ms: state.clock.endsAt - now };
       if (w) {
-        const ms = w.kind === 'attack' || w.kind === 'duel' ? ANSWER_MS + GRACE_MS : CHOICE_MS;
+        const ms =
+          w.kind === 'attack' || w.kind === 'duel'
+            ? ANSWER_MS + GRACE_MS
+            : w.kind === 'check'
+              ? CHECK_MS + GRACE_MS
+              : CHOICE_MS;
         state.clock = { key, endsAt: now + ms };
       } else if (state.settings.turnSeconds === 0) {
         const waiting = !actor.bot && this.othersHere(actor.id);
@@ -471,6 +478,8 @@ export class Room {
     const kind = game.pending?.kind;
     if (kind === 'attack' || kind === 'duel' || kind === 'dying')
       return 1_000 + this.random() * 3_000;
+    // Two or three heartbeats.
+    if (kind === 'check') return 2_200 + this.random() * 1_000;
     return 1_100 + this.random() * 900;
   }
 

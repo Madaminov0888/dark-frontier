@@ -1,5 +1,11 @@
-import type { CardEffect, GameAction, GameView } from '@dark-frontier/game-domain';
-import { ANSWER_MS, CHOICE_MS } from '@dark-frontier/game-room';
+import type {
+  Card,
+  CardEffect,
+  GameAction,
+  GameView,
+  PlayerView,
+} from '@dark-frontier/game-domain';
+import { ANSWER_MS, CHECK_MS, CHOICE_MS } from '@dark-frontier/game-room';
 import type { MemberView, RoomView, Snapshot } from '@dark-frontier/shared-contracts';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { loadCharacter, picture, pip } from '../../design/design';
@@ -12,7 +18,7 @@ import { InfoBook } from '../book/InfoBook';
 import { ChatSheet } from '../chat/ChatSheet';
 import { SettingsList } from '../menu/Settings';
 import { ActBar } from './ActBar';
-import { animate } from './animate';
+import { animate, REVEAL_MS } from './animate';
 import { ClosedHand, Hand } from './Hand';
 import { Mine } from './Mine';
 import { LogSheet, LootSheet, PlayerSheet, RoleSheet } from './PlayerSheets';
@@ -22,9 +28,11 @@ import { Table } from './Table';
 import { TimeBar } from './TimeBar';
 import { useCountdown } from './useCountdown';
 import { useSaid } from './useSaid';
-import { cardName, describe, namesFor } from './words';
+import { cardName, describe, distanceWhy, namesFor } from './words';
 
 const RESULTS_AFTER_MS = 3_200;
+/** The same length as the deck's pulse in beta.css. */
+const HEARTBEAT_MS = 1_200;
 
 type Open =
   | { sheet: 'log' | 'chat' | 'menu' | 'role' | 'sound' | 'leave' | 'watchers' }
@@ -90,8 +98,10 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const clockKey = state.snapshot?.clock?.key ?? '';
   const left = useCountdown(state.endsAt);
   const answering = w?.kind === 'attack' || w?.kind === 'duel' || w?.kind === 'dying';
-  const seconds = answering ? left : null;
+  const checking = w?.kind === 'check' ? w : null;
+  const seconds = answering || checking ? left : null;
   const asked = answering && w.target === view.you;
+  const myCheck = checking?.target === view.you;
   const choosing = w && (w.kind === 'draft' || w.kind === 'keep') ? w : null;
   const myPick = choosing?.target === view.you;
   const myTurn = view.turn === view.you && !w && !view.result;
@@ -100,6 +110,18 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   useEffect(() => {
     current.current = { view, seats };
   });
+
+  /** Cards that a check has just turned over. */
+  const [turned, setTurned] = useState<{ cards: Card[]; key: number } | null>(null);
+  useEffect(() => {
+    if (!turned) return;
+    const timer = setTimeout(() => {
+      setTurned(null);
+    }, REVEAL_MS + 200);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [turned]);
 
   // Pictures, sounds and lines for what just happened.
   const shooter = useRef<number | null>(w?.source ?? null);
@@ -110,6 +132,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         const now = client.getState().snapshot?.game ?? current.current;
         const events = logged.map((l) => l.event);
         playSounds(events, now.view);
+        const fate = logged.findLast((l) => l.event.type === 'fate');
+        if (fate?.event.type === 'fate') setTurned({ cards: fate.event.cards, key: fate.seq });
         const spot = (seat: number) => spotOf(seat, baseSeat(now.view), now.view.players.length);
         if (scene.current) shooter.current = animate(scene.current, events, spot, shooter.current);
         const names = namesFor(now.view, now.seats);
@@ -123,6 +147,20 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   useEffect(() => {
     if (ticking !== null && ticking > 0 && ticking < 5) window.Sound.fx('tick');
   }, [ticking]);
+
+  // The whole table hears the heart until the card turns over.
+  const checkId = checking?.id ?? null;
+  useEffect(() => {
+    if (checkId === null) return;
+    const beat = () => {
+      window.Sound.fx('heart');
+    };
+    beat();
+    const timer = setInterval(beat, HEARTBEAT_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [checkId]);
 
   const over = view.result !== null;
   const showResults = useRef(onResults);
@@ -177,7 +215,13 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       return;
     }
     if (!lit.includes(seat)) {
-      toast(`${name(seat)} can’t be chosen for ${cardName(card.effect)}.`);
+      const shot = isShot(card.effect, character);
+      const range = shot ? view.reach : card.effect === 'steal_near' ? 1 : null;
+      toast(
+        range !== null && target.distance !== null && target.distance > range
+          ? `${name(seat)} is at distance ${String(target.distance)} (${distanceWhy(target)}). ${shot ? 'Your weapon' : cardName(card.effect)} reaches ${String(range)}.`
+          : `${name(seat)} can’t be chosen for ${cardName(card.effect)}.`,
+      );
       return;
     }
     if (card.effect === 'steal_near' || card.effect === 'force_discard') {
@@ -213,14 +257,16 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     ? room.settings.turnSeconds * 1_000
     : w?.kind === 'attack' || w?.kind === 'duel'
       ? ANSWER_MS
-      : CHOICE_MS;
+      : checking
+        ? CHECK_MS
+        : CHOICE_MS;
   const step = view.result
     ? 'the game is over'
     : watching
       ? 'watching'
       : myTurn
         ? view.phase
-        : asked || myPick
+        : asked || myPick || myCheck
           ? 'your answer'
           : 'wait';
 
@@ -283,11 +329,16 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         seconds={seconds}
         lit={lit}
         canDraw={myTurn && view.phase === 'draw'}
+        turned={turned}
+        check={checking ? (myCheck ? 'mine' : 'theirs') : null}
         said={said}
         scene={scene}
         onSeat={tapSeat}
         onDraw={() => {
           act({ type: 'draw', from: 'deck' });
+        }}
+        onCheck={() => {
+          if (checking) act({ type: 'check', pending: checking.id });
         }}
       >
         {choosing && choosing.cards.length > 0 && (
@@ -345,7 +396,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       <TimeBar
         seconds={state.endsAt !== null && !view.result ? left : null}
         totalMs={totalMs}
-        mine={asked || myPick || myTurn}
+        mine={asked || myPick || myCheck || myTurn}
       />
       <ActBar
         view={view}
@@ -353,6 +404,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         seconds={seconds}
         asked={asked}
         myPick={myPick}
+        myCheck={myCheck}
         myTurn={myTurn}
         watching={watching ? watchNote(room, seats) : null}
         card={card}
@@ -447,6 +499,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   );
 }
 
+const isShot = (effect: CardEffect, character: PlayerView['character']) =>
+  effect === 'shot' || (effect === 'dodge' && character === 'swap_shot_and_dodge');
+
 function watchNote(room: RoomView, seats: { id: string }[]): string {
   return seats.some((s) => s.id === room.you)
     ? 'You missed 2 turns in a row, so the computer finishes your hand.'
@@ -485,6 +540,7 @@ function PlayerInfo({
         player={player}
         title={title}
         you={seat === view.you}
+        reach={view.reach}
         member={member}
         onClose={onClose}
       />

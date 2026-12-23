@@ -85,6 +85,7 @@ const pid = (s: GameState) => s.pending?.id ?? -1;
 const answer = (s: GameState, seat: number, effect: CardEffect) =>
   act(s, seat, { type: 'answer', pending: pid(s), card: find(s, seat, effect) });
 const pass = (s: GameState, seat: number) => act(s, seat, { type: 'pass', pending: pid(s) });
+const check = (s: GameState, seat: number) => act(s, seat, { type: 'check', pending: pid(s) });
 const hp = (s: GameState) => s.players.map((p) => p.hp);
 const code = (run: () => unknown) => {
   try {
@@ -186,6 +187,21 @@ describe('distance', () => {
     expect(distance(s, 3, 1)).toBe(2);
   });
 
+  it('protects a player with a mustang, who still shoots at the normal distance', () => {
+    const s = table([{ hand: ['shot'] }, { gear: ['mustang'], hand: ['shot'] }, {}, {}]);
+    expect(code(() => play(s, 0, 'shot', 1))).toBe('out_of_range');
+    const theirs = { ...s, turn: 1 };
+    expect(code(() => play(theirs, 1, 'shot', 0))).toBe('allowed');
+    expect(code(() => play(theirs, 1, 'shot', 3))).toBe('out_of_range');
+    expect(viewFor(s, 0).players[1]).toMatchObject({
+      distance: 2,
+      inReach: false,
+      back: 1,
+      reachesYou: true,
+      parts: { seats: 1, further: ['mustang'], closer: [] },
+    });
+  });
+
   it('lets a shot reach as far as the weapon', () => {
     const s = table([{ hand: ['shot', 'weapon_2'] }, {}, {}, {}]);
     expect(code(() => play(s, 0, 'shot', 2))).toBe('out_of_range');
@@ -220,9 +236,18 @@ describe('shots', () => {
     expect(again({ ...plain, character: 'unlimited_shots' })).toBe('allowed');
   });
 
-  it('gives a barrel one try before the player answers', () => {
-    const at = (flip: Spec, seat: Seat = { gear: ['barrel'] }) =>
-      play(table([{ hand: ['shot'] }, seat, {}, {}], [flip]), 0, 'shot', 1).state.pending;
+  it('waits for the player to check the barrel, before they answer', () => {
+    const shot = (flip: Spec, seat: Seat = { gear: ['barrel'] }) =>
+      play(table([{ hand: ['shot'] }, seat, {}, {}], [flip]), 0, 'shot', 1).state;
+    const waiting = shot(['shot', 'H', 5]);
+    expect(waiting.pending).toMatchObject({ kind: 'check', test: 'barrel', target: 1 });
+    expect(viewFor(waiting, 0).pending).toMatchObject({ test: 'barrel', source: 0, cards: [] });
+    expect(waiting.discard).toHaveLength(1);
+    expect(code(() => check(waiting, 0))).toBe('out_of_date');
+    expect(code(() => pass(waiting, 1))).toBe('cannot_answer');
+    expect(timeoutAction(waiting, first)?.action.type).toBe('check');
+
+    const at = (flip: Spec, seat?: Seat) => check(shot(flip, seat), 1).state.pending;
     expect(at(['shot', 'H', 5])).toBeNull();
     expect(at(['shot', 'S', 5])).toMatchObject({ target: 1, needed: 1 });
     expect(at(['shot', 'H', 5], { character: 'built_in_barrel' })).toBeNull();
@@ -237,7 +262,20 @@ describe('shots', () => {
     expect(hp(pass(s, 1).state)).toEqual([4, 3, 4, 4]);
 
     const lucky = table([shooter, { gear: ['barrel'] }, {}, {}], [['shot', 'H', 9]]);
-    expect(play(lucky, 0, 'shot', 1).state.pending).toMatchObject({ needed: 1 });
+    expect(check(play(lucky, 0, 'shot', 1).state, 1).state.pending).toMatchObject({
+      kind: 'attack',
+      needed: 1,
+    });
+  });
+
+  it('checks a barrel twice for the character who also has one built in', () => {
+    const both: Seat = { character: 'built_in_barrel', gear: ['barrel'] };
+    const shot = (...flips: Spec[]) =>
+      check(play(table([{ hand: ['shot'] }, both, {}, {}], flips), 0, 'shot', 1).state, 1).state;
+    expect(shot(['shot', 'H', 5]).pending).toBeNull();
+    const again = shot(['shot', 'S', 5], ['shot', 'H', 5]);
+    expect(again.pending).toMatchObject({ kind: 'check', test: 'barrel' });
+    expect(check(again, 1).state.pending).toBeNull();
   });
 
   it('lets one character swap shots and dodges', () => {
@@ -346,6 +384,15 @@ describe('other cards', () => {
 
 describe('jail and dynamite', () => {
   const end = (s: GameState) => act(s, 0, { type: 'endTurn' }).state;
+  /** Seat 1 starts the turn and turns over the first card. */
+  const turnOver = (s: GameState) => check(end(s), 1).state;
+
+  it('waits for the player to check, dynamite before jail', () => {
+    const s = end(table([{}, { gear: ['jail', 'dynamite'] }, {}, {}], [['shot', 'S', 10]]));
+    expect(s.pending).toMatchObject({ kind: 'check', test: 'dynamite', target: 1 });
+    expect(code(() => act(s, 1, { type: 'draw', from: 'deck' }))).toBe('waiting');
+    expect(check(s, 1).state.pending).toMatchObject({ kind: 'check', test: 'jail', target: 1 });
+  });
 
   it('never locks up the sheriff', () => {
     const s = table([{}, { hand: ['jail'] }, {}, {}], [], { turn: 1 });
@@ -355,8 +402,8 @@ describe('jail and dynamite', () => {
 
   it('skips the turn unless a heart turns up, and is thrown away either way', () => {
     const jailed: Seat[] = [{}, { gear: ['jail'] }, {}, {}];
-    const stuck = end(table(jailed, [['shot', 'S', 13]]));
-    const free = end(table(jailed, [['shot', 'H', 2]]));
+    const stuck = turnOver(table(jailed, [['shot', 'S', 13]]));
+    const free = turnOver(table(jailed, [['shot', 'H', 2]]));
     expect([stuck.turn, free.turn]).toEqual([2, 1]);
     expect(stuck.players[1]?.gear).toEqual([]);
     expect(free.players[1]?.gear).toEqual([]);
@@ -364,24 +411,24 @@ describe('jail and dynamite', () => {
 
   it('passes dynamite on, or takes 3 health on a spade from 2 to 9', () => {
     const armed: Seat[] = [{}, { gear: ['dynamite'] }, {}, {}];
-    const passed = end(table(armed, [['shot', 'S', 10]]));
+    const passed = turnOver(table(armed, [['shot', 'S', 10]]));
     expect(passed.players[2]?.gear).toHaveLength(1);
-    const blown = end(table(armed, [['shot', 'S', 9]]));
+    const blown = turnOver(table(armed, [['shot', 'S', 9]]));
     expect(hp(blown)).toEqual([4, 1, 4, 4]);
     expect(blown.phase).toBe('draw');
   });
 
   it('needs one healing card for every point below 1', () => {
     const seat = (hand: Spec[]): Seat => ({ hp: 2, gear: ['dynamite', 'jail'], hand });
-    let s = end(table([{}, seat(['heal', 'heal']), {}, {}], [['shot', 'S', 5]]));
+    let s = turnOver(table([{}, seat(['heal', 'heal']), {}, {}], [['shot', 'S', 5]]));
     expect(s.pending?.kind).toBe('dying');
     s = answer(s, 1, 'heal').state;
     expect(s.pending?.kind).toBe('dying');
-    s = answer(s, 1, 'heal').state;
+    s = check(answer(s, 1, 'heal').state, 1).state;
     // Survived, then failed the jail test.
     expect([s.players[1]?.hp, s.turn]).toEqual([1, 2]);
 
-    const dead = pass(end(table([{}, seat([]), {}, {}], [['shot', 'S', 5]])), 1).state;
+    const dead = pass(turnOver(table([{}, seat([]), {}, {}], [['shot', 'S', 5]])), 1).state;
     expect([dead.players[1]?.alive, dead.turn]).toEqual([false, 2]);
   });
 
@@ -390,7 +437,7 @@ describe('jail and dynamite', () => {
       [{}, { character: 'double_fate', gear: ['jail'] }, {}, {}],
       ['shot', ['shot', 'H', 4]],
     );
-    expect(end(s).turn).toBe(1);
+    expect(turnOver(s).turn).toBe(1);
   });
 });
 
@@ -436,7 +483,7 @@ describe('going out', () => {
   it('gives every card to the character who inherits', () => {
     const s = kill([
       { hand: ['shot'] },
-      { role: 'renegade', hp: 1, hand: ['duel', 'heal'], gear: ['barrel'] },
+      { role: 'renegade', hp: 1, hand: ['duel', 'heal'], gear: ['scope'] },
       { role: 'outlaw', character: 'inherit_cards' },
       {},
     ]);
@@ -513,7 +560,8 @@ describe('characters', () => {
     const seat: Seat = { character: 'draw_on_damage', gear: ['dynamite'] };
     const shot = play(table([{ hand: ['shot'] }, seat, {}, {}]), 0, 'shot', 1).state;
     expect(pass(shot, 1).state.players[1]?.hand).toHaveLength(1);
-    const blown = act(table([{}, seat, {}, {}], [['shot', 'S', 5]]), 0, { type: 'endTurn' }).state;
+    const lit = act(table([{}, seat, {}, {}], [['shot', 'S', 5]]), 0, { type: 'endTurn' }).state;
+    const blown = check(lit, 1).state;
     expect(blown.players[1]?.hand).toHaveLength(3);
   });
 

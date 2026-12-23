@@ -155,6 +155,7 @@ const spare = (c: Card) => (c.effect === 'dodge' ? 3 : c.effect === 'heal' ? 4 :
 
 function respond(view: GameView, random: Random): GameAction {
   const w = must(view.pending);
+  if (w.kind === 'check') return { type: 'check', pending: w.id };
   const me = must(view.players[must(view.you)]);
   if (w.kind === 'draft' || w.kind === 'keep') {
     const ranked = [...w.cards].sort((a, b) => draftValue(b, me) - draftValue(a, me));

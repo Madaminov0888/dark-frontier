@@ -49,7 +49,7 @@ export const tips: Partial<Record<CardEffect | CharacterEffect | Role, string[]>
     'You can have only one of each gear card in play.',
   ],
   barrel: [
-    'The test happens by itself each time you are shot.',
+    'Each time you are shot, tap the deck to check it.',
     'If it fails, you can still play {dodge}.',
     'You can have only one of each gear card in play.',
   ],
@@ -122,7 +122,10 @@ export const rulesOfPlay: readonly (readonly [string, string])[] = [
     'Count seats around the table, the shorter way. Players who are out do not count. {mustang} and {scope} change it.',
   ],
   ['Range', 'Your weapon’s range must be at least the distance to the player you shoot.'],
-  ['Test fate', 'Turn over the top card of the deck. Its suit and number decide what happens.'],
+  [
+    'Test fate',
+    'Tap the deck when it says Check. The suit and number of the top card decide what happens.',
+  ],
   [
     'Gear',
     'Gear stays in front of you, where everyone can see it. You can have one weapon and one of each other gear card.',

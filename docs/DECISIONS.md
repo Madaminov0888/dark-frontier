@@ -125,3 +125,18 @@ opens this room. Telegram only allows that for a message the bot has prepared
 the person's Telegram is older than version 8.0 of the Mini App interface, the app shares a plain link.
 The picture is `apps/mini-app/public/invite.jpg`. When it changes, raise its number in
 `apps/worker/src/bot/invite.ts`, because Telegram remembers pictures by address.
+
+## 19. The player checks the card (2026-12-23)
+
+The owner asked for this: a Barrel, Jail or Dynamite no longer resolves by itself. The game waits, the
+deck says `Check`, and the player taps it. Everyone hears a slow heartbeat meanwhile. After 6 seconds
+the card turns over by itself, so nobody can hold up the table. The next card stays secret until the
+tap, on the server too. A wait of the kind `check` keeps what an attack still needs, so the rest of it
+goes on after the card.
+
+## 20. The table explains distance (2026-12-23)
+
+A Mustang works one way: its owner is harder to reach, but still shoots at the normal distance. That
+looked like a bug, so a player's page now says who can shoot whom and why, and aiming a shot shows the
+weapon's reach. `playthrough.test.ts` measures every shot of its matches with a second, separate
+distance rule.

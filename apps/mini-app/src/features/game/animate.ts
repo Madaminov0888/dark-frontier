@@ -3,6 +3,8 @@ import type { Spot, TableScene } from '../../game-renderer/table-scene';
 
 const CENTER: Spot = [0.5, 0.5];
 const BETWEEN_CARDS_MS = 130;
+/** Long enough to read a checked card before anything comes of it. */
+export const REVEAL_MS = 1_000;
 /** The viewer sits below the table, so shots at them land on its edge. */
 const onTable = ([x, y]: Spot): Spot => [x, Math.min(y, 0.93)];
 
@@ -15,10 +17,10 @@ export function animate(
 ): number | null {
   let source = shooter;
   let wait = 0;
-  const later = (run: () => void) => {
+  const later = (run: () => void, gap = BETWEEN_CARDS_MS) => {
     if (wait === 0) run();
     else setTimeout(run, wait);
-    wait += BETWEEN_CARDS_MS;
+    wait += gap;
   };
 
   for (const event of events) {
@@ -65,10 +67,12 @@ export function animate(
         });
         break;
       case 'fate':
+        // The table shows the cards large while they turn over.
+        wait += REVEAL_MS;
         for (const card of event.cards)
           later(() => {
-            scene.fly(card, 'deck', 'pile');
-          });
+            scene.lay(card);
+          }, 0);
         break;
       case 'mended':
       case 'discarded':

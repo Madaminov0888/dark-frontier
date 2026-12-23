@@ -23,6 +23,8 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('discard'), card }),
   z.strictObject({ type: z.literal('answer'), pending, card }),
   z.strictObject({ type: z.literal('pass'), pending }),
+  /** Turn over the top card of the deck for a barrel, jail or dynamite. */
+  z.strictObject({ type: z.literal('check'), pending }),
   z.strictObject({ type: z.literal('pick'), pending, card }),
   /** Trade two hand cards for 1 health. Only one character may. */
   z.strictObject({ type: z.literal('mend'), cards: z.tuple([card, card]) }),

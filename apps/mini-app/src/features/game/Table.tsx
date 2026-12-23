@@ -1,7 +1,7 @@
-import type { CardEffect, GameView, PlayerView } from '@dark-frontier/game-domain';
+import type { Card, CardEffect, GameView, PlayerView } from '@dark-frontier/game-domain';
 import type { MemberView, Person } from '@dark-frontier/shared-contracts';
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { face, gearMark, picture } from '../../design/design';
+import { face, gearMark, picture, pip } from '../../design/design';
 import type { TableScene } from '../../game-renderer/table-scene';
 import { Avatar } from '../../ui/people';
 import { Icon, Pips } from '../../ui/ui';
@@ -19,10 +19,13 @@ export function Table({
   seconds,
   lit,
   canDraw,
+  check,
+  turned,
   said,
   scene,
   onSeat,
   onDraw,
+  onCheck,
   children,
 }: {
   view: GameView;
@@ -36,10 +39,15 @@ export function Table({
   /** Seats that can be chosen now, or `null` when nothing is being aimed. */
   lit: number[] | null;
   canDraw: boolean;
+  /** Whose tap turns over the top card, while a barrel, jail or dynamite waits for it. */
+  check: 'mine' | 'theirs' | null;
+  /** Cards a check has just turned over. */
+  turned: { cards: Card[]; key: number } | null;
   said: { text: string; key: number };
   scene: RefObject<TableScene | null>;
   onSeat: (seat: number) => void;
   onDraw: () => void;
+  onCheck: () => void;
   children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -48,7 +56,7 @@ export function Table({
   const count = view.players.length;
   const others = othersFrom(you, count);
   const aim =
-    w && (w.kind === 'attack' || w.kind === 'duel') && w.source !== null
+    w?.source != null
       ? { from: spotOf(w.source, you, count), to: spotOf(w.target, you, count) }
       : null;
 
@@ -97,15 +105,27 @@ export function Table({
           );
         })}
       </div>
+      {(check ?? turned) && <div className="hush" aria-hidden="true" />}
       <button
         id="deckb"
         type="button"
-        aria-label="Draw 2 cards"
-        disabled={!canDraw}
-        onClick={onDraw}
+        className={check ? 'beat' : ''}
+        aria-label={check === 'mine' ? 'Check the top card' : 'Draw 2 cards'}
+        disabled={!canDraw && check !== 'mine'}
+        onClick={check === 'mine' ? onCheck : onDraw}
       >
-        {canDraw && <span>Draw 2</span>}
+        {check === 'mine' ? <span>Check</span> : canDraw && <span>Draw 2</span>}
       </button>
+      {turned && (
+        <div className="turned" key={turned.key}>
+          {turned.cards.map((c) => (
+            <span key={c.id}>
+              <img src={window.Cards.backUrl} alt="" />
+              <img src={window.Cards.url(c.effect, pip(c))} alt="" />
+            </span>
+          ))}
+        </div>
+      )}
       {children}
       <p id="say" key={said.key} className="pop" aria-live="polite">
         {said.text}
@@ -182,7 +202,17 @@ function Foe({
           <GearTag key={c.id} effect={c.effect} />
         ))}
       </span>
-      {lit !== null && p.distance !== null && <em className="ds">Distance {p.distance}</em>}
+      {lit !== null && p.distance !== null && (
+        <em className="ds">
+          Distance {p.distance}
+          {p.parts && p.parts.further.length + p.parts.closer.length > 0 && (
+            <small>
+              {' '}
+              ({[...p.parts.further.map(() => '+1'), ...p.parts.closer.map(() => '−1')].join(' ')})
+            </small>
+          )}
+        </em>
+      )}
       <b className="who">
         {person && <Avatar person={person} bot={tag === 'computer' || member?.bot === true} />}
         <span>{name}</span>

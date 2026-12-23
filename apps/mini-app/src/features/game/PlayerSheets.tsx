@@ -3,7 +3,7 @@ import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
 import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
 import { picture } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
-import { cardName, describe, presence, roleName, type NameOf } from './words';
+import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
 
 const { characters, cards, roles, startingWeapon } = basePack;
 
@@ -66,12 +66,15 @@ export function PlayerSheet({
   player: p,
   title,
   you,
+  reach,
   member,
   onClose,
 }: {
   player: PlayerView;
   title: string;
   you: boolean;
+  /** How far the viewer's weapon shoots. */
+  reach: number;
   /** `undefined` when that person has left the room. */
   member: MemberView | undefined;
   onClose: () => void;
@@ -89,9 +92,20 @@ export function PlayerSheet({
       {!you && (
         <p>
           {role}{' '}
-          {p.alive &&
-            `${p.distance === null ? '' : `Distance from you: ${String(p.distance)}. `}Holds ${String(p.handCount)} ${p.handCount === 1 ? 'card' : 'cards'}.`}
+          {p.alive && `Holds ${String(p.handCount)} ${p.handCount === 1 ? 'card' : 'cards'}.`}
         </p>
+      )}
+      {p.distance !== null && (
+        <ul className="reach">
+          <li className={p.inReach ? 'yes' : ''}>
+            <b>{p.inReach ? 'You can shoot them.' : 'You can’t shoot them.'}</b> Distance{' '}
+            {p.distance} ({distanceWhy(p)}), and your weapon reaches {reach}.
+          </li>
+          <li className={p.reachesYou ? 'yes' : ''}>
+            <b>{p.reachesYou ? 'They can shoot you.' : 'They can’t shoot you.'}</b> You are at
+            distance {p.back} from them.
+          </li>
+        </ul>
       )}
       <GearList player={p} />
     </Sheet>

@@ -1,4 +1,4 @@
-import { weaponRange, type CardEffect } from '../content/effects';
+import { weaponRange, type CardEffect, type CharacterEffect } from '../content/effects';
 import { cardOf, living, playerAt, type GameState, type PlayerState } from './state';
 
 /** Questions about the state. Nothing here changes it. */
@@ -10,15 +10,40 @@ export function reachOf(s: GameState, p: PlayerState): number {
   return Math.max(1, ...p.gear.map((id) => weaponRange(cardOf(s, id).effect) ?? 0));
 }
 
-/** Seats the shorter way round, counting only living players, then changed by gear. At least 1. */
-export function distance(s: GameState, from: number, to: number): number {
+export const distanceEffects = [
+  'mustang',
+  'built_in_mustang',
+  'scope',
+  'built_in_scope',
+] as const satisfies readonly (CardEffect | CharacterEffect)[];
+export type DistanceEffect = (typeof distanceEffects)[number];
+
+export interface DistanceParts {
+  /** Seats the shorter way round, counting only living players. */
+  seats: number;
+  /** What makes the way 1 longer each, and 1 shorter each. */
+  further: DistanceEffect[];
+  closer: DistanceEffect[];
+}
+
+export function distanceParts(s: GameState, from: number, to: number): DistanceParts {
   const ring = living(s).map((p) => p.seat);
   const steps = Math.abs(ring.indexOf(from) - ring.indexOf(to));
   const a = playerAt(s, from);
   const b = playerAt(s, to);
-  const further = Number(hasGear(s, b, 'mustang')) + Number(b.character === 'built_in_mustang');
-  const closer = Number(hasGear(s, a, 'scope')) + Number(a.character === 'built_in_scope');
-  return Math.max(1, Math.min(steps, ring.length - steps) + further - closer);
+  const further: DistanceEffect[] = [];
+  const closer: DistanceEffect[] = [];
+  if (hasGear(s, b, 'mustang')) further.push('mustang');
+  if (b.character === 'built_in_mustang') further.push('built_in_mustang');
+  if (hasGear(s, a, 'scope')) closer.push('scope');
+  if (a.character === 'built_in_scope') closer.push('built_in_scope');
+  return { seats: Math.min(steps, ring.length - steps), further, closer };
+}
+
+/** Never below 1. */
+export function distance(s: GameState, from: number, to: number): number {
+  const { seats, further, closer } = distanceParts(s, from, to);
+  return Math.max(1, seats + further.length - closer.length);
 }
 
 /** Whether `effect` can serve as a shot or a dodge for this player. */
@@ -77,7 +102,8 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
 /** Hand cards this player may put down to answer what the game is waiting for. */
 export function answersFor(s: GameState, p: PlayerState): number[] {
   const w = s.pending;
-  if (w?.target !== p.seat || w.kind === 'draft' || w.kind === 'keep') return [];
+  if (w?.target !== p.seat || w.kind === 'draft' || w.kind === 'keep' || w.kind === 'check')
+    return [];
   // A healing card can take back the hit that would put a player out.
   const lastHit = p.hp <= 1 && canHealInPlay(s);
   const as =
