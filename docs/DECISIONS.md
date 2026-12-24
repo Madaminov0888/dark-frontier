@@ -54,6 +54,8 @@ practice. The Durable Object only stores the room, wakes it and sends messages.
 
 ## 10. Nobody can tell what a player holds (2026-12-23)
 
+Entry 25 replaces this.
+
 The owner asked for this. A shot always waits up to 5 seconds, with the same countdown and ticks,
 whether or not the player can answer. Computer players wait a random 1 to 4 seconds. If time runs out
 on a player's last health, a card that saves them is played for them. Otherwise the hit lands.
@@ -72,7 +74,7 @@ The owner's rules, with our reading where they left room:
 - A lost connection is covered by the computer after 20 seconds, until the person is back.
 - People who arrive during a match, or when every seat is taken, watch. They see no hand and no hidden
   role, and take a free seat between matches in the order they came.
-- With the timer off, a turn still ends after three minutes when other people are waiting.
+- With the timer off, a turn still ends after ten minutes when other people are waiting.
 
 ## 12. The design files are copied, not rewritten (2026-12-23)
 
@@ -101,7 +103,7 @@ Compare them with a physical deck.
 ## 16. The turn timer (2026-12-23)
 
 The owner asked for a shrinking bar and a time the host sets. The room keeps the time, and phones only
-draw it. A turn lasts 30, 45 (the default), 60 or 90 seconds, or has no limit. It pauses while someone
+draw it. A turn lasts 30, 45 (the default), 60 or 90 seconds, 3 or 5 minutes, or has no limit. It pauses while someone
 answers a shot. When it runs out the turn ends, and extra cards are discarded at random.
 
 ## 17. The bot answers without its token (2026-12-23)
@@ -130,7 +132,7 @@ The picture is `apps/mini-app/public/invite.jpg`. When it changes, raise its num
 
 The owner asked for this: a Barrel, Jail or Dynamite no longer resolves by itself. The game waits, the
 deck says `Check`, and the player taps it. Everyone hears a slow heartbeat meanwhile. After 6 seconds
-the card turns over by itself, so nobody can hold up the table. The next card stays secret until the
+the card turns over by itself, so nobody can hold up the table. (A Barrel has longer, see entry 25.) The next card stays secret until the
 tap, on the server too. A wait of the kind `check` keeps what an attack still needs, so the rest of it
 goes on after the card.
 
@@ -249,3 +251,19 @@ once the owner has set the Main Mini App in @BotFather, and no Bot API method ca
 asks Telegram (`getMe`, `has_main_web_app`) and until then uses a `?start=` link: the friend presses
 Start, and the bot answers with a button that opens that room. `GET /api/health` shows which kind is in
 use as `directLinks`.
+
+## 25. Time to answer (2026-12-24)
+
+The owner asked for this, because five seconds left no time to read a card or to talk. A player who can
+do something about a shot, a duel or their last hit has as long to answer as for a whole turn. That
+means a Barrel to check, a card, gear or ability that answers, or a way to gain health first
+(`canDefend` in `game-domain`). Everyone else still has 5 seconds. The turn that was interrupted keeps
+the time it had left.
+
+The table can now tell that somebody who thinks for longer than 5 seconds holds something. The owner
+knows and prefers it to the rush. Until then nothing gives it away: the server does not send the answer
+clock to the others, and only the player who answers hears it tick. A Barrel lies open on the table, so
+everyone sees that clock.
+
+With the timer off, an answer has no visible limit either. The hidden limit behind it went from three to
+ten minutes, or "off" would have been shorter than the 5 minute timer.

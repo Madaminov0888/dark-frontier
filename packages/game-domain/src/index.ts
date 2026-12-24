@@ -11,4 +11,4 @@ export * from './game/events';
 export * from './game/state';
 export * from './game/view';
 export * from './modes';
-export { canLoot, nuggetsLeft, tokensLeft } from './game/rules';
+export { canDefend, canLoot, nuggetsLeft, tokensLeft } from './game/rules';

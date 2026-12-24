@@ -1,6 +1,7 @@
 import { TURN_SECONDS, type TurnSeconds } from '@dark-frontier/shared-contracts';
 
-export const timerLabel = (seconds: TurnSeconds) => (seconds ? `${String(seconds)} s` : 'Off');
+export const timerLabel = (seconds: TurnSeconds) =>
+  !seconds ? 'Off' : seconds > 90 ? `${String(seconds / 60)} min` : `${String(seconds)} s`;
 
 export function TurnTimer({
   value,

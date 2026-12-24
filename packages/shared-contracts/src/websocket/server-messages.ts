@@ -56,6 +56,8 @@ export type RoomView = z.infer<typeof roomViewSchema>;
 export const clockSchema = z.strictObject({
   key: z.string(),
   leftMs: z.int().nonnegative(),
+  /** How long this wait lasts altogether. */
+  totalMs: z.int().positive(),
 });
 export type Clock = z.infer<typeof clockSchema>;
 

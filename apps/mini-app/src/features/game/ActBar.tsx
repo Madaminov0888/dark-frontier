@@ -359,7 +359,7 @@ function content({
           {harm}{' '}
           {holds.length > 0
             ? `Tap ${holds.length > 3 ? 'a card that is lit' : holds.join(' or ')} to play it, or ${w.attack === 'trick' ? 'let it happen' : 'take the hit'}.`
-            : 'Nothing to play, but the others can’t tell.'}
+            : 'You have no card to stop it.'}
         </p>
         <Button
           className="main"
@@ -537,7 +537,7 @@ function content({
             ? 'is choosing a card.'
             : w.kind === 'choose' || w.kind === 'strip' || w.kind === 'swap' || w.kind === 'toss'
               ? 'is choosing.'
-              : 'has 5 seconds to answer.'}
+              : 'is answering.'}
       </p>
     );
   if (!myTurn) return <p>{name(view.turn)} is thinking.</p>;

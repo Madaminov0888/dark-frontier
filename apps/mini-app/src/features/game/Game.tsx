@@ -9,7 +9,6 @@ import {
   type GameView,
   type PlayerView,
 } from '@dark-frontier/game-domain';
-import { ANSWER_MS, CHECK_MS, CHOICE_MS, HAUNT_MS } from '@dark-frontier/game-room';
 import type { MemberView, RoomView, Snapshot } from '@dark-frontier/shared-contracts';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { loadCharacter, loadExpansions, picture, pip, warmEvents } from '../../design/design';
@@ -44,6 +43,9 @@ import { can, cardName, describe, distanceWhy, namesFor } from './words';
 const RESULTS_AFTER_MS = 3_200;
 /** The same length as the deck's pulse in beta.css. */
 const HEARTBEAT_MS = 1_200;
+const HEART_MS = 9_000;
+/** Seconds. A longer wait shows its time in the bar only. */
+const COUNT_FROM = 10;
 
 type Open =
   | { sheet: 'log' | 'chat' | 'menu' | 'role' | 'sound' | 'leave' | 'watchers' | 'mode' }
@@ -139,12 +141,12 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const { wide } = useScreen();
 
   const { pending: w } = view;
-  const clockKey = state.snapshot?.clock?.key ?? '';
   const left = useCountdown(state.endsAt);
   const answering =
     w?.kind === 'attack' || w?.kind === 'duel' || w?.kind === 'roulette' || w?.kind === 'dying';
   const checking = w?.kind === 'check' ? w : null;
-  const seconds = answering || checking ? left : null;
+  // A long wait only counts down on the table near its end. The bar shows all of it.
+  const seconds = (answering || checking) && left !== null && left <= COUNT_FROM ? left : null;
   const asked = answering && w.target === view.you;
   const myCheck = checking?.target === view.you;
   const choosing = w && (w.kind === 'draft' || w.kind === 'keep') ? w : null;
@@ -206,13 +208,13 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     [client, add, wide],
   );
 
-  // Everyone hears the same ticks, whoever is being shot at and whatever they hold.
+  // Only the player who has to answer knows how long is left, so only they hear the ticks.
   const ticking = answering && w.kind !== 'dying' ? left : null;
   useEffect(() => {
     if (ticking !== null && ticking > 0 && ticking < 5) window.Sound.fx('tick');
   }, [ticking]);
 
-  // The whole table hears the heart until the card turns over.
+  // The whole table hears the heart when a card is about to turn over.
   const checkId = checking?.id ?? null;
   useEffect(() => {
     if (checkId === null) return;
@@ -221,8 +223,13 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     };
     beat();
     const timer = setInterval(beat, HEARTBEAT_MS);
+    // A barrel can wait for minutes. The heart does not.
+    const calm = setTimeout(() => {
+      clearInterval(timer);
+    }, HEART_MS);
     return () => {
       clearInterval(timer);
+      clearTimeout(calm);
     };
   }, [checkId]);
 
@@ -461,15 +468,6 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     }
   };
 
-  const totalMs = clockKey.startsWith('turn')
-    ? room.settings.turnSeconds * 1_000
-    : answering && w.kind !== 'dying'
-      ? ANSWER_MS
-      : checking
-        ? CHECK_MS
-        : haunting
-          ? HAUNT_MS
-          : CHOICE_MS;
   const step = view.result
     ? 'the game is over'
     : watching
@@ -672,7 +670,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       )}
       <TimeBar
         seconds={state.endsAt !== null && !view.result ? left : null}
-        totalMs={totalMs}
+        totalMs={state.snapshot?.clock?.totalMs ?? 0}
         mine={
           asked ||
           myPick ||

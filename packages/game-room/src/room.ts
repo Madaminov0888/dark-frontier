@@ -2,6 +2,7 @@ import { basePack, inOrder, isReady, playerLimits, rulesFor } from '@dark-fronti
 import {
   actingSeat,
   applyAction,
+  canDefend,
   chooseBotAction,
   chooseBotRescue,
   concede,
@@ -27,11 +28,11 @@ import type {
   Snapshot,
 } from '@dark-frontier/shared-contracts';
 
-/** Time to answer a shot. The same with or without a card to play, so the wait gives nothing away. */
+/** Time to answer a shot with nothing to stop it. Anyone who can stop it has as long as for a turn. */
 export const ANSWER_MS = 5_000;
 /** Hidden extra time that covers a slow network. */
 const GRACE_MS = 700;
-/** Time to tap the deck for a barrel, jail or dynamite. Then the card turns over by itself. */
+/** Time to tap the deck for anything but a barrel. Then the card turns over by itself. */
 export const CHECK_MS = 6_000;
 export const CHOICE_MS = 20_000;
 /** A ghost has less time, because everybody else waits between two turns. */
@@ -40,8 +41,8 @@ export const HAUNT_MS = 12_000;
 export const COVER_AFTER_MS = 20_000;
 /** A host who is gone this long hands over the room. Long enough to send friends an invite. */
 export const HOST_AWAY_MS = 60_000;
-/** With the turn timer off, a turn still cannot hold up other people for longer than this. */
-export const IDLE_TURN_MS = 3 * 60_000;
+/** With the turn timer off, nobody can hold up other people for longer than this. */
+export const IDLE_TURN_MS = 10 * 60_000;
 /** Turns in a row that may run out without a move before the person loses their seat. */
 export const MISSED_LIMIT = 2;
 export const EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -84,7 +85,7 @@ export interface RoomState {
   seats: { id: string; name: string }[];
   game: GameState | null;
   log: { seq: number; round: number; event: GameEvent }[];
-  clock: { key: string; endsAt: number } | null;
+  clock: { key: string; endsAt: number; totalMs: number } | null;
   /** Time left of a turn that is waiting for somebody else's answer. */
   turnLeft: { key: string; ms: number } | null;
   /** The turn in which its player last moved, and the last turn that counted as missed. */
@@ -540,22 +541,24 @@ export class Room {
       // A turn's own clock stops while somebody else is answering.
       if (state.clock?.key === turnKey)
         state.turnLeft = { key: turnKey, ms: state.clock.endsAt - now };
-      if (w) {
-        const ms =
-          w.kind === 'attack' || w.kind === 'duel' || w.kind === 'roulette'
-            ? ANSWER_MS + GRACE_MS
-            : w.kind === 'check'
-              ? CHECK_MS + GRACE_MS
-              : w.kind === 'haunt'
-                ? HAUNT_MS
-                : CHOICE_MS;
-        state.clock = { key, endsAt: now + ms };
+      if (w && !canDefend(game)) {
+        const answer = w.kind === 'attack' || w.kind === 'duel' || w.kind === 'roulette';
+        const totalMs = answer
+          ? ANSWER_MS
+          : w.kind === 'check'
+            ? CHECK_MS
+            : w.kind === 'haunt'
+              ? HAUNT_MS
+              : CHOICE_MS;
+        const grace = answer || w.kind === 'check' ? GRACE_MS : 0;
+        state.clock = { key, endsAt: now + totalMs + grace, totalMs };
       } else if (state.settings.turnSeconds === 0) {
         const waiting = !actor.bot && this.othersHere(actor.id);
-        state.clock = waiting ? { key, endsAt: now + IDLE_TURN_MS } : null;
+        state.clock = waiting ? { key, endsAt: now + IDLE_TURN_MS, totalMs: IDLE_TURN_MS } : null;
       } else {
+        const totalMs = state.settings.turnSeconds * 1000;
         const kept = state.turnLeft?.key === key ? Math.max(state.turnLeft.ms, 5_000) : null;
-        state.clock = { key, endsAt: now + (kept ?? state.settings.turnSeconds * 1000) };
+        state.clock = { key, endsAt: now + (w ? totalMs + GRACE_MS : (kept ?? totalMs)), totalMs };
       }
     }
 
@@ -657,9 +660,17 @@ export class Room {
     const own = this.seated(id) ? state.seats.findIndex((s) => s.id === id) : -1;
     const seat = own < 0 ? null : own;
     // The long limit behind a timer that is off is not on show.
-    const quiet = state.settings.turnSeconds === 0 && state.clock?.key.startsWith('turn');
+    const quiet = state.clock?.totalMs === IDLE_TURN_MS;
+    // How long somebody has to answer would tell the others whether they hold a card that helps.
+    const wait = game?.pending;
+    const secret =
+      (wait?.kind === 'attack' ||
+        wait?.kind === 'duel' ||
+        wait?.kind === 'roulette' ||
+        wait?.kind === 'dying') &&
+      wait.target !== seat;
     const clock: Clock | null =
-      !state.clock || quiet
+      !state.clock || quiet || secret
         ? null
         : {
             key: state.clock.key,
@@ -668,6 +679,7 @@ export class Room {
               Math.round(state.clock.endsAt - now) -
                 (state.clock.key.startsWith('wait') ? GRACE_MS : 0),
             ),
+            totalMs: state.clock.totalMs,
           };
     const shown = game !== null && (seat !== null || this.playing || state.audience.includes(id));
     const events: LoggedEvent[] = shown

@@ -1,5 +1,10 @@
 const LOW_SECONDS = 10;
 
+const clockText = (seconds: number) =>
+  seconds > 60
+    ? `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`
+    : `${String(seconds)} s`;
+
 /**
  * A fuse that burns down above the buttons. It moves even with still pictures on, because it
  * informs. It stays muted while the time belongs to somebody else.
@@ -31,7 +36,7 @@ export function TimeBar({
           }}
         />
       </span>
-      <b>{seconds} s</b>
+      <b>{clockText(seconds)}</b>
     </div>
   );
 }

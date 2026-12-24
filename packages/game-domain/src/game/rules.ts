@@ -1029,3 +1029,19 @@ export const canLoot = (effect: CardEffect, gear: CardEffect): boolean =>
 /** Whether a player can leave somebody out of a card that is for many. */
 export const maySpare = (s: GameState, p: PlayerState, effect: CardEffect): boolean =>
   has(s, p, 'spare_one') && reachesMany(effect);
+
+/**
+ * Whether the player the game waits for has anything against what is coming: a barrel to check, a
+ * card or gear that answers, or a way to gain health first.
+ */
+export function canDefend(s: GameState): boolean {
+  const w = s.pending;
+  if (!w) return false;
+  if (w.kind === 'check') return w.test === 'barrel';
+  if (w.kind !== 'attack' && w.kind !== 'duel' && w.kind !== 'roulette' && w.kind !== 'dying')
+    return false;
+  const p = playerAt(s, w.target);
+  return (
+    answersFor(s, p).length > 0 || savesFor(s, p).length > 0 || canMend(s, p) || canPatch(s, p)
+  );
+}

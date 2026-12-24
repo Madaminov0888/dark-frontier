@@ -9,7 +9,7 @@ export const tips: Partial<Record<CardEffect | CharacterEffect | Role, string[]>
   ],
   dodge: [
     'Play it only when someone shoots at you. You cannot play it on your own turn.',
-    'You have 5 seconds to answer. The others cannot tell if you hold one, so waiting can be a bluff.',
+    'If you hold one, you have as long to answer as for a whole turn. With nothing to stop the shot you have 5 seconds.',
     'It also stops {mass_shot}.',
   ],
   heal: [

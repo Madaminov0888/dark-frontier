@@ -65,10 +65,12 @@
   flex-wrap: wrap;
 }
 .timer-row .seg {
-  flex: 1 0 auto;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
 }
 .timer-row .seg button {
-  flex: 1;
+  flex: 1 0 auto;
+  padding: 0 4px;
 }
 
 .last svg {

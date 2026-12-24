@@ -19,6 +19,8 @@ import { Tokens } from './Tokens';
 import { cardName, goodsName, presence, roleName, type NameOf } from './words';
 
 const FAN_MAX = 8;
+/** Waits that light up the player they are about. */
+const HITS = ['attack', 'duel', 'roulette', 'dying', 'check'];
 
 export function Table({
   view,
@@ -115,11 +117,8 @@ export function Table({
               gold={view.market.length > 0}
               active={view.turn === seat && !view.result && w?.kind !== 'haunt'}
               ghost={p.ghost || (w?.kind === 'haunt' && w.target === seat)}
-              seconds={
-                w?.target === seat && w.kind !== 'draft' && w.kind !== 'keep' && w.kind !== 'haunt'
-                  ? seconds
-                  : null
-              }
+              hit={w?.target === seat && HITS.includes(w.kind)}
+              seconds={w?.target === seat && HITS.includes(w.kind) ? seconds : null}
               lit={lit?.includes(seat) ?? null}
               chosen={chosen.includes(seat) ? mark : null}
               onClick={() => {
@@ -169,6 +168,7 @@ function Foe({
   gold,
   active,
   ghost,
+  hit,
   seconds,
   lit,
   chosen,
@@ -186,6 +186,8 @@ function Foe({
   active: boolean;
   /** Out, but choosing somebody to help or haunt. */
   ghost: boolean;
+  /** Shot at, or checking a card. */
+  hit: boolean;
   seconds: number | null;
   lit: boolean | null;
   /** What the player was picked for, if they were. */
@@ -198,7 +200,7 @@ function Foe({
     'foe',
     p.alive ? '' : 'out',
     active ? 'now' : '',
-    seconds === null ? '' : 'hit',
+    hit ? 'hit' : '',
     lit === null ? '' : lit ? 'aim' : 'far',
     chosen ? 'chosen' : '',
     ghost ? 'ghost' : '',

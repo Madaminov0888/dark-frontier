@@ -7,7 +7,7 @@ const requestId = z.uuid();
 const memberId = z.string().min(1).max(64);
 
 /** Seconds a whole turn may take. 0 means no limit. */
-export const TURN_SECONDS = [30, 45, 60, 90, 0] as const;
+export const TURN_SECONDS = [30, 45, 60, 90, 180, 300, 0] as const;
 export type TurnSeconds = (typeof TURN_SECONDS)[number];
 
 export const roomSettingsSchema = z.strictObject({

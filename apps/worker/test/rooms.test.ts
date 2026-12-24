@@ -183,7 +183,7 @@ describe('playing a match', () => {
       const { state } = (instance as unknown as { room: { state: RoomState } }).room;
       for (const m of state.members) m.missed = 1;
       if (state.game) state.game.pending = null;
-      state.clock = { key: `turn-1-1-${String(state.game?.turn)}`, endsAt: 0 };
+      state.clock = { key: `turn-1-1-${String(state.game?.turn)}`, endsAt: 0, totalMs: 45_000 };
     });
     await runDurableObjectAlarm(env.ROOMS.getByName(code));
     await phone.until((p) => p.received.some((m) => m.type === 'closed' && m.reason === 'missed'));
