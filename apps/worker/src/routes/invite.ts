@@ -1,6 +1,7 @@
 import { DUEL_PLAYERS, roomCodeSchema } from '@dark-frontier/shared-contracts';
 import { z } from 'zod';
 import { inviteLink, inviteText, picture } from '../bot/invite';
+import { opensFromLinks } from '../bot/main-app';
 import type { Config } from '../config/env';
 import { identify } from './rooms';
 
@@ -30,6 +31,7 @@ export async function prepareInvite(
   const image = picture(config);
   if (!userId || !image || !config.TELEGRAM_BOT_TOKEN) return error('no_invite', 503);
 
+  const link = inviteLink(config.BOT_USERNAME, code, await opensFromLinks(config));
   const answer = await fetch(
     `https://api.telegram.org/bot${config.TELEGRAM_BOT_TOKEN}/savePreparedInlineMessage`,
     {
@@ -46,14 +48,7 @@ export async function prepareInvite(
           photo_height: image.height,
           caption: inviteText(user.name, code, duel),
           reply_markup: {
-            inline_keyboard: [
-              [
-                {
-                  text: duel ? 'Accept the duel' : 'Join the table',
-                  url: inviteLink(config.BOT_USERNAME, code),
-                },
-              ],
-            ],
+            inline_keyboard: [[{ text: duel ? 'Accept the duel' : 'Join the table', url: link }]],
           },
         },
         allow_user_chats: true,

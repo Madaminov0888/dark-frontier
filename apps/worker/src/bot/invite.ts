@@ -5,8 +5,12 @@ import type { Config } from '../config/env';
 /** Raise the number when the picture changes, because Telegram remembers pictures by address. */
 const PICTURE = { path: 'invite.jpg?v=1', width: 1280, height: 720 };
 
-/** Opens the Mini App from any chat. The room's code reaches the app as `start_param`. */
-export const inviteLink = (bot: string, code: string) => `https://t.me/${bot}?startapp=${code}`;
+/**
+ * A direct link opens the Mini App from any chat, and the room's code reaches it as `start_param`.
+ * The other kind opens the bot's chat with a Start button, and the bot answers with the room.
+ */
+export const inviteLink = (bot: string, code: string, direct: boolean) =>
+  `https://t.me/${bot}?${direct ? 'startapp' : 'start'}=${code}`;
 
 export const inviteText = (name: string, code: string, duel = false) =>
   duel

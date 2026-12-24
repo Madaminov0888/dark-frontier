@@ -1,8 +1,10 @@
+import { roomCodeSchema } from '@dark-frontier/shared-contracts';
 import { z } from 'zod';
 import { sameBytes } from '../auth/hmac';
 import { identityOf, telegramUserSchema } from '../auth/telegram';
 import type { Config } from '../config/env';
 import { inviteLink, inviteText, picture } from '../bot/invite';
+import { opensFromLinks } from '../bot/main-app';
 import { newRoom } from './rooms';
 
 /** The parts of an update the bot reads. See https://core.telegram.org/bots/api#update. */
@@ -25,8 +27,8 @@ type Message = NonNullable<z.infer<typeof updateSchema>['message']>;
 const nothing = () => new Response(null, { status: 200 });
 
 /**
- * Answers Telegram's calls. The answer travels back in the response itself, so nothing here needs
- * the bot's token.
+ * Answers Telegram's calls. The answer travels back in the response itself. The bot's token is only
+ * used to ask which kind of invite link works.
  */
 export async function telegramWebhook(
   request: Request,
@@ -44,10 +46,14 @@ export async function telegramWebhook(
   // Telegram repeats an update until it gets a 200, so unknown ones are accepted and ignored.
   if (!message?.from || message.from.is_bot) return nothing();
 
-  const [, command, addressee] = /^\/(\w+)(?:@(\w+))?/.exec(message.text ?? '') ?? [];
+  const [, command, addressee, word] =
+    /^\/(\w+)(?:@(\w+))?(?:\s+(\w+))?/.exec(message.text ?? '') ?? [];
   if (addressee && addressee.toLowerCase() !== config.BOT_USERNAME.toLowerCase()) return nothing();
   if (command === 'frontier') return announceRoom(message, message.from, env, config);
-  if (message.chat.type === 'private' && command) return welcome(message, config);
+  if (message.chat.type === 'private' && command)
+    return command === 'start' && word
+      ? showRoom(message, word, env, config)
+      : welcome(message, config);
   return nothing();
 }
 
@@ -61,8 +67,31 @@ async function announceRoom(
   const host = identityOf(from);
   const code = await newRoom(host, env);
   if (!code) return say(message, 'I couldn’t open a room just now. Please try again.');
-  const button = { text: 'Join the table', url: inviteLink(config.BOT_USERNAME, code) };
+  const direct = await opensFromLinks(config);
+  const button = { text: 'Join the table', url: inviteLink(config.BOT_USERNAME, code, direct) };
   return say(message, inviteText(host.name, code), button, picture(config)?.url);
+}
+
+/** Somebody followed an invite into the bot's chat and pressed Start. */
+async function showRoom(
+  message: Message,
+  code: string,
+  env: Env,
+  config: Config,
+): Promise<Response> {
+  if (!config.APP_BASE_URL?.startsWith('https:') || !roomCodeSchema.safeParse(code).success)
+    return welcome(message, config);
+  if (!(await env.ROOMS.getByName(code).exists()))
+    return say(message, `Table ${code} has closed. Ask your friend for a new invite.`, {
+      text: 'Open the game',
+      web_app: { url: config.APP_BASE_URL },
+    });
+  const url = new URL(config.APP_BASE_URL);
+  url.searchParams.set('room', code);
+  return say(message, `Your seat at table ${code} is waiting.`, {
+    text: 'Join the table',
+    web_app: { url: url.href },
+  });
 }
 
 function welcome(message: Message, config: Config): Response {

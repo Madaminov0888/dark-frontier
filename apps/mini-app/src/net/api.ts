@@ -109,7 +109,8 @@ export async function sendInvite(code: string, duel: boolean): Promise<boolean> 
 export function inviteLink(code: string): string | null {
   if (!telegram()) return `${location.origin}/?room=${code}`;
   // Inside Telegram the page address would open outside of it, without the person's name.
-  return session?.bot ? `https://t.me/${session.bot}?startapp=${code}` : null;
+  if (!session?.bot) return null;
+  return `https://t.me/${session.bot}?${session.directLinks ? 'startapp' : 'start'}=${code}`;
 }
 
 export const findRoom = (code: string) =>

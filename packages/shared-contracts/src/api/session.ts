@@ -15,6 +15,8 @@ export const sessionResponseSchema = z.object({
   name: z.string(),
   /** The bot's username, to build invite links. `null` on a server without a bot. */
   bot: z.string().nullable(),
+  /** Whether a link to the bot can open the game itself, or only the bot's chat. */
+  directLinks: z.boolean(),
 });
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;
 

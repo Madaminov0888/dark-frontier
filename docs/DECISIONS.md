@@ -241,3 +241,11 @@ nugget, good or token is lost and that no shot goes too far. A separate trial pl
 matches with single expansions, all of them and random mixes, in every mode for 2 to 8 players. All of
 them ended without an error. In duels the characters win between 23% (Pieter Vos, who has to give up cards for
 nuggets) and 68%. The base game alone already ranges from 36% to 68%, so nobody else was left out.
+
+## 24. Invite links work without the Main Mini App (2026-12-24)
+
+The first real invite opened only the bot's chat. A `?startapp=` link opens the game directly, but only
+once the owner has set the Main Mini App in @BotFather, and no Bot API method can set it. The Worker
+asks Telegram (`getMe`, `has_main_web_app`) and until then uses a `?start=` link: the friend presses
+Start, and the bot answers with a button that opens that room. `GET /api/health` shows which kind is in
+use as `directLinks`.
