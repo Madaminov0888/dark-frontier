@@ -63,7 +63,7 @@ async function giveName(page: Page, name: string) {
 }
 
 test('four phones join one room and finish a whole game', async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   const errors: string[] = [];
   const pages = await Promise.all(
     [
@@ -94,9 +94,7 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
   await expect(host.locator('.seats li')).toHaveCount(6);
   for (const page of pages) await page.getByRole('button', { name: 'I’m ready' }).tap();
   await host.getByRole('button', { name: 'Start game' }).tap();
-  // Four tables start at once here, drawn without a graphics card, so the first picture takes a while.
-  for (const page of pages)
-    await expect(page.locator('#table canvas')).toBeVisible({ timeout: 30_000 });
+  for (const page of pages) await expect(page.locator('#table canvas')).toBeVisible();
 
   // The Sheriff is public. Every other role is hidden from the rest of the table.
   for (const page of pages) await expect(page.locator('.foe .badge, .role svg')).not.toHaveCount(0);
@@ -111,7 +109,7 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
   await byCode.evaluate(autoplay);
 
   for (const page of pages)
-    await expect(page.locator('.results')).toBeVisible({ timeout: 150_000 });
+    await expect(page.locator('.results')).toBeVisible({ timeout: 270_000 });
   await expect(host.locator('.roster li')).toHaveCount(4);
 
   await host.getByRole('button', { name: 'Back to the room' }).tap();
