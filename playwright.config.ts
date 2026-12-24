@@ -8,7 +8,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   // GitHub's machines draw the table without a graphics card, too slowly for two tests at once.
-  ...(process.env.CI && { workers: 1 }),
+  ...(process.env.CI && { workers: 1, expect: { timeout: 20_000 } }),
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL, trace: 'on-first-retry' },
   projects: [{ name: 'mobile-chromium', use: { ...devices['Pixel 7'] } }],
