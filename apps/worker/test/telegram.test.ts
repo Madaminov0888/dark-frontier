@@ -1,7 +1,22 @@
 import { env } from 'cloudflare:workers';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSession } from '../src/auth/session';
+import { forgetMainApp } from '../src/bot/main-app';
 import worker from '../src/index';
+
+/** Telegram's side: whether the owner has set the Main Mini App, and its answer to an invite. */
+const telegram = (mainApp: boolean, invite?: () => Response) =>
+  vi.spyOn(globalThis, 'fetch').mockImplementation((to) => {
+    const url = to instanceof Request ? to.url : String(to);
+    if (url.endsWith('/getMe'))
+      return Promise.resolve(Response.json({ ok: true, result: { has_main_web_app: mainApp } }));
+    if (!invite) throw new Error('No other call was expected');
+    return Promise.resolve().then(invite);
+  });
+beforeEach(forgetMainApp);
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const SECRET = 'made-up-webhook-secret-for-tests';
 const configured = {
@@ -49,6 +64,7 @@ describe('the bot', () => {
   });
 
   it('opens a table for a group, with the sender as host', async () => {
+    telegram(true);
     const reply = await ask('/frontier@bangerGame_bot');
     expect(reply).toMatchObject({ method: 'sendPhoto', chat_id: -100 });
     expect(reply?.photo).toMatch(/^https:\/\/game\.example\.com\/invite\.jpg/);
@@ -63,6 +79,26 @@ describe('the bot', () => {
     expect(reply?.reply_markup.inline_keyboard[0]?.[0]?.web_app?.url).toBe(configured.APP_BASE_URL);
   });
 
+  it('sends people to its own chat while links cannot open the game', async () => {
+    telegram(false);
+    const reply = await ask('/frontier');
+    const link = reply?.reply_markup.inline_keyboard[0]?.[0]?.url ?? '';
+    const code = /^https:\/\/t\.me\/bangerGame_bot\?start=(\w{4})$/.exec(link)?.[1] ?? '';
+
+    // Pressing Start there sends the code, and the answer opens that very room.
+    const answer = await ask(`/start ${code}`, 'private');
+    expect(answer?.text).toContain(code);
+    expect(answer?.reply_markup.inline_keyboard[0]?.[0]?.web_app?.url).toBe(
+      `https://game.example.com/?room=${code}`,
+    );
+  });
+
+  it('says so when the table of an invite has closed', async () => {
+    const reply = await ask('/start ZZZX', 'private');
+    expect(reply?.text).toContain('has closed');
+    expect(reply?.reply_markup.inline_keyboard[0]?.[0]?.web_app?.url).toBe(configured.APP_BASE_URL);
+  });
+
   it('stays quiet about everything else', async () => {
     expect(await ask('hello there')).toBeNull();
     expect(await ask('/start')).toBeNull();
@@ -73,10 +109,6 @@ describe('the bot', () => {
 });
 
 describe('an invite from the lobby', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   const inviteFrom = async (id: string, code: string) => {
     const identity = { id, name: 'Ada', photo: null };
     const token = await createSession(identity, 'local-development-only', Date.now() / 1000);
@@ -94,12 +126,10 @@ describe('an invite from the lobby', () => {
 
   it('prepares a picture with a button that opens this room', async () => {
     await openRoom('ABCD');
-    const telegram = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(Response.json({ ok: true, result: { id: 'prepared-1' } }));
+    const calls = telegram(true, () => Response.json({ ok: true, result: { id: 'prepared-1' } }));
     const response = await inviteFrom('tg-42', 'ABCD');
     expect(await response.json()).toEqual({ id: 'prepared-1' });
-    const sent = JSON.parse(telegram.mock.calls[0]?.[1]?.body as string) as unknown;
+    const sent = JSON.parse(calls.mock.calls[1]?.[1]?.body as string) as unknown;
     expect(sent).toMatchObject({
       user_id: 42,
       allow_group_chats: true,
@@ -115,9 +145,9 @@ describe('an invite from the lobby', () => {
   it('fails without naming the token, so the app can send a plain link', async () => {
     await openRoom('ABCE');
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(
-      new Error(`https://api.telegram.org/bot${configured.TELEGRAM_BOT_TOKEN}/`),
-    );
+    telegram(true, () => {
+      throw new Error(`https://api.telegram.org/bot${configured.TELEGRAM_BOT_TOKEN}/`);
+    });
     const response = await inviteFrom('tg-42', 'ABCE');
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: 'no_invite' });

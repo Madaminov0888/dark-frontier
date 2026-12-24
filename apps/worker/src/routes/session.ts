@@ -1,4 +1,5 @@
 import { sessionRequestSchema, type SessionResponse } from '@dark-frontier/shared-contracts';
+import { opensFromLinks } from '../bot/main-app';
 import { createSession } from '../auth/session';
 import { validateInitData, type Identity } from '../auth/telegram';
 import { sessionSecret, type Config } from '../config/env';
@@ -29,5 +30,6 @@ export async function openSession(request: Request, config: Config): Promise<Res
     name: identity.name,
     // Invite links only work once the bot really runs.
     bot: config.TELEGRAM_BOT_TOKEN ? config.BOT_USERNAME : null,
+    directLinks: await opensFromLinks(config),
   } satisfies SessionResponse);
 }

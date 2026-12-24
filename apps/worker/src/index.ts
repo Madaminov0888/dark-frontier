@@ -14,7 +14,7 @@ export default {
       const { pathname } = new URL(request.url);
       const route = `${request.method} ${pathname}`;
 
-      if (route === 'GET /api/health') return health(config);
+      if (route === 'GET /api/health') return await health(config);
       if (route === 'POST /api/session') return await openSession(request, config);
       if (route === 'POST /api/rooms') return await createRoom(request, env, config);
       if (route === 'POST /api/telegram') return await telegramWebhook(request, env, config);

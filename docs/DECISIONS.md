@@ -149,3 +149,11 @@ the class `wide` on the page and sets `--u`, one unit of a 1440 by 860 drawing. 
 measured in that unit, so it looks the same on a small laptop and a large screen. Its styles are in
 `design/wide.css`, and the phone's styles are untouched. The two layouts share every component and all
 game code. Only places, sizes and pictures differ, and changing the window's size in a match is safe.
+
+## Invite links work without the Main Mini App (2026-12-24)
+
+The first real invite opened only the bot's chat. A `?startapp=` link opens the game directly, but only
+once the owner has set the Main Mini App in @BotFather, and no Bot API method can set it. The Worker
+asks Telegram (`getMe`, `has_main_web_app`) and until then uses a `?start=` link: the friend presses
+Start, and the bot answers with a button that opens that room. `GET /api/health` shows which kind is in
+use as `directLinks`.
