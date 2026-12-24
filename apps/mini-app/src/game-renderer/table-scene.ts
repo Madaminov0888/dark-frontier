@@ -28,9 +28,12 @@ export interface TableScene {
   destroy(): void;
 }
 
-/** Frames a second: normally, when a device counts as too slow for that, and at rest on such a device. */
+/**
+ * Frames a second: normally, when a device counts as too slow for that, and at rest on such a device
+ * or for somebody who asked for less motion.
+ */
 const SMOOTH = 30;
-const STRUGGLING = 10;
+const STRUGGLING = 15;
 const RESTING = 3;
 
 const still = () =>
@@ -152,7 +155,7 @@ export async function mountTableScene(host: HTMLElement, wide = false): Promise<
       pace += (elapsedMS - pace) * 0.1;
       weak = pace > 1000 / STRUGGLING;
     }
-    app.ticker.maxFPS = weak && motions.length === 0 ? RESTING : SMOOTH;
+    app.ticker.maxFPS = (weak || still()) && motions.length === 0 ? RESTING : SMOOTH;
     // Never more than a tenth of a second, so a card in flight does not jump after a rest.
     const dt = Math.min(deltaMS, 100) / 1000;
     if (!still()) {

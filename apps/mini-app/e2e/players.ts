@@ -63,7 +63,13 @@ export async function guest(
   errors: string[],
   size: { width: number; height: number },
 ) {
-  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true });
+  // Several tables on one machine without a graphics card are too slow to draw every bit of dust.
+  const context = await browser.newContext({
+    viewport: size,
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
