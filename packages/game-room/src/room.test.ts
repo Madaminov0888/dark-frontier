@@ -1,8 +1,16 @@
 import type { CardEffect } from '@dark-frontier/game-domain';
-import type { ClientMessage } from '@dark-frontier/shared-contracts';
+import { serverMessageSchema, type ClientMessage } from '@dark-frontier/shared-contracts';
 import { describe, expect, it } from 'vitest';
 import { beats, REVEAL_MS, watchMs } from './pace';
-import { ANSWER_MS, COVER_AFTER_MS, EXPIRE_MS, HOST_AWAY_MS, IDLE_TURN_MS, Room } from './room';
+import {
+  ANSWER_MS,
+  COVER_AFTER_MS,
+  EXPIRE_MS,
+  HOST_AWAY_MS,
+  IDLE_TURN_MS,
+  Room,
+  type RoomState,
+} from './room';
 
 function seeded(seed: number): () => number {
   let a = seed;
@@ -142,6 +150,43 @@ describe('lobby', () => {
     const t = setup([]);
     expect(t.room.expired(t.now() + EXPIRE_MS - 1)).toBe(false);
     expect(t.room.expired(t.now() + EXPIRE_MS)).toBe(true);
+  });
+});
+
+describe('a room stored before there were modes, expansions and duels', () => {
+  it('goes back to its lobby, and its players can start again', () => {
+    const t = setup(['ben', 'cy', 'di']);
+    t.start();
+    const stored = JSON.parse(JSON.stringify(t.room.state)) as Record<string, unknown> & {
+      settings: object;
+      members: object[];
+      game: object;
+      clock: object;
+    };
+    const drop = (from: object, ...keys: string[]) => {
+      for (const key of keys) Reflect.deleteProperty(from, key);
+    };
+    drop(stored, 'opener');
+    drop(stored.settings, 'mode', 'packs');
+    drop(stored.game, 'mode', 'events', 'order', 'later');
+    drop(stored.clock, 'totalMs');
+    for (const m of stored.members) drop(m, 'wins');
+
+    const room = new Room(stored as unknown as RoomState, seeded(3));
+    const ids = ['ann', 'ben', 'cy', 'di'];
+    const readable = () => {
+      const snapshot: unknown = JSON.parse(JSON.stringify(room.snapshotFor('ann', t.now())));
+      return serverMessageSchema.safeParse(snapshot).success;
+    };
+    for (const id of ids) room.join({ id, name: id, photo: null }, t.now());
+    expect(room.state.game).toBeNull();
+    expect(readable()).toBe(true);
+    for (const id of ids)
+      room.handle(id, { type: 'room.ready', ready: true, requestId: '' }, t.now());
+    expect(room.handle('ann', { type: 'room.start', requestId: '' }, t.now())).toEqual({
+      ok: true,
+    });
+    expect(readable()).toBe(true);
   });
 });
 

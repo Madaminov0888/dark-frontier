@@ -115,6 +115,8 @@ export class Room {
     const old: Partial<RoomSettings> = state.settings;
     old.mode ??= 'classic';
     old.packs ??= [];
+    for (const m of state.members as (Omit<Member, 'wins'> & { wins?: number })[]) m.wins ??= 0;
+    (state as Partial<RoomState>).opener ??= null;
     const game: Partial<GameState> | null = state.game;
     if (game && !(game.mode && game.events && game.order && game.later)) state.game = null;
   }
