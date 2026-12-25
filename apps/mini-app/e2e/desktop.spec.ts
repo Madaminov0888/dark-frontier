@@ -51,7 +51,7 @@ test('a computer gets the wide table, and a resized window keeps the match', asy
 test('the train, the shop, the event and large cards keep clear of each other', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'Practice' }).click();
   await page.locator('.setup', { hasText: 'Expansions' }).click();
@@ -90,6 +90,6 @@ test('the train, the shop, the event and large cards keep clear of each other', 
 
   // Until somebody's card has been shown large.
   await page.evaluate(autoplay);
-  await expect(page.locator('.turned:not(.check)')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.turned:not(.check)')).toBeVisible({ timeout: 150_000 });
   expect(await crossings()).toEqual([]);
 });

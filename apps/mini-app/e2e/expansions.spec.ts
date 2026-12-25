@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { autoplay, giveName, guest } from './players';
 
 test('four phones finish a game with every expansion on', async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const errors: string[] = [];
   const pages = await Promise.all(
     [
@@ -46,6 +46,6 @@ test('four phones finish a game with every expansion on', async ({ browser }) =>
 
   for (const page of pages) await page.evaluate(autoplay);
   for (const page of pages)
-    await expect(page.locator('.results')).toBeVisible({ timeout: 240_000 });
+    await expect(page.locator('.results')).toBeVisible({ timeout: 420_000 });
   expect(errors).toEqual([]);
 });

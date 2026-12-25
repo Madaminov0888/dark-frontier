@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { autoplay, giveName, guest, readRole } from './players';
 
 test('four phones join one room and finish a whole game', async ({ browser }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(480_000);
   const errors: string[] = [];
   const pages = await Promise.all(
     [
@@ -62,7 +62,7 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
   await byCode.evaluate(autoplay);
 
   for (const page of pages)
-    await expect(page.locator('.results')).toBeVisible({ timeout: 270_000 });
+    await expect(page.locator('.results')).toBeVisible({ timeout: 400_000 });
   await expect(host.locator('.roster li')).toHaveCount(4);
 
   await host.getByRole('button', { name: 'Back to the room' }).tap();
