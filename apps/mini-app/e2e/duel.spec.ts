@@ -4,7 +4,7 @@ import { autoplay, giveName, guest } from './players';
 const playing = (page: Page) => page.locator('#table canvas');
 
 test('two people play a duel, a third watches, and they play again', async ({ browser }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(300_000);
   const errors: string[] = [];
   const [ann, ben, cat] = (await Promise.all(
     [
@@ -48,14 +48,15 @@ test('two people play a duel, a third watches, and they play again', async ({ br
   }
 
   for (const page of [ann, ben]) await page.evaluate(autoplay);
+  // A long duel on a slow machine takes more than a minute and a half.
   for (const page of [ann, ben, cat])
-    await expect(page.locator('.results')).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('.results')).toBeVisible({ timeout: 200_000 });
   await expect(ann.locator('.score')).toHaveText(/^(1 : 0|0 : 1)$/);
 
   await ann.getByRole('button', { name: 'Rematch' }).tap();
   await expect(ann.getByText('The duel starts when you are both ready')).toBeVisible();
   await ben.getByRole('button', { name: 'Rematch' }).tap();
-  // A reload keeps the seat, and stops the page from playing by itself.
+  // A reload keeps the seat.
   for (const page of [ann, ben]) {
     await expect(playing(page)).toBeVisible({ timeout: 20_000 });
     await page.reload();

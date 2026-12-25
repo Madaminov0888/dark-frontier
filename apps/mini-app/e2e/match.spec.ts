@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { autoplay, giveName, guest } from './players';
+import { autoplay, giveName, guest, readRole } from './players';
 
 test('four phones join one room and finish a whole game', async ({ browser }) => {
   test.setTimeout(360_000);
@@ -50,7 +50,7 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
     await expect(page.getByText('Only you can see this.')).toHaveCount(
       titles[i] === 'Sheriff' ? 0 : 1,
     );
-  for (const page of pages) await page.getByRole('button', { name: 'Got it' }).tap();
+  for (const page of pages) await readRole(page);
   for (const page of pages) await expect(page.locator('.role-sheet')).toHaveCount(0);
 
   for (const page of pages) await page.evaluate(autoplay);
