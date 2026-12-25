@@ -301,7 +301,8 @@ the two characters. They are easy to change.
 - **Misfire** is put on another player, like Jail, and checked at the start of their turn, after Dynamite
   and Jail. On spades it costs the weapon and 1 health, and it stays. Anything else discards it.
 - **Quickdraw Holster** and **Canteen** work in your own turn. Dodge City has another card called Canteen,
-  so this one has the id `water_canteen`.
+  so this one has the id `water_canteen`. The owner decided later that the Canteen works only once: it is
+  discarded with the hand card (2026-12-25).
 - **Sawed-Off Shotgun**: only a BANG! at distance 1 needs 2 Missed!.
 - **Bulletproof Vest** counts as one Missed!. It also stops Indians! and ends a Duel without a loser. It
   does not help against Dynamite, which is nobody's attack.

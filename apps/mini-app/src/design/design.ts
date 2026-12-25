@@ -72,7 +72,7 @@ const GEAR_NOTE: Partial<Record<CardEffect, { mark: string; note: string }>> = {
   bounty_poster: { mark: '$', note: 'First hit on you pays 2' },
   misfire: { mark: '♠', note: 'May break your weapon' },
   quickdraw_holster: { mark: '+', note: 'Empty hand: draw 1' },
-  water_canteen: { mark: '♥', note: 'Discard 1: 1 health' },
+  water_canteen: { mark: '♥', note: 'Once: 1 card, 1 health' },
   sawed_off: { mark: '1', note: 'Range 1, needs 2 Missed!' },
   bulletproof_vest: { mark: '◆', note: 'Takes one hit' },
   false_alarm: { mark: '∅', note: 'Calls off a card on you' },

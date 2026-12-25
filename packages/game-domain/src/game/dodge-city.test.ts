@@ -173,6 +173,7 @@ describe('gear for a later turn', () => {
     s = use(s, 0, 'conestoga', 2, 'hand').state;
     s = use(s, 0, 'can_can', 2, 'hand').state;
     expect([hp(s)[0], hands(s)]).toEqual([3, [4, 0, 0, 0]]);
+    expect(s.players[0]?.gear).toEqual([]);
   });
 });
 

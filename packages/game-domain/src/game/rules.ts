@@ -479,7 +479,6 @@ const PER_TURN: Partial<Record<PowerId, number>> = {
   double_advance: 1,
   sleeper_car: 1,
   quickdraw_holster: 1,
-  water_canteen: 1,
 };
 /** Gear in front of a player that comes with a button. */
 const GEAR_POWERS = ['lemat', 'quickdraw_holster', 'water_canteen'] as const;

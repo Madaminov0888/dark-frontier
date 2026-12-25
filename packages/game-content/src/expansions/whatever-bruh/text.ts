@@ -37,8 +37,8 @@ export const cards = {
   },
   water_canteen: {
     name: 'Canteen',
-    short: 'Discard 1 for 1 health',
-    text: 'Once in each of your turns, you may discard a hand card to regain 1 health.',
+    short: 'Once: 1 card for 1 health',
+    text: 'In your turn, you may discard it together with a hand card to regain 1 health.',
   },
   sawed_off: {
     name: 'Sawed-Off Shotgun',
