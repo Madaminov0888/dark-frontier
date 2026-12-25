@@ -159,7 +159,9 @@ export function Table({
       )}
       {children}
       <p id="say" key={shown.key} className={`pop ${turning ? 'check' : ''}`} aria-live="polite">
-        {shown.text} {shown.verdict && <VerdictText verdict={shown.verdict} />}
+        {/* Nothing at all without a text, so the empty line stays hidden. */}
+        {shown.text && `${shown.text} `}
+        {shown.verdict && <VerdictText verdict={shown.verdict} />}
       </p>
     </div>
   );

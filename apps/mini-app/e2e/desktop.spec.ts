@@ -61,6 +61,7 @@ test('the train, the shop, the event and large cards keep clear of each other', 
   await page.getByRole('button', { name: 'Start game' }).click();
   await expect(page.locator('#table canvas')).toBeVisible();
   await expect(page.locator('#market')).toBeVisible();
+  await page.getByRole('button', { name: 'Got it' }).click();
 
   const crossings = () =>
     page.evaluate(() => {
