@@ -47,13 +47,13 @@ export function Hand({
   onInfo: (card: Card) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, card: 118 });
+  const [size, setSize] = useState({ width: 0, card: 106 });
   const { wide, unit } = useScreen();
   const cardWidth = wide ? CARD_WIDE * unit : size.card;
   useEffect(() => {
     if (!box.current) return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setSize({ width: entry.contentRect.width, card: innerHeight <= 700 ? 98 : 118 });
+      if (entry) setSize({ width: entry.contentRect.width, card: innerHeight <= 700 ? 96 : 106 });
     });
     observer.observe(box.current);
     return () => {

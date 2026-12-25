@@ -420,28 +420,101 @@
   max-width: 40%;
   font-size: max(15px, calc(var(--u) * 20));
 }
+/*
+ * The middle of the table, from top to bottom: the train, then the shop, the piles and the event side
+ * by side, then the line that tells what happened. Large cards take the place of the piles, and
+ * `--room` is how wide they can be between the shop and the event.
+ */
 .wide .turned {
-  bottom: 24%;
+  --room: 60%;
+  --large: 210;
+  inset: 26.5% 0 auto;
+  align-items: flex-start;
 }
 .wide .turned span {
-  width: min(calc(var(--u) * 210), calc(60% / var(--n)));
+  width: min(calc(var(--u) * var(--large)), calc((var(--room) - 12px * (var(--n) - 1)) / var(--n)));
+}
+.wide #events:has(#train) ~ #table .turned:not(.check) {
+  --large: 178;
+  top: 34.8%;
+}
+.wide #events:has(#market, .event) ~ #table .turned:not(.check) {
+  --room: calc(36% - var(--u) * 232);
+}
+.wide #events:has(#market, .event) ~ #table .turned:not(.check) ~ #say {
+  max-width: 21%;
+}
+.wide .turned ~ #say {
+  top: 64%;
+}
+/* A checked card gets the table to itself. */
+.wide .turned.check {
+  --large: 190;
+  top: 29%;
+}
+.wide .turned.check ~ #say {
+  top: 60%;
+}
+/* The one opponent in a duel is larger, so the cards are smaller. */
+.wide #seats.n1 ~ .turned {
+  --large: 156;
+  top: 34.8%;
+}
+.wide #seats.n1 ~ .turned.check ~ #say {
+  top: 61%;
+}
+.wide .game:has(.hush) :is(#train, #market, .event) {
+  opacity: 0.35;
+}
+.wide .game:has(.spread, .turned.check) :is(#train, #market, .event) {
+  visibility: hidden;
+  opacity: 0;
+}
+.wide :is(#train, #market, .event) {
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
 }
 .wide #say.check .verdict {
   font-size: max(23px, calc(var(--u) * 30));
 }
 .wide .spread {
-  padding-bottom: 26vh;
-  gap: calc(var(--u) * 16);
+  align-content: flex-start;
+  gap: calc(var(--u) * 8) calc(var(--u) * 12);
+  /* Between the seats at the sides, and below those at the top. */
+  padding: 0 17.5%;
   background: radial-gradient(
     color-mix(in srgb, var(--ink) 88%, transparent),
     color-mix(in srgb, var(--ink) 60%, transparent)
   );
 }
+.wide .spread::before {
+  content: '';
+  flex: 1 0 100%;
+  height: 28vh;
+}
+.wide #seats.n1 ~ .spread::before {
+  height: 33.5vh;
+}
+/* Here the seats at the sides are further in. */
+.wide #seats:is(.n5, .n6) ~ .spread {
+  padding-inline: 21%;
+}
 .wide .spread p {
-  font: 400 max(20px, calc(var(--u) * 28)) var(--display);
+  font: 400 max(20px, calc(var(--u) * 28)) / 1.2 var(--display);
 }
 .wide .spread button {
-  width: min(12%, var(--card));
+  width: min(var(--card), calc((100% - var(--u) * 12 * (var(--n) - 1)) / var(--n) - 0.5px));
+}
+.wide .spread ~ #say {
+  top: 61.5%;
+  z-index: 6;
+}
+.wide #seats.n1 ~ .spread button {
+  width: calc(var(--u) * 136);
+}
+.wide #seats.n1 ~ .spread ~ #say {
+  top: 63.5%;
 }
 
 /* Bottom left: the whole character card, health, role and gear */
@@ -599,14 +672,14 @@
 .wide .event {
   position: absolute;
   z-index: 2;
-  left: 66.5%;
-  top: 43%;
+  left: 68.6%;
+  top: 35%;
   width: calc(var(--u) * 190);
   flex-direction: column;
   gap: 0;
   padding: 0 0 calc(var(--u) * 8);
   text-align: center;
-  transform: translate(-50%, -50%) rotate(2deg);
+  transform: translateX(-50%) rotate(2deg);
   outline: calc(var(--u) * 3) solid var(--ink);
   box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 18) var(--ink);
 }
@@ -638,22 +711,22 @@
 .wide #events {
   display: contents;
 }
-.wide #events.two .event + .event {
-  left: 32%;
-  transform: translate(-50%, -50%) rotate(-2deg);
+.wide #events.two .event ~ .event {
+  left: 31%;
+  transform: translateX(-50%) rotate(-2deg);
 }
 
-/* The counter takes the left of the deck, so a second event moves under the first. */
+/* The counter takes the left of the deck, so two events share the right. */
 .wide #market {
   position: absolute;
-  left: 31.5%;
-  top: 43%;
+  left: 32.5%;
+  top: 35.5%;
   flex-direction: column;
   align-items: stretch;
   gap: calc(var(--u) * 8);
   width: calc(var(--u) * 200);
   padding: calc(var(--u) * 10);
-  transform: translate(-50%, -50%) rotate(-1.5deg);
+  transform: translateX(-50%) rotate(-1.5deg);
   box-shadow:
     0 0 0 3px var(--ink),
     0 calc(var(--u) * 8) calc(var(--u) * 20) var(--ink);
@@ -688,11 +761,17 @@
   width: 100%;
 }
 .wide #events.shop.two .event {
-  top: 34%;
+  left: calc(68.6% - var(--u) * 64);
+  width: calc(var(--u) * 122);
 }
-.wide #events.shop.two .event + .event {
-  left: 67.5%;
-  top: 55%;
+.wide #events.shop.two .event ~ .event {
+  left: calc(68.6% + var(--u) * 64);
+}
+.wide #events.shop.two .event img {
+  height: calc(var(--u) * 84);
+}
+.wide #events.shop.two .event b {
+  font-size: max(12px, calc(var(--u) * 16));
 }
 
 /* The train rolls along the far side of the table. */
@@ -700,7 +779,7 @@
   position: absolute;
   left: 50%;
   top: 29.8%;
-  width: calc(var(--u) * 400);
+  width: calc(var(--u) * 344);
   min-height: 0;
   transform: translate(-50%, -50%);
   box-shadow:
@@ -713,16 +792,8 @@
 .wide #train b {
   font-size: max(11px, calc(var(--u) * 14));
 }
-/* Beside the event and the shop it moves over to leave both readable. */
-.wide #events:has(.event) ~ #train {
-  left: 45%;
-}
-.wide #events:has(~ #train) #market {
-  top: 47.5%;
-}
 /* A duel has one big seat in the middle, and free room to the left of it. */
-.wide #train:has(~ #seats.n1, ~ * #seats.n1),
-.wide #events:has(.event) ~ #train:has(~ #seats.n1, ~ * #seats.n1) {
+.wide #events:has(~ * #seats.n1) #train {
   left: 31.5%;
   top: 25%;
   width: calc(var(--u) * 330);

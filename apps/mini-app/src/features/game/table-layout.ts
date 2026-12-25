@@ -48,8 +48,8 @@ const SPOTS: Record<number, Spot[]> = {
 const WIDE_SPOTS: Record<number, Spot[]> = {
   1: [[0.5, 0.19]],
   2: [
-    [0.22, 0.27],
-    [0.78, 0.27],
+    [0.16, 0.3],
+    [0.84, 0.3],
   ],
   3: [
     [0.13, 0.45],

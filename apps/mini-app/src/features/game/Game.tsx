@@ -300,6 +300,8 @@ function Match({
   };
 
   const onTable = [view.event, view.show].filter((e) => e !== null);
+  /** Everything that lies on the table for everybody. */
+  const tiles = onTable.length + (view.market.length > 0 ? 1 : 0) + (view.train ? 1 : 0);
   const pool = choosing ? choosing.cards : [...view.hand, ...(watching ? [] : me.gear)];
   const card = pool.find((c) => c.id === selected) ?? null;
   const move = view.moves.find((m) => m.card === card?.id) ?? null;
@@ -575,10 +577,10 @@ function Match({
         />
       </header>
 
-      {(onTable.length > 0 || view.market.length > 0) && (
+      {tiles > 0 && (
         <div
           id="events"
-          className={`${onTable.length > 1 ? 'two' : ''} ${view.market.length > 0 ? 'shop' : ''}`}
+          className={`${onTable.length > 1 ? 'two' : ''} ${view.market.length > 0 ? 'shop' : ''} ${tiles > 1 ? 'shared' : ''}`}
         >
           {onTable.map((event) => (
             <EventTag
@@ -597,14 +599,14 @@ function Match({
               }}
             />
           )}
+          <TrainTag
+            view={view}
+            onOpen={() => {
+              setOpen({ sheet: 'train' });
+            }}
+          />
         </div>
       )}
-      <TrainTag
-        view={view}
-        onOpen={() => {
-          setOpen({ sheet: 'train' });
-        }}
-      />
       <Table
         view={view}
         name={name}
@@ -627,7 +629,14 @@ function Match({
         }}
       >
         {choosing && choosing.cards.length > 0 && (
-          <div className="spread">
+          <div
+            className={`spread ${choosing.cards.length > 6 ? 'many' : ''}`}
+            ref={(node) => {
+              const count = choosing.cards.length;
+              node?.style.setProperty('--n', String(count));
+              node?.style.setProperty('--each', String(Math.ceil(count / 2)));
+            }}
+          >
             <p>
               {choosing.kind === 'keep'
                 ? choosing.by === 'map'
