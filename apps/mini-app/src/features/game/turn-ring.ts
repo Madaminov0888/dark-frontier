@@ -53,6 +53,10 @@ export function drawRing(
   return out;
 }
 
+/** How far an arrow bends away from the middle of the table, or towards it. */
+const OUTWARD = [20, 0, 45, 75, 105];
+const INWARD = [-25, -50, -75];
+
 function bestPath(
   a: Point,
   z: Point,
@@ -66,8 +70,12 @@ function bestPath(
   const length = Math.hypot(ox, oy) || 1;
   let best: { score: number; path: Point[] } | null = null;
 
-  for (const margin of [11, 7, 2]) {
-    for (const bend of [20, 0, 45, -25, 75, -50, 105, -75]) {
+  // All arrows run around the table the same way, so one that dips to the middle is the last resort.
+  const tries = [OUTWARD, INWARD].flatMap((bends) =>
+    [11, 7, 2].map((margin) => ({ bends, margin })),
+  );
+  for (const { bends, margin } of tries) {
+    for (const bend of bends) {
       const cx = mx + (ox / length) * bend * 2;
       const cy = my + (oy / length) * bend * 2;
       let run: Point[] = [];

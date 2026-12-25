@@ -2,6 +2,11 @@
 #root {
   height: 100%;
 }
+/* A long press or a double click on a card is not about its text. Macs even find words in pictures. */
+.game {
+  -webkit-user-select: none;
+  user-select: none;
+}
 .menu .beta-row {
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
 }
@@ -185,7 +190,7 @@
 
 /* A watcher sees the hand at the bottom from behind */
 .card.shut {
-  left: calc(50% - 59px + var(--k) * 90px * var(--gap));
+  left: calc(50% - 53px + var(--k) * 84px * var(--gap));
 }
 
 #act {
@@ -747,6 +752,75 @@ html:not(.wide) #table {
   }
 }
 
+/*
+ * Cards to choose from keep clear of their title and of the line below them: in one row or in two,
+ * whichever leaves them larger.
+ */
+html:not(.wide) .spread {
+  --deep: calc(100cqh - 92px);
+  --row: calc((100% - 6px * (var(--n) - 1)) / var(--n) - 0.5px);
+  --half: calc((100% - 6px * (var(--each) - 1)) / var(--each) - 0.5px);
+  gap: 6px;
+  padding: 6px 12px 50px;
+}
+/* Seven or eight cards make two even rows. */
+html:not(.wide) .spread.many {
+  --w: min(
+    82px,
+    (100cqw - 24px - 6px * (var(--each) - 1)) / var(--each),
+    (var(--deep) - 6px) * 5 / 14
+  );
+  padding-inline: calc((100cqw - var(--w) * var(--each) - 6px * (var(--each) - 1)) / 2 - 1px);
+}
+html:not(.wide) .spread.many button {
+  width: var(--w);
+}
+html:not(.wide) .spread p {
+  line-height: 26px;
+}
+html:not(.wide) .spread button {
+  width: min(
+    82px,
+    max(min(var(--row), var(--deep) * 5 / 7), min(var(--half), (var(--deep) - 6px) * 5 / 14))
+  );
+}
+html:not(.wide) .spread ~ #say {
+  z-index: 6;
+  bottom: 6px;
+  max-width: 94%;
+}
+/* Large cards leave room for the line that tells what they did. */
+html:not(.wide) .turned {
+  inset: 6px 0 48px;
+}
+html:not(.wide) .turned span {
+  width: min(148px, 88% / var(--n), max(88px, (100cqh - 58px) * 5 / 7));
+}
+html:not(.wide) .turned.check {
+  inset: 4px 0 86px;
+}
+html:not(.wide) .turned.check span {
+  width: min(156px, 88% / var(--n), max(88px, (100cqh - 94px) * 5 / 7));
+}
+@container (max-height: 320px) {
+  html:not(.wide) #seats.n1 {
+    --s: 1.02;
+  }
+}
+@container (max-height: 275px) {
+  html:not(.wide) #seats.n1 {
+    --s: 0.82;
+  }
+}
+@container (max-height: 240px) {
+  html:not(.wide) #seats.n1 {
+    --s: 0.74;
+  }
+  html:not(.wide) #seats.n2 {
+    --s: 0.84;
+  }
+}
+
 /* Two events at once share the strip, by name only. A tap shows the words. */
 #events {
   display: flex;
@@ -838,32 +912,6 @@ html:not(.wide) #table {
 }
 #market.open img {
   animation: ready 2.4s ease-in-out infinite;
-}
-/* Next to an event there is room for the pictures and prices alone. */
-#events .event ~ #market > span > b,
-#events.shop .event small {
-  display: none;
-}
-#events.shop .event {
-  flex: 1;
-  padding-right: 4px;
-}
-#events.shop .event img {
-  width: 44px;
-}
-#events.shop .event b {
-  font-size: 13px;
-}
-#events .event ~ #market > span {
-  flex-direction: column;
-  gap: 0;
-}
-#events .event ~ #market img {
-  width: 34px;
-  height: 28px;
-}
-#events .event ~ #market {
-  flex: 0 1 42%;
 }
 .foe .fg .goods img,
 .rig li.goods:not(.none) img {
@@ -961,7 +1009,6 @@ html:not(.wide) #table {
   gap: 2px;
   width: 100%;
   min-height: 48px;
-  margin-top: 2px;
   padding: 0;
   color: var(--bone);
   background: var(--coal);
@@ -1029,28 +1076,169 @@ html:not(.wide) #table {
 .line small {
   color: var(--dust);
 }
-/* With events or the shop as well, the train is one line and the hand smaller, or the table
-   would have no room left. */
-:root:not(.wide) #events ~ #train {
-  min-height: 26px;
-}
-:root:not(.wide) #events ~ #train > span {
-  height: 26px;
-}
-:root:not(.wide) #events ~ #train ~ #hand {
-  height: 150px;
-}
-:root:not(.wide) #events ~ #train img {
-  display: none;
-}
-:root:not(.wide) #events ~ #train ~ #hand :is(.card, .iw) {
-  width: 98px;
-  height: 137px;
-  top: 9px;
-}
-
 /* A card in the info book that is still to be drawn */
 :is(.shelf, .top2) img.blank {
   background: var(--ink);
   border-radius: 8px;
+}
+
+/*
+ * The phone's match screen. The table is what everybody watches, so it gets every pixel that the
+ * rest can spare: what lies on the table for everybody shares one row, and so do one's own things.
+ */
+html:not(.wide) .game .gtop {
+  padding-block: 5px 3px;
+}
+html:not(.wide) #events.shared {
+  height: 50px;
+}
+html:not(.wide) #events.shared > * {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 50px;
+  padding: 0;
+}
+html:not(.wide) .shared .event {
+  position: relative;
+}
+html:not(.wide) .shared .event img {
+  width: 100%;
+  height: 100%;
+  object-position: 50% 35%;
+}
+html:not(.wide) .shared .event span {
+  position: absolute;
+  inset: auto 0 0;
+  background: var(--ink);
+}
+html:not(.wide) .shared .event b {
+  padding: 1px 3px;
+  overflow: hidden;
+  font: 700 12px/1.2 var(--body);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html:not(.wide) .shared .event small,
+html:not(.wide) .shared #market > span > b {
+  display: none;
+}
+html:not(.wide) .shared #market {
+  flex-grow: 1.7;
+  gap: 1px;
+}
+html:not(.wide) .shared #market > span {
+  position: relative;
+  height: 100%;
+}
+html:not(.wide) .shared #market img {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+html:not(.wide) .shared #market.open img {
+  box-shadow: inset 0 0 0 2px var(--glow);
+}
+html:not(.wide) .shared #market .gold {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 2px 4px;
+  background: var(--ink);
+}
+html:not(.wide) .shared #train {
+  flex-grow: 1.7;
+  gap: 1px;
+}
+html:not(.wide) .shared #train > span {
+  height: 100%;
+}
+html:not(.wide) .shared #train > .engine {
+  flex-grow: 1.4;
+}
+/* Beside other things, only the railcars that somebody can take now, as pictures. */
+html:not(.wide) .shared #train .wait,
+html:not(.wide) .shared #train > :not(.engine) b {
+  display: none;
+}
+
+html:not(.wide) #mine {
+  flex-wrap: nowrap;
+  height: 58px;
+  padding: 4px 12px 2px;
+}
+html:not(.wide) #mine > div {
+  flex: 0 1 auto;
+}
+html:not(.wide) #mine .rig {
+  flex: 1 1 0;
+  gap: 6px;
+}
+html:not(.wide) #mine .role {
+  order: 3;
+}
+html:not(.wide) .rig .none {
+  display: none;
+}
+html:not(.wide) .rig button {
+  grid-template-columns: 34px auto;
+  min-height: 46px;
+  padding-right: 0;
+}
+html:not(.wide) .rig img {
+  width: 34px;
+  height: 46px;
+}
+/* The weapon alone has room for its name. */
+html:not(.wide) .rig:has(li:nth-child(2):not(.none)) button {
+  grid-template-columns: 34px;
+}
+html:not(.wide) .rig:has(li:nth-child(2):not(.none)) button > span:not(.load-n) {
+  display: none;
+}
+
+html:not(.wide) #hand {
+  height: 164px;
+}
+html:not(.wide) :is(.card, .iw) {
+  top: 10px;
+  width: 106px;
+  height: 148px;
+}
+html:not(.wide) #time {
+  height: 22px;
+  padding-top: 4px;
+}
+html:not(.wide) #act {
+  min-height: 64px;
+  padding: 0 14px max(8px, env(safe-area-inset-bottom));
+}
+@media (max-height: 700px) {
+  html:not(.wide) #mine {
+    height: 52px;
+  }
+  html:not(.wide) #hand {
+    height: 148px;
+  }
+  html:not(.wide) :is(.card, .iw) {
+    top: 8px;
+    width: 96px;
+    height: 134px;
+  }
+}
+/* A tall table has room for larger people. */
+@container (min-height: 400px) {
+  html:not(.wide) #seats:is(.n2, .n3, .n4) {
+    --s: 1.06;
+  }
+  html:not(.wide) #seats.n5 {
+    --s: 0.96;
+  }
+  html:not(.wide) #seats.n6 {
+    --s: 0.88;
+  }
+  html:not(.wide) #seats.n7 {
+    --s: 0.8;
+  }
 }
