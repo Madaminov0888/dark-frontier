@@ -1,6 +1,7 @@
 import type { CardEffect } from '@dark-frontier/game-domain';
 import type { ClientMessage } from '@dark-frontier/shared-contracts';
 import { describe, expect, it } from 'vitest';
+import { beats, REVEAL_MS, watchMs } from './pace';
 import { ANSWER_MS, COVER_AFTER_MS, EXPIRE_MS, HOST_AWAY_MS, IDLE_TURN_MS, Room } from './room';
 
 function seeded(seed: number): () => number {
@@ -221,7 +222,46 @@ describe('a match', () => {
     const pending = game?.pending?.id ?? 0;
     t.send(t.to, { type: 'game.action', action: { type: 'check', pending } });
     expect(t.room.state.game?.pending?.kind).toBe('attack');
-    expect(t.clock(t.to)?.leftMs).toBe(ANSWER_MS);
+    // Their five seconds start once everybody has seen the card.
+    expect(t.clock(t.to)?.leftMs).toBe(REVEAL_MS + ANSWER_MS);
+  });
+
+  it('lets the table see every move before a computer player makes the next one', () => {
+    const t = setup([], 3);
+    t.start();
+    let moves = 0;
+    for (let i = 0; i < 5_000 && !t.room.state.game?.result; i++) {
+      const { botAt, clock } = t.room.state;
+      const from = t.room.lastEvent;
+      const before = t.now();
+      t.next();
+      const events = t.room.state.log.filter((l) => l.seq > from).map((l) => l.event);
+      if (events.length === 0) continue;
+      // The computer moves by itself, never because its time ran out.
+      if (botAt !== null) {
+        expect(clock?.endsAt ?? Infinity).toBeGreaterThan(botAt);
+        expect(t.now()).toBeGreaterThan(before);
+        moves++;
+      }
+      const next = t.room.state.botAt;
+      if (next !== null) expect(next - t.now()).toBeGreaterThanOrEqual(watchMs(events) + 1_000);
+    }
+    expect(moves).toBeGreaterThan(20);
+  });
+
+  it('shows a shot as one beat and a checked card before its result', () => {
+    const card = { id: 1, effect: 'shot', suit: 'S', rank: 7 } as const;
+    const shot = beats([
+      { type: 'played', seat: 0, card, target: 1 },
+      { type: 'attacked', source: 0, target: 1, attack: 'shot' },
+    ]);
+    expect(shot).toHaveLength(1);
+    const check = beats([
+      { type: 'fate', seat: 1, test: 'barrel', cards: [card], good: false },
+      { type: 'hit', seat: 1, source: 0, amount: 1 },
+    ]);
+    expect(check.map((b) => b.events[0]?.type)).toEqual(['fate', 'hit']);
+    expect(check[0]?.ms).toBe(REVEAL_MS);
   });
 
   it('never tells the others how long somebody has to answer', () => {

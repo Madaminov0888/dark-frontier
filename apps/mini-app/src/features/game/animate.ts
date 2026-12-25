@@ -1,14 +1,13 @@
 import type { ViewEvent } from '@dark-frontier/game-domain';
+import { REVEAL_MS } from '@dark-frontier/game-room';
 import type { Spot, TableScene } from '../../game-renderer/table-scene';
 
 const CENTER: Spot = [0.5, 0.5];
-const BETWEEN_CARDS_MS = 130;
-/** Long enough to read a checked card before anything comes of it. */
-export const REVEAL_MS = 1_000;
+const BETWEEN_CARDS_MS = 240;
 /** The viewer sits below the table, so shots at them land on its edge. */
 const EDGE = { phone: 0.93, wide: 0.68 };
 
-/** Turns events into card flights and shots. `shooter` is who attacked last, before these events. */
+/** Turns the events of one beat into card flights and shots. `shooter` is who attacked last, before these events. */
 export function animate(
   scene: TableScene,
   events: ViewEvent[],
@@ -90,8 +89,8 @@ export function animate(
         });
         break;
       case 'fate':
-        // The table shows the cards large while they turn over.
-        wait += REVEAL_MS;
+        // They join the pile once the table has seen them large.
+        wait += REVEAL_MS - 300;
         for (const card of event.cards)
           later(() => {
             scene.lay(card);

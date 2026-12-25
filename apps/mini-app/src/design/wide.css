@@ -424,7 +424,10 @@
   bottom: 24%;
 }
 .wide .turned span {
-  width: calc(var(--u) * 210);
+  width: min(calc(var(--u) * 210), calc(60% / var(--n)));
+}
+.wide #say.check .verdict {
+  font-size: max(23px, calc(var(--u) * 30));
 }
 .wide .spread {
   padding-bottom: 26vh;

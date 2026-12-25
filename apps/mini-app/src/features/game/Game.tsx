@@ -1,13 +1,14 @@
+import { beats } from '@dark-frontier/game-room';
 import {
   isBlue,
   canLoot,
   takesGear,
-  type Card,
   type CardEffect,
   type EventEffect,
   type GameAction,
   type GameView,
   type PlayerView,
+  type ViewEvent,
 } from '@dark-frontier/game-domain';
 import type { MemberView, RoomView, Snapshot } from '@dark-frontier/shared-contracts';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
@@ -26,7 +27,7 @@ import { SettingsList } from '../menu/Settings';
 import { ActBar } from './ActBar';
 import { EventSheet, EventTag } from './EventCard';
 import { FaceOff } from './FaceOff';
-import { animate, REVEAL_MS } from './animate';
+import { animate } from './animate';
 import { ClosedHand, Hand } from './Hand';
 import { MarketSheet, MarketTag, type Buying } from './Market';
 import { HIDDEN, Mine } from './Mine';
@@ -37,8 +38,8 @@ import { Table } from './Table';
 import { TimeBar } from './TimeBar';
 import { TrainSheet, TrainTag } from './Train';
 import { useCountdown } from './useCountdown';
-import { useSaid } from './useSaid';
-import { can, cardName, describe, distanceWhy, namesFor } from './words';
+import { useShow, type Scene } from './useShow';
+import { can, cardName, describe, distanceWhy, namesFor, verdict } from './words';
 
 const RESULTS_AFTER_MS = 3_200;
 /** The same length as the deck's pulse in beta.css. */
@@ -137,11 +138,23 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     () => seats.length === 2 && !state.log.some(({ event }) => event.type === 'drew'),
   );
   const latest = useLatestLine(state, view, seats);
-  const { said, add } = useSaid(latest);
   const { wide } = useScreen();
+  const shooter = useRef<number | null>(view.pending?.source ?? null);
+  /** Set by the viewer's own move until its events arrive. */
+  const moved = useRef(false);
+  const { shown, busy, show } = useShow(latest, ({ beat: { events } }) => {
+    const now = client.getState().snapshot?.game?.view ?? view;
+    playSounds(events, now);
+    const spot = (seat: number) => spotOf(seat, baseSeat(now), now.order, wide);
+    if (scene.current)
+      shooter.current = animate(scene.current, events, spot, shooter.current, wide);
+  });
 
   const { pending: w } = view;
-  const left = useCountdown(state.endsAt);
+  const time = useCountdown(state.endsAt);
+  // The clock has some extra time while a checked card turns over.
+  const total = state.snapshot?.clock?.totalMs ?? 0;
+  const left = time === null ? null : Math.min(time, Math.ceil(total / 1000));
   const answering =
     w?.kind === 'attack' || w?.kind === 'duel' || w?.kind === 'roulette' || w?.kind === 'dying';
   const checking = w?.kind === 'check' ? w : null;
@@ -176,36 +189,29 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     current.current = { view, seats };
   });
 
-  /** Cards that a check has just turned over. */
-  const [turned, setTurned] = useState<{ cards: Card[]; key: number } | null>(null);
-  useEffect(() => {
-    if (!turned) return;
-    const timer = setTimeout(() => {
-      setTurned(null);
-    }, REVEAL_MS + 200);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [turned]);
-
-  // Pictures, sounds and lines for what just happened.
-  const shooter = useRef<number | null>(w?.source ?? null);
+  // What just happened, one beat after another.
   useEffect(
     () =>
       client.onEvents((logged) => {
         // The snapshot is already the newest one, even though it is not on screen yet.
-        const now = client.getState().snapshot?.game ?? current.current;
-        const events = logged.map((l) => l.event);
-        playSounds(events, now.view);
-        const fate = logged.findLast((l) => l.event.type === 'fate');
-        if (fate?.event.type === 'fate') setTurned({ cards: fate.event.cards, key: fate.seq });
-        const spot = (seat: number) => spotOf(seat, baseSeat(now.view), now.view.order, wide);
-        if (scene.current)
-          shooter.current = animate(scene.current, events, spot, shooter.current, wide);
-        const names = namesFor(now.view, now.seats);
-        add(events.flatMap((e) => describe(e, now.view.you, names) ?? []));
+        const { view, seats } = client.getState().snapshot?.game ?? current.current;
+        const names = namesFor(view, seats);
+        const scenes = beats(logged.map((l) => l.event)).map((beat): Scene => {
+          const told = beat.events.find((e) => describe(e, view.you, names) !== null);
+          const [first] = beat.events;
+          const own = first !== undefined && isOwn(first, view.you);
+          return {
+            beat,
+            text: told ? describe(told, view.you, names) : null,
+            verdict: told ? verdict(told) : null,
+            cards: own ? [] : beat.cards,
+            own,
+          };
+        });
+        show(scenes, moved.current);
+        moved.current = false;
       }),
-    [client, add, wide],
+    [client, show],
   );
 
   // Only the player who has to answer knows how long is left, so only they hear the ticks.
@@ -239,14 +245,15 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     showResults.current = onResults;
   });
   useEffect(() => {
-    if (!over) return;
+    // The last card is seen before the results.
+    if (!over || busy) return;
     const timer = setTimeout(() => {
       showResults.current();
     }, RESULTS_AFTER_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [over]);
+  }, [over, busy]);
 
   if (!me) return null;
 
@@ -262,6 +269,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     setExtra(null);
     setBoarding(null);
     setOpen(null);
+    moved.current = true;
     client.send({ type: 'game.action', action });
   };
 
@@ -581,9 +589,8 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
         chosen={aims}
         mark={sparing ? 'Left out' : 'Picked'}
         canDraw={mayDraw && view.event !== 'peyote'}
-        turned={turned}
         check={checking ? (myCheck ? 'mine' : 'theirs') : null}
-        said={said}
+        shown={shown}
         scene={scene}
         onSeat={tapSeat}
         onDraw={() => {
@@ -670,7 +677,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       )}
       <TimeBar
         seconds={state.endsAt !== null && !view.result ? left : null}
-        totalMs={state.snapshot?.clock?.totalMs ?? 0}
+        totalMs={total}
         mine={
           asked ||
           myPick ||
@@ -949,6 +956,15 @@ function watchNote(room: RoomView, seats: { id: string }[]): string {
     ? 'You missed 2 turns in a row, so the computer finishes your hand.'
     : 'You get a free seat before the next game.';
 }
+
+/** Whether the viewer played, laid down or gave up the card, so they need no look at it. */
+const isOwn = (event: ViewEvent, you: number | null): boolean =>
+  you !== null &&
+  event.type !== 'fate' &&
+  event.type !== 'took' &&
+  event.type !== 'removed' &&
+  'seat' in event &&
+  event.seat === you;
 
 function useLatestLine(state: ClientState, view: GameView, seats: { name: string }[]): string {
   const [first] = useState(() => {

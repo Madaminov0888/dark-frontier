@@ -66,7 +66,35 @@ export function namesFor(view: GameView, seats: { name: string }[]): NameOf {
   return (seat) => (seat === view.you ? 'You' : (seats[seat]?.name ?? 'Stranger'));
 }
 
-/** One line for the table and the log, or `null` when another event already says it. */
+export interface Verdict {
+  text: string;
+  tone: 'good' | 'bad' | 'fuse';
+}
+
+/** What came of a checked card. Dynamite and its kind have a colour of their own. */
+export function verdict(event: ViewEvent): Verdict | null {
+  if (event.type !== 'fate') return null;
+  const text = {
+    barrel: event.good ? 'The shot is stopped.' : 'It stops nothing.',
+    jail: event.good ? 'Free to go.' : 'Still locked up.',
+    dynamite: event.good ? 'The fuse burns on.' : 'It blows!',
+    rattlesnake: event.good ? 'It does not bite.' : 'It bites!',
+    sure_shot: event.good ? 'The shot can be stopped.' : 'Nothing can stop this shot.',
+    cheat_death: event.good ? 'Not dead yet.' : 'This is the end.',
+    helena_zontero: event.good ? 'All hidden roles are dealt again.' : 'The roles stay.',
+    red_again: event.good ? 'Another turn!' : 'The turn is over.',
+    rhum: '',
+    bomb: event.good ? 'It goes to somebody else.' : 'The fuse gets shorter.',
+    dining_car: event.good ? 'A warm meal.' : 'Nothing to eat.',
+    shoot_back: event.good ? 'A shot goes back.' : 'No shot goes back.',
+    vendetta: event.good ? 'Another turn!' : 'The turn is over.',
+  }[event.test];
+  if (!text) return null;
+  const fuse = event.test === 'dynamite' || event.test === 'bomb';
+  return { text, tone: fuse ? 'fuse' : event.good ? 'good' : 'bad' };
+}
+
+/** One line for the table and the log, or `null` when another event already says it. `verdict` ends the line of a check. */
 export function describe(event: ViewEvent, you: number | null, name: NameOf): string | null {
   /** Picks the verb form for "you" or for a name. */
   const does = (seat: number, own: string, other: string) =>
@@ -108,22 +136,10 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
         : `${does(event.seat, 'put', 'puts')} ${cardName(event.card.effect)} on ${them(event.target)}.`;
     case 'fate': {
       const flips = event.cards.map(pipText).join(' and ');
-      const end = {
-        barrel: event.good ? 'The shot is stopped.' : 'It stops nothing.',
-        jail: event.good ? 'Free to go.' : 'Still locked up.',
-        dynamite: event.good ? 'The fuse burns on.' : 'It blows!',
-        rattlesnake: event.good ? 'It does not bite.' : 'It bites!',
-        sure_shot: event.good ? 'The shot can be stopped.' : 'Nothing can stop this shot.',
-        cheat_death: event.good ? 'Not dead yet.' : 'This is the end.',
-        helena_zontero: event.good ? 'All hidden roles are dealt again.' : 'The roles stay.',
-        red_again: event.good ? 'Another turn!' : 'The turn is over.',
-        rhum: '',
-        bomb: event.good ? 'It goes to somebody else.' : 'The fuse gets shorter.',
-        dining_car: event.good ? 'A warm meal.' : 'Nothing to eat.',
-        shoot_back: event.good ? 'A shot goes back.' : 'No shot goes back.',
-        vendetta: event.good ? 'Another turn!' : 'The turn is over.',
-      }[event.test];
-      return `${whose(event.seat)} fate: ${flips}. ${end}`.trim();
+      const what = testName(event.test);
+      return what
+        ? `${does(event.seat, 'check', 'checks')} ${what}: ${flips}.`
+        : `${whose(event.seat)} fate: ${flips}.`;
     }
     case 'dynamitePassed':
       return `${cardName(event.card.effect)} moves on to ${them(event.to)}.`;

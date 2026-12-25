@@ -14,7 +14,8 @@ import { picture, pipText } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
 import { ModeRules } from '../lobby/ModePicker';
 import { Tokens } from './Tokens';
-import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
+import { VerdictText } from './VerdictText';
+import { cardName, describe, distanceWhy, presence, roleName, type NameOf, verdict } from './words';
 
 const { characters, cards, roles, startingWeapon } = library;
 
@@ -318,7 +319,7 @@ export function LogSheet({
 }) {
   const lines = log.flatMap(({ seq, round, event }) => {
     const text = describe(event, you, name);
-    return text === null ? [] : [{ seq, round, text }];
+    return text === null ? [] : [{ seq, round, text, end: verdict(event) }];
   });
   return (
     <Sheet title="What happened" onClose={onClose}>
@@ -326,7 +327,9 @@ export function LogSheet({
         {lines.reverse().map((line) => (
           <li key={line.seq}>
             <small>Round {line.round}</small>
-            {line.text}
+            <span>
+              {line.text} {line.end && <VerdictText verdict={line.end} />}
+            </span>
           </li>
         ))}
       </ul>

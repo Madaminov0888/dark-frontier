@@ -27,6 +27,7 @@ import type {
   RoomSettings,
   Snapshot,
 } from '@dark-frontier/shared-contracts';
+import { revealMs, watchMs } from './pace';
 
 /** Time to answer a shot with nothing to stop it. Anyone who can stop it has as long as for a turn. */
 export const ANSWER_MS = 5_000;
@@ -497,7 +498,7 @@ export class Room {
       }
       state.audience = state.watchers.map((w) => w.id);
     }
-    this.schedule(now);
+    this.schedule(now, events);
   }
 
   // Time
@@ -521,9 +522,9 @@ export class Room {
 
   /**
    * Works out when the current wait ends and when a computer player should move. Returns whether
-   * anybody's place in the room changed.
+   * anybody's place in the room changed. `events` is what the table has yet to see.
    */
-  private schedule(now: number): boolean {
+  private schedule(now: number, events: GameEvent[] = []): boolean {
     const { state } = this;
     const changed = this.tidy(now);
     const { game } = state;
@@ -538,6 +539,8 @@ export class Room {
     const { key: turnKey } = this.turnKey(game);
     const key = w ? `wait-${String(state.match)}-${String(w.id)}` : turnKey;
     if (state.clock?.key !== key) {
+      // Nobody's time runs while a checked card turns over.
+      const start = now + revealMs(events);
       // A turn's own clock stops while somebody else is answering.
       if (state.clock?.key === turnKey)
         state.turnLeft = { key: turnKey, ms: state.clock.endsAt - now };
@@ -551,30 +554,42 @@ export class Room {
               ? HAUNT_MS
               : CHOICE_MS;
         const grace = answer || w.kind === 'check' ? GRACE_MS : 0;
-        state.clock = { key, endsAt: now + totalMs + grace, totalMs };
+        state.clock = { key, endsAt: start + totalMs + grace, totalMs };
       } else if (state.settings.turnSeconds === 0) {
         const waiting = !actor.bot && this.othersHere(actor.id);
         state.clock = waiting ? { key, endsAt: now + IDLE_TURN_MS, totalMs: IDLE_TURN_MS } : null;
       } else {
         const totalMs = state.settings.turnSeconds * 1000;
         const kept = state.turnLeft?.key === key ? Math.max(state.turnLeft.ms, 5_000) : null;
-        state.clock = { key, endsAt: now + (w ? totalMs + GRACE_MS : (kept ?? totalMs)), totalMs };
+        state.clock = {
+          key,
+          endsAt: start + (w ? totalMs + GRACE_MS : (kept ?? totalMs)),
+          totalMs,
+        };
       }
     }
 
     if (!this.covered(actor, now)) state.botAt = null;
-    else state.botAt ??= now + this.botPause(game);
+    else state.botAt ??= now + watchMs(events) + this.botPause(game);
+    // A calm computer player is never cut off by the clock.
+    if (state.clock && state.botAt !== null)
+      state.clock.endsAt = Math.max(state.clock.endsAt, state.botAt + 1);
     return changed;
   }
 
-  /** Computer players take 1 to 4 seconds to answer a shot, whether or not they can stop it. */
+  /**
+   * How long a computer player thinks, once the table has seen what happened before. An answer to a
+   * shot takes the same time whether or not they can stop it.
+   */
   private botPause(game: GameState): number {
+    const between = (from: number, to: number) => from + this.random() * (to - from);
     const kind = game.pending?.kind;
     if (kind === 'attack' || kind === 'duel' || kind === 'roulette' || kind === 'dying')
-      return 1_000 + this.random() * 3_000;
+      return between(2_000, 4_500);
     // Two or three heartbeats.
-    if (kind === 'check') return 2_200 + this.random() * 1_000;
-    return 1_100 + this.random() * 900;
+    if (kind === 'check') return between(2_400, 3_600);
+    if (kind) return between(1_800, 3_200);
+    return game.phase === 'draw' ? between(1_000, 1_800) : between(1_800, 3_800);
   }
 
   /** When `tick` is next needed. */

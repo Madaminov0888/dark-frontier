@@ -1,6 +1,5 @@
 import {
   isDelayed,
-  type Card,
   type CardEffect,
   type GameView,
   type PlayerView,
@@ -16,6 +15,8 @@ import { baseSeat, gearSide, othersFrom, spotOf } from './table-layout';
 import { drawRing } from './turn-ring';
 import { Nuggets } from './Market';
 import { Tokens } from './Tokens';
+import type { Shown } from './useShow';
+import { VerdictText } from './VerdictText';
 import { cardName, goodsName, presence, roleName, type NameOf } from './words';
 
 const FAN_MAX = 8;
@@ -33,8 +34,7 @@ export function Table({
   mark,
   canDraw,
   check,
-  turned,
-  said,
+  shown,
   scene,
   onSeat,
   onDraw,
@@ -57,9 +57,8 @@ export function Table({
   canDraw: boolean;
   /** Whose tap turns over the top card, while a barrel, jail or dynamite waits for it. */
   check: 'mine' | 'theirs' | null;
-  /** Cards a check has just turned over. */
-  turned: { cards: Card[]; key: number } | null;
-  said: { text: string; key: number };
+  /** What the table is looking at. */
+  shown: Shown;
   scene: RefObject<TableScene | null>;
   onSeat: (seat: number) => void;
   onDraw: () => void;
@@ -72,6 +71,7 @@ export function Table({
   const count = view.players.length;
   const { wide, unit } = useScreen();
   const others = othersFrom(you, view.order);
+  const turning = shown.check && shown.cards.length > 0;
   const aim =
     w?.source != null
       ? {
@@ -128,7 +128,7 @@ export function Table({
           );
         })}
       </div>
-      {(check ?? turned) && <div className="hush" aria-hidden="true" />}
+      {(check ?? turning) && <div className="hush" aria-hidden="true" />}
       <button
         id="deckb"
         type="button"
@@ -139,19 +139,27 @@ export function Table({
       >
         {check === 'mine' ? <span>Check</span> : canDraw && <span>Draw {view.draws}</span>}
       </button>
-      {turned && (
-        <div className="turned" key={turned.key}>
-          {turned.cards.map((c) => (
-            <span key={c.id}>
+      {/* A choice for everybody already fills the middle of the table. */}
+      {shown.cards.length > 0 && (turning || !children) && (
+        <div
+          className={`turned ${turning ? 'check' : ''}`}
+          key={`cards${String(shown.key)}`}
+          ref={(node) => {
+            node?.style.setProperty('--hold', `${String(shown.ms)}ms`);
+            node?.style.setProperty('--n', String(shown.cards.length));
+          }}
+        >
+          {shown.cards.map((c, i) => (
+            <span key={c?.id ?? `hidden${String(i)}`}>
               <img src={window.Cards.backUrl} alt="" />
-              <img src={window.Cards.url(c.effect, pip(c))} alt="" />
+              {c && <img src={window.Cards.url(c.effect, pip(c))} alt="" />}
             </span>
           ))}
         </div>
       )}
       {children}
-      <p id="say" key={said.key} className="pop" aria-live="polite">
-        {said.text}
+      <p id="say" key={shown.key} className={`pop ${turning ? 'check' : ''}`} aria-live="polite">
+        {shown.text} {shown.verdict && <VerdictText verdict={shown.verdict} />}
       </p>
     </div>
   );

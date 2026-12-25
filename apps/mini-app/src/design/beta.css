@@ -328,7 +328,7 @@
   }
 }
 
-/* The checked card turns over above the table, then drops onto the pile. */
+/* A card that somebody just played, took or lost, large for as long as the beat lasts. */
 .turned {
   position: absolute;
   inset: 0;
@@ -339,40 +339,90 @@
   gap: 12px;
   perspective: 700px;
   pointer-events: none;
-  animation: drop 1.2s ease-in both;
+  animation: drop var(--hold) ease-in both;
 }
 .turned span {
   position: relative;
-  width: 124px;
+  width: min(124px, calc(88% / var(--n)));
   aspect-ratio: 5/7;
-  transform-style: preserve-3d;
-  transform: rotateY(180deg);
-  animation: turn-over 0.45s ease-out;
+  border-radius: 8px;
+  box-shadow: 0 6px 22px var(--ink);
+  animation: show-card 0.3s ease-out;
 }
 .turned img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  backface-visibility: hidden;
 }
-.turned img + img {
-  transform: rotateY(180deg);
-}
-@keyframes turn-over {
+@keyframes show-card {
   from {
-    transform: translate(-40px, 30px) scale(0.5) rotateY(0);
+    transform: scale(0.5);
+    opacity: 0;
   }
 }
 @keyframes drop {
   0%,
-  82% {
+  90% {
     transform: none;
     opacity: 1;
   }
   100% {
     transform: translate(10%, 10%) scale(0.5);
     opacity: 0;
+  }
+}
+
+/* A checked card turns over first, and then its line tells what came of it. */
+.turned.check span {
+  width: min(140px, calc(88% / var(--n)));
+  box-shadow: none;
+  transform-style: preserve-3d;
+  transform: rotateY(180deg);
+  animation: turn-over 0.9s ease-in-out;
+}
+.turned.check img {
+  backface-visibility: hidden;
+}
+.turned.check img + img {
+  transform: rotateY(180deg);
+}
+@keyframes turn-over {
+  from {
+    transform: translate(-40px, 30px) scale(0.5) rotateY(0);
+  }
+  35% {
+    transform: scale(1.05) rotateY(0);
+  }
+}
+.verdict {
+  background: var(--bone);
+  padding: 0 5px;
+}
+.verdict.good {
+  color: color-mix(in srgb, var(--later) 40%, var(--later-deep));
+}
+.verdict.bad {
+  color: var(--blood-red);
+}
+.verdict.fuse {
+  background: var(--ink);
+  color: var(--bone);
+}
+#say.check {
+  max-width: 90%;
+  animation: tell 0.25s 0.8s ease-out backwards;
+}
+#say.check .verdict {
+  display: block;
+  margin-top: 4px;
+  padding: 3px 8px;
+  font-size: 23px;
+}
+@keyframes tell {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.85);
   }
 }
 

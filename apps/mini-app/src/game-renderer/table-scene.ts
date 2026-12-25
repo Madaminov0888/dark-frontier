@@ -201,7 +201,7 @@ export async function mountTableScene(host: HTMLElement, wide = false): Promise<
       sprite.scale.set(sprite.scale.x * size);
       effects.addChild(sprite);
       move(
-        0.42,
+        0.7,
         (k) => {
           sprite.position.set(x + (u - x) * k, y + (v - y) * k - Math.sin(k * Math.PI) * 26);
           sprite.rotation = (1 - k) * 0.7;

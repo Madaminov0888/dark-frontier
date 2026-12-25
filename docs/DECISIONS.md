@@ -267,3 +267,22 @@ everyone sees that clock.
 
 With the timer off, an answer has no visible limit either. The hidden limit behind it went from three to
 ten minutes, or "off" would have been shorter than the 5 minute timer.
+
+## 26. One pace for the table and the computer players (2026-12-25)
+
+The owner found the game too fast to follow: computer players moved every 1 to 2 seconds, cards crossed
+the table in 0.4 seconds, and a checked card was gone after one second. Players of other digital board
+games report the same problem, and a text needs a moment in which it neither moves nor fades.
+
+`packages/game-room/src/pace.ts` now splits what happened into beats and says how long each one stays on
+screen. The app shows the beats one after another: the card large, with one line of text. The room adds
+the same time before a computer player starts to think, so the two cannot drift apart.
+
+- A card that is played, taken or discarded stays for 2.4 seconds, a checked card for 4.
+- After that a computer player thinks for about 2 to 4 seconds. An answer to a shot takes the same time
+  whether or not they can stop it, so the pace gives nothing away.
+- A turn clock never cuts off a computer player. People do not lose time while a checked card turns over.
+- A person who makes a move does not have to wait: the beats they have not looked at yet pass quickly on
+  their own screen only.
+- The result of a check is green when it helps, red when it does not, and light on black for Dynamite and
+  the Bomb. Black letters on the paper label would look like every other line.
