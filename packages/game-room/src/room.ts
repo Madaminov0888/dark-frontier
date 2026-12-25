@@ -44,6 +44,8 @@ export const COVER_AFTER_MS = 20_000;
 export const HOST_AWAY_MS = 60_000;
 /** With the turn timer off, nobody can hold up other people for longer than this. */
 export const IDLE_TURN_MS = 10 * 60_000;
+/** At the start nobody's clock runs, and no computer player moves, while people read their role. */
+export const READING_MS = 20_000;
 /** Turns in a row that may run out without a move before the person loses their seat. */
 export const MISSED_LIMIT = 2;
 export const EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -89,6 +91,11 @@ export interface RoomState {
   clock: { key: string; endsAt: number; totalMs: number } | null;
   /** Time left of a turn that is waiting for somebody else's answer. */
   turnLeft: { key: string; ms: number } | null;
+  /**
+   * The start of a match, while `ids` still read their role. `seenAt` is when the table has seen
+   * everything that happened so far.
+   */
+  reading: { ids: string[]; until: number; seenAt: number } | null;
   /** The turn in which its player last moved, and the last turn that counted as missed. */
   movedIn: string | null;
   missedIn: string | null;
@@ -117,6 +124,7 @@ export class Room {
     old.packs ??= [];
     for (const m of state.members as (Omit<Member, 'wins'> & { wins?: number })[]) m.wins ??= 0;
     (state as Partial<RoomState>).opener ??= null;
+    (state as Partial<RoomState>).reading ??= null;
     const game: Partial<GameState> | null = state.game;
     if (game && !(game.mode && game.events && game.order && game.later)) state.game = null;
   }
@@ -144,6 +152,7 @@ export class Room {
         log: [],
         clock: null,
         turnLeft: null,
+        reading: null,
         movedIn: null,
         missedIn: null,
         audience: [],
@@ -253,6 +262,7 @@ export class Room {
     const { state } = this;
     if (this.playing && !m.bot) {
       m.left = true;
+      this.doneReading(m.id, now);
       if (this.duel) {
         this.giveUp(m, now);
         return;
@@ -356,6 +366,9 @@ export class Room {
         return OK;
       case 'room.start':
         return this.start(now);
+      case 'game.read':
+        this.doneReading(id, now);
+        return OK;
       case 'game.action': {
         const seat = state.seats.findIndex((s) => s.id === id);
         if (!state.game || seat < 0) return no('illegal_action');
@@ -452,8 +465,24 @@ export class Room {
       last < 0 ? undefined : (last + 1) % state.seats.length,
     );
     state.opener = state.seats[step.state.turn]?.id ?? null;
+    const ids = state.members.filter((m) => !this.covered(m, now)).map((m) => m.id);
+    state.reading = ids.length > 0 ? { ids, until: now + READING_MS, seenAt: now } : null;
     this.advance(step.state, step.events, now);
     return OK;
+  }
+
+  /** Once the last person has read their role, everything that waited for them moves up. */
+  private doneReading(id: string, now: number): void {
+    const { state } = this;
+    const { reading } = state;
+    if (!reading) return;
+    reading.ids = reading.ids.filter((other) => other !== id);
+    if (reading.ids.length > 0) return;
+    state.reading = null;
+    const early = reading.until - Math.max(now, reading.seenAt);
+    if (early <= 0) return;
+    if (state.clock) state.clock.endsAt -= early;
+    if (state.botAt !== null) state.botAt -= early;
   }
 
   private act(seat: number, action: GameAction, now: number): Outcome {
@@ -537,12 +566,17 @@ export class Room {
       return changed;
     }
 
+    const { reading } = state;
+    if (reading && events.length > 0)
+      reading.seenAt = Math.max(reading.seenAt, now + watchMs(events));
+    const held = reading && now < reading.until ? Math.max(reading.until, reading.seenAt) : now;
+
     const w = game.pending;
     const { key: turnKey } = this.turnKey(game);
     const key = w ? `wait-${String(state.match)}-${String(w.id)}` : turnKey;
     if (state.clock?.key !== key) {
       // Nobody's time runs while a checked card turns over.
-      const start = now + revealMs(events);
+      const start = Math.max(held, now + revealMs(events));
       // A turn's own clock stops while somebody else is answering.
       if (state.clock?.key === turnKey)
         state.turnLeft = { key: turnKey, ms: state.clock.endsAt - now };
@@ -559,10 +593,13 @@ export class Room {
         state.clock = { key, endsAt: start + totalMs + grace, totalMs };
       } else if (state.settings.turnSeconds === 0) {
         const waiting = !actor.bot && this.othersHere(actor.id);
-        state.clock = waiting ? { key, endsAt: now + IDLE_TURN_MS, totalMs: IDLE_TURN_MS } : null;
+        state.clock = waiting ? { key, endsAt: held + IDLE_TURN_MS, totalMs: IDLE_TURN_MS } : null;
       } else {
         const totalMs = state.settings.turnSeconds * 1000;
-        const kept = state.turnLeft?.key === key ? Math.max(state.turnLeft.ms, 5_000) : null;
+        const kept =
+          state.turnLeft?.key === key
+            ? Math.min(Math.max(state.turnLeft.ms, 5_000), totalMs)
+            : null;
         state.clock = {
           key,
           endsAt: start + (w ? totalMs + GRACE_MS : (kept ?? totalMs)),
@@ -572,7 +609,7 @@ export class Room {
     }
 
     if (!this.covered(actor, now)) state.botAt = null;
-    else state.botAt ??= now + watchMs(events) + this.botPause(game);
+    else state.botAt ??= Math.max(held, now + watchMs(events)) + this.botPause(game);
     // A calm computer player is never cut off by the clock.
     if (state.clock && state.botAt !== null)
       state.clock.endsAt = Math.max(state.clock.endsAt, state.botAt + 1);

@@ -17,6 +17,9 @@ test('practice starts a game with its PixiJS table and no errors', async ({ page
   await page.getByRole('button', { name: 'Start game' }).tap();
   await expect(page.locator('#table canvas')).toBeVisible();
   await expect(page.locator('.foe')).toHaveCount(6);
+  // The clock is still full, because the role comes first.
+  await expect(page.getByRole('timer')).toHaveAccessibleName('30 seconds left');
+  await page.getByRole('button', { name: 'Got it' }).tap();
   await expect(page.getByRole('timer')).toHaveAccessibleName(/^(30|2\d) seconds left$/);
 
   // Tapping a card selects it, and tapping the table puts it back.

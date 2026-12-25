@@ -218,22 +218,29 @@ export function RoleSheet({
   view,
   player,
   secret,
+  name,
+  opening = false,
   onClose,
 }: {
   view: GameView;
   player: PlayerView;
   /** Nobody else knows this role. */
   secret: boolean;
+  name: NameOf;
+  /** The match has just been dealt, and this comes up by itself. */
+  opening?: boolean;
   onClose: () => void;
 }) {
   if (!player.role) return null;
   const duel = view.players.length === 2;
   // Three players without a sheriff hunt each other in a ring.
   const prey = view.mode === 'classic' && view.players.length === 3 ? PREY[player.role] : undefined;
+  const sheriff = view.players.find((p) => p.role === 'sheriff' && p !== player);
+  const own = picture(`role-${player.role}`);
   return (
-    <Sheet title="Your role" onClose={onClose}>
+    <Sheet title="Your role" className="role-sheet" onClose={onClose}>
       <div className="big">
-        <img src={picture(view.mode === 'classic' ? 'pack-canyon' : `mode-${view.mode}`)} alt="" />
+        <img src={own || picture(`mode-${view.mode}`)} alt="" />
       </div>
       <h3>{roles[player.role].name}</h3>
       <p>
@@ -243,8 +250,20 @@ export function RoleSheet({
             ? `Take out the ${roles[prey].name} yourself and you win at once. If somebody else does it, be the last one standing. Everyone can see every role.`
             : roles[player.role].text}
       </p>
-      {view.mode !== 'classic' && <ModeRules mode={view.mode} />}
+      {opening && sheriff && (
+        <p>
+          {name(sheriff.seat)} is the {roles.sheriff.name}.
+        </p>
+      )}
       {secret && <p className="hint">Only you can see this.</p>}
+      {view.mode !== 'classic' && <ModeRules mode={view.mode} />}
+      {opening && (
+        <div className="stack">
+          <Button className="main" onClick={onClose}>
+            Got it
+          </Button>
+        </div>
+      )}
     </Sheet>
   );
 }

@@ -1,0 +1,17 @@
+/* The sheet that shows a player their role, by itself at the start and later on request. */
+.role-sheet .big img {
+  height: auto;
+  aspect-ratio: 640/440;
+  max-height: 36vh;
+}
+.role-sheet h3 {
+  font-size: 30px;
+}
+/* The rules of a mode can be longer than the screen. The button stays in reach. */
+.role-sheet .stack {
+  position: sticky;
+  bottom: 0;
+  background: var(--dark-rust);
+  /* Covers the text that would show in the margin below. */
+  box-shadow: 0 40px 0 var(--dark-rust);
+}

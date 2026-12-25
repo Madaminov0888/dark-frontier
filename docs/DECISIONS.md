@@ -320,3 +320,14 @@ Computer players use Raven's shot only on somebody they take for an enemy, so a 
 
 The computer players also had two old mistakes with cards that The Law of the West orders them to play.
 They picked gear that Switch cannot take, and paid with a card that does not count. Both are fixed.
+
+## 28. The role sheet opens a match (2026-12-25)
+
+The owner wants every player to see which role they play when a game begins. The role sheet now comes up
+by itself, with a picture for each of the four classic roles and the name of the Sheriff. In our own
+modes it shows the gang or side and the rules of the mode. Duels have open roles and already begin with
+the face-off, so they show no sheet. Neither do people who watch or who come back to a running match.
+
+No clock runs and no computer player moves until everybody has closed the sheet (`game.read`), or for 20
+seconds at most, so one absent person cannot hold up the table. A person who has read may move at once.
+If the sheet is still open when the limit has passed and the player has to act, it closes by itself.
