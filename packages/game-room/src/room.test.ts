@@ -1,5 +1,7 @@
+import type { CardEffect } from '@dark-frontier/game-domain';
 import type { ClientMessage } from '@dark-frontier/shared-contracts';
 import { describe, expect, it } from 'vitest';
+import { beats, REVEAL_MS, watchMs } from './pace';
 import { ANSWER_MS, COVER_AFTER_MS, EXPIRE_MS, HOST_AWAY_MS, IDLE_TURN_MS, Room } from './room';
 
 function seeded(seed: number): () => number {
@@ -68,12 +70,25 @@ describe('lobby', () => {
   it('asks everyone to ready up again after the setup changes', () => {
     const t = setup(['ben'], 2);
     t.send('ben', { type: 'room.ready', ready: true });
-    t.send('ann', { type: 'room.settings', settings: { turnSeconds: 0, maxPlayers: 5 } });
+    t.send('ann', {
+      type: 'room.settings',
+      settings: { turnSeconds: 0, maxPlayers: 5, packs: [], mode: 'classic' },
+    });
     expect(t.room.state.members.map((m) => m.ready)).toEqual([false, false, true, true]);
     expect(
-      t.send('ann', { type: 'room.settings', settings: { turnSeconds: 0, maxPlayers: 4 } }),
+      t.send('ann', {
+        type: 'room.settings',
+        settings: { turnSeconds: 0, maxPlayers: 4, packs: [], mode: 'classic' },
+      }),
     ).toEqual({ ok: true });
     expect(t.send('ann', { type: 'room.addBot' })).toEqual({ ok: false, code: 'room_full' });
+  });
+
+  it('switches on only finished expansions and keeps the seats within their limits', () => {
+    const t = setup([]);
+    const settings = { turnSeconds: 45, maxPlayers: 3, packs: [], mode: 'classic' } as const;
+    t.send('ann', { type: 'room.settings', settings: { ...settings, packs: [], mode: 'classic' } });
+    expect(t.room.state.settings).toMatchObject({ maxPlayers: 4, packs: [], mode: 'classic' });
   });
 
   it('hands the room to the next person when the host leaves', () => {
@@ -108,7 +123,10 @@ describe('lobby', () => {
 
   it('lets people without a seat watch, and seats them when one is free', () => {
     const t = setup(['ben'], 2);
-    t.send('ann', { type: 'room.settings', settings: { turnSeconds: 45, maxPlayers: 4 } });
+    t.send('ann', {
+      type: 'room.settings',
+      settings: { turnSeconds: 45, maxPlayers: 4, packs: [], mode: 'classic' },
+    });
     t.join('eve');
     expect(t.room.snapshotFor('eve', t.now()).room.watchers.map((w) => w.id)).toEqual(['eve']);
     expect(t.send('eve', { type: 'room.ready', ready: true })).toEqual({
@@ -138,27 +156,136 @@ describe('a match', () => {
     expect(t.room.state.match).toBe(2);
   });
 
-  it('gives every person the same time to answer a shot', () => {
+  /** Ann, or whoever is next, shoots somebody who then holds only `hand`. */
+  function shotAt(turnSeconds: 0 | 45 | 300, hand: CardEffect[], barrel = false) {
     const t = setup(['ben', 'cy', 'di']);
+    t.send('ann', {
+      type: 'room.settings',
+      settings: { turnSeconds, maxPlayers: 4, packs: [], mode: 'classic' },
+    });
     t.start();
-    for (let i = 0; i < 500; i++) {
-      const { game } = t.room.state;
-      if (game?.pending?.kind === 'attack') break;
-      const seat = game?.turn ?? 0;
-      const id = t.room.state.seats[seat]?.id ?? '';
-      const view = t.room.snapshotFor(id, t.now()).game?.view;
-      const shot = view?.hand.find((c) => c.effect === 'shot');
-      const target = view?.moves.find((m) => m.card === shot?.id && !m.blocked)?.targets?.[0];
-      if (view?.phase === 'play' && shot && target !== undefined)
-        t.send(id, { type: 'game.action', action: { type: 'play', card: shot.id, target } });
-      else t.next();
-    }
-    const { game } = t.room.state;
-    expect(game?.pending?.kind).toBe('attack');
-    expect(t.room.snapshotFor('ann', t.now()).clock?.leftMs).toBe(ANSWER_MS);
+    const { game, seats } = t.room.state;
+    if (!game) throw new Error('No match');
+    const find = (effect: CardEffect) => game.cards.findIndex((c) => c.effect === effect);
+    const shooter = game.players[game.turn];
+    const target = game.players[game.order[(game.order.indexOf(game.turn) + 1) % 4] ?? 0];
+    if (!shooter || !target) throw new Error('No players');
+    // Characters without a say in this.
+    shooter.character = 'choose_two_of_three';
+    target.character = 'choose_two_of_three';
+    target.hp = 3;
+    target.hand = hand.map(find);
+    target.gear = barrel ? [find('barrel')] : [];
+    const shot = find('shot');
+    shooter.hand = [shot];
+    game.phase = 'play';
+    const [from, to] = [seats[shooter.seat]?.id ?? '', seats[target.seat]?.id ?? ''];
+    const played = t.send(from, {
+      type: 'game.action',
+      action: { type: 'play', card: shot, target: target.seat },
+    });
+    expect(played.ok).toBe(true);
+    return { ...t, from, to, clock: (id: string) => t.room.snapshotFor(id, t.now()).clock };
+  }
+
+  it('gives 5 seconds to answer a shot that nothing can stop', () => {
+    const t = shotAt(300, ['mustang']);
+    expect(t.clock(t.to)).toMatchObject({ leftMs: ANSWER_MS, totalMs: ANSWER_MS });
     // Nothing happens before the time is up.
     t.wait(ANSWER_MS);
     expect(t.room.tick(t.now())).toBe(false);
+    t.next();
+    expect(t.room.state.game?.pending).toBeNull();
+  });
+
+  it.each([45, 300] as const)('gives a whole turn of %i seconds to use a dodge', (seconds) => {
+    const t = shotAt(seconds, ['dodge']);
+    const ms = seconds * 1000;
+    expect(t.clock(t.to)).toMatchObject({ leftMs: ms, totalMs: ms });
+    t.wait(ms);
+    expect(t.room.tick(t.now())).toBe(false);
+    t.next();
+    expect(t.room.state.game?.pending).toBeNull();
+  });
+
+  it('gives a whole turn to check a barrel, and 5 seconds after it if nothing else helps', () => {
+    const t = shotAt(300, ['mustang'], true);
+    expect(t.room.state.game?.pending?.kind).toBe('check');
+    expect(t.clock(t.to)?.leftMs).toBe(300_000);
+    // The barrel is open on the table, and so is its clock.
+    expect(t.clock(t.from)?.leftMs).toBe(300_000);
+    const { game } = t.room.state;
+    // The next card is no heart.
+    const spade = game?.cards.findIndex((c) => c.suit === 'S') ?? 0;
+    game?.deck.push(spade);
+    game?.deck.unshift(spade);
+    const pending = game?.pending?.id ?? 0;
+    t.send(t.to, { type: 'game.action', action: { type: 'check', pending } });
+    expect(t.room.state.game?.pending?.kind).toBe('attack');
+    // Their five seconds start once everybody has seen the card.
+    expect(t.clock(t.to)?.leftMs).toBe(REVEAL_MS + ANSWER_MS);
+  });
+
+  it('lets the table see every move before a computer player makes the next one', () => {
+    const t = setup([], 3);
+    t.start();
+    let moves = 0;
+    for (let i = 0; i < 5_000 && !t.room.state.game?.result; i++) {
+      const { botAt, clock } = t.room.state;
+      const from = t.room.lastEvent;
+      const before = t.now();
+      t.next();
+      const events = t.room.state.log.filter((l) => l.seq > from).map((l) => l.event);
+      if (events.length === 0) continue;
+      // The computer moves by itself, never because its time ran out.
+      if (botAt !== null) {
+        expect(clock?.endsAt ?? Infinity).toBeGreaterThan(botAt);
+        expect(t.now()).toBeGreaterThan(before);
+        moves++;
+      }
+      const next = t.room.state.botAt;
+      if (next !== null) expect(next - t.now()).toBeGreaterThanOrEqual(watchMs(events) + 1_000);
+    }
+    expect(moves).toBeGreaterThan(20);
+  });
+
+  it('shows a shot as one beat and a checked card before its result', () => {
+    const card = { id: 1, effect: 'shot', suit: 'S', rank: 7 } as const;
+    const shot = beats([
+      { type: 'played', seat: 0, card, target: 1 },
+      { type: 'attacked', source: 0, target: 1, attack: 'shot' },
+    ]);
+    expect(shot).toHaveLength(1);
+    const check = beats([
+      { type: 'fate', seat: 1, test: 'barrel', cards: [card], good: false },
+      { type: 'hit', seat: 1, source: 0, amount: 1 },
+    ]);
+    expect(check.map((b) => b.events[0]?.type)).toEqual(['fate', 'hit']);
+    expect(check[0]?.ms).toBe(REVEAL_MS);
+  });
+
+  it('never tells the others how long somebody has to answer', () => {
+    for (const hand of [['dodge'], ['mustang']] as CardEffect[][]) {
+      const t = shotAt(300, hand);
+      expect(t.clock(t.from)).toBeNull();
+    }
+  });
+
+  it('shows no limit for an answer when the timer is off', () => {
+    const t = shotAt(0, ['dodge']);
+    expect(t.clock(t.to)).toBeNull();
+    expect(t.room.nextWake()).toBe(t.now() + IDLE_TURN_MS);
+    const helpless = shotAt(0, ['mustang']);
+    expect(helpless.clock(helpless.to)?.leftMs).toBe(ANSWER_MS);
+  });
+
+  it('gives the shooter the rest of their turn back after a long answer', () => {
+    const t = shotAt(300, ['dodge']);
+    t.wait(200_000);
+    const { game } = t.room.state;
+    const pending = game?.pending?.id ?? 0;
+    t.send(t.to, { type: 'game.action', action: { type: 'pass', pending } });
+    expect(t.clock(t.from)?.leftMs).toBe(300_000);
   });
 
   it('plays for someone who is gone, and stops when they come back', () => {
@@ -237,7 +364,10 @@ describe('a match', () => {
   });
 
   it('has a long limit behind a timer that is off, unless nobody is waiting', () => {
-    const off = { type: 'room.settings', settings: { turnSeconds: 0, maxPlayers: 7 } } as const;
+    const off: Message = {
+      type: 'room.settings',
+      settings: { turnSeconds: 0, maxPlayers: 7, packs: [], mode: 'classic' },
+    };
     const t = setup(['ben', 'cy', 'di']);
     t.send('ann', off);
     t.start();

@@ -65,10 +65,12 @@
   flex-wrap: wrap;
 }
 .timer-row .seg {
-  flex: 1 0 auto;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
 }
 .timer-row .seg button {
-  flex: 1;
+  flex: 1 0 auto;
+  padding: 0 4px;
 }
 
 .last svg {
@@ -326,7 +328,7 @@
   }
 }
 
-/* The checked card turns over above the table, then drops onto the pile. */
+/* A card that somebody just played, took or lost, large for as long as the beat lasts. */
 .turned {
   position: absolute;
   inset: 0;
@@ -337,40 +339,90 @@
   gap: 12px;
   perspective: 700px;
   pointer-events: none;
-  animation: drop 1.2s ease-in both;
+  animation: drop var(--hold) ease-in both;
 }
 .turned span {
   position: relative;
-  width: 124px;
+  width: min(124px, calc(88% / var(--n)));
   aspect-ratio: 5/7;
-  transform-style: preserve-3d;
-  transform: rotateY(180deg);
-  animation: turn-over 0.45s ease-out;
+  border-radius: 8px;
+  box-shadow: 0 6px 22px var(--ink);
+  animation: show-card 0.3s ease-out;
 }
 .turned img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  backface-visibility: hidden;
 }
-.turned img + img {
-  transform: rotateY(180deg);
-}
-@keyframes turn-over {
+@keyframes show-card {
   from {
-    transform: translate(-40px, 30px) scale(0.5) rotateY(0);
+    transform: scale(0.5);
+    opacity: 0;
   }
 }
 @keyframes drop {
   0%,
-  82% {
+  90% {
     transform: none;
     opacity: 1;
   }
   100% {
     transform: translate(10%, 10%) scale(0.5);
     opacity: 0;
+  }
+}
+
+/* A checked card turns over first, and then its line tells what came of it. */
+.turned.check span {
+  width: min(140px, calc(88% / var(--n)));
+  box-shadow: none;
+  transform-style: preserve-3d;
+  transform: rotateY(180deg);
+  animation: turn-over 0.9s ease-in-out;
+}
+.turned.check img {
+  backface-visibility: hidden;
+}
+.turned.check img + img {
+  transform: rotateY(180deg);
+}
+@keyframes turn-over {
+  from {
+    transform: translate(-40px, 30px) scale(0.5) rotateY(0);
+  }
+  35% {
+    transform: scale(1.05) rotateY(0);
+  }
+}
+.verdict {
+  background: var(--bone);
+  padding: 0 5px;
+}
+.verdict.good {
+  color: color-mix(in srgb, var(--later) 40%, var(--later-deep));
+}
+.verdict.bad {
+  color: var(--blood-red);
+}
+.verdict.fuse {
+  background: var(--ink);
+  color: var(--bone);
+}
+#say.check {
+  max-width: 90%;
+  animation: tell 0.25s 0.8s ease-out backwards;
+}
+#say.check .verdict {
+  display: block;
+  margin-top: 4px;
+  padding: 3px 8px;
+  font-size: 23px;
+}
+@keyframes tell {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.85);
   }
 }
 
@@ -392,4 +444,613 @@
 .ds small {
   color: inherit;
   font-size: inherit;
+}
+
+/* Expansions in the lobby */
+.expansions {
+  background: var(--dark-rust);
+  padding: 10px 12px;
+  min-height: 62px;
+}
+.expansions b {
+  font-size: 18px;
+}
+.sheet .pack {
+  background: var(--coal);
+}
+.sheet .pack[aria-checked='true'] {
+  background: var(--blood-red);
+}
+.pack:disabled {
+  opacity: 1;
+}
+.pack .tick {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--glow);
+}
+
+/* Gear that is used up on a later turn is green, and glows once it is ready. */
+.foe .fg .later img,
+.rig li.later:not(.none) img {
+  border-color: var(--later);
+}
+.fg .later u {
+  background: var(--later-deep);
+}
+.rig li.ready button {
+  animation: ready 2.4s ease-in-out infinite;
+}
+.rig li.ready img {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 0 0 4px var(--glow);
+}
+.rig li.on button {
+  animation: none;
+  background: var(--dark-rust);
+  outline: 3px solid var(--glow);
+}
+@keyframes ready {
+  50% {
+    filter: brightness(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rig li.ready button {
+    animation: none;
+  }
+}
+
+/* Two or seven others at the table. */
+#seats.n7 {
+  --s: 0.7;
+}
+@media (max-height: 700px) {
+  #seats.n7 {
+    --s: 0.62;
+  }
+}
+
+/* Game modes in the lobby */
+.sheet .pack[aria-pressed='true'] {
+  background: var(--blood-red);
+}
+.mode-cover {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  object-position: 50% 30%;
+  display: block;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.mode-rules {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.mode-rules li {
+  background: var(--coal);
+  padding: 9px 12px;
+  border-left: 4px solid var(--glow);
+}
+
+/* Choosing stays in reach while the rules scroll. */
+.mode-acts {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  background: var(--dark-rust);
+}
+
+/* The two gangs of Blood Feud */
+.sash-red {
+  --sash: var(--sunset);
+}
+.sash-blue {
+  --sash: var(--gear);
+}
+.foe:is(.sash-red, .sash-blue) .who > span:last-child {
+  padding: 0 7px;
+  background: var(--sash);
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.role:is(.sash-red, .sash-blue) svg {
+  color: var(--sash);
+  fill: var(--sash);
+}
+
+/* A ghost is choosing somebody */
+.foe.out.ghost {
+  filter: none;
+}
+.foe.out.ghost > img {
+  filter: grayscale(1) brightness(1.15);
+  opacity: 0.75;
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 26px 8px var(--bone);
+}
+#act .seg.extra button {
+  flex: 1;
+}
+
+/* The Legend can have more health than fits in one row */
+.foe .pips {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+/* So much health takes smaller marks, or it pushes the name and role aside. */
+#mine .pips:has(i:nth-child(9)) {
+  gap: 2px;
+}
+.wide #mine .pips:has(i:nth-child(9)) i {
+  width: calc(var(--u) * 9);
+  height: calc(var(--u) * 18);
+}
+
+/* Gear beside a seat overlaps when the column would run out of room. The marks stay in sight. */
+.fg {
+  --room: 144px;
+  gap: 0;
+}
+.fg.low {
+  --room: 107px;
+}
+.fg u {
+  z-index: 1;
+}
+.fg i + i {
+  margin-top: min(4px, calc((var(--room) - 33px) / (var(--n) - 1) - 33px));
+}
+@media (max-height: 700px) {
+  .fg.low {
+    --room: 88px;
+  }
+}
+
+/* The event that counts now: a strip above the table on phones, a card on the table when it is wide */
+.event {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px 0 0;
+  text-align: left;
+  color: var(--bone);
+  background: var(--coal);
+  z-index: 2;
+}
+.event img {
+  flex: none;
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
+}
+.event span {
+  display: grid;
+  line-height: 1.15;
+}
+.event b {
+  color: var(--glow);
+  font: 400 15px/1.2 var(--display);
+}
+.event small {
+  font-size: 13px;
+}
+.newevent {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ink) 94%, transparent),
+    color-mix(in srgb, var(--ink) 62%, transparent)
+  );
+  animation: event-in 3.2s ease-out both;
+}
+.newevent img {
+  width: min(74%, 330px);
+  border: 4px solid var(--ink);
+  outline: 3px solid var(--glow);
+  animation: event-card 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.newevent b {
+  color: var(--glow);
+  font: 400 30px/1.1 var(--display);
+}
+.newevent p {
+  max-width: 330px;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.event-art {
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+}
+@keyframes event-in {
+  0% {
+    opacity: 0;
+  }
+  8%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes event-card {
+  from {
+    transform: scale(1.6) rotate(-6deg);
+  }
+}
+/* Back in the game for one turn */
+.foe.ghost:not(.out) > img {
+  filter: grayscale(1) brightness(1.15);
+  opacity: 0.8;
+}
+.shelf.events {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.shelf.events img {
+  aspect-ratio: 8/7;
+  object-fit: cover;
+}
+.shelf.events button {
+  background: var(--ink);
+  padding: 0 0 6px;
+}
+.shelf.events b {
+  display: block;
+  padding: 4px 6px 0;
+  font-weight: 700;
+}
+
+/* An event, a row of buttons and a full table at once leave little height on a phone. */
+html:not(.wide) #table {
+  container-type: size;
+}
+@container (max-height: 275px) {
+  html:not(.wide) #seats:is(.n3, .n4) {
+    --s: 0.78;
+  }
+}
+@container (max-height: 240px) {
+  html:not(.wide) #seats:is(.n5, .n6) {
+    --s: 0.62;
+  }
+  html:not(.wide) #seats.n7 {
+    --s: 0.52;
+  }
+  html:not(.wide) #say {
+    bottom: 0;
+    padding-block: 4px;
+    font-size: 15px;
+  }
+}
+
+/* Two events at once share the strip, by name only. A tap shows the words. */
+#events {
+  display: flex;
+  gap: 2px;
+}
+#events.two small {
+  display: none;
+}
+.names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.names button {
+  display: grid;
+  gap: 4px;
+  min-height: 48px;
+  color: var(--bone);
+  text-align: center;
+}
+.names img {
+  width: 100%;
+  aspect-ratio: 1.12;
+  object-fit: cover;
+}
+
+/* Gold nuggets and what they buy */
+.gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--glow);
+  font: 700 15px/1 var(--body);
+}
+.gold i {
+  width: 11px;
+  height: 11px;
+  background: var(--glow);
+  clip-path: polygon(30% 0, 80% 8%, 100% 50%, 75% 100%, 20% 90%, 0 40%);
+}
+.foe > .gold {
+  position: absolute;
+  z-index: 2;
+  top: -7px;
+  left: calc(50% - 46px);
+  padding: 3px 5px;
+  background: var(--ink);
+}
+#mine > div {
+  position: relative;
+}
+#mine .gold {
+  margin-left: 2px;
+}
+#market {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 10px 0 6px;
+  color: var(--bone);
+  background: var(--coal);
+  z-index: 2;
+}
+#market > span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+#market > span > b {
+  overflow: hidden;
+  font: 700 13px/1.1 var(--body);
+  text-align: left;
+}
+#market img {
+  flex: none;
+  width: 34px;
+  height: 40px;
+  object-fit: cover;
+  border: 2px solid var(--glow);
+  border-radius: 3px;
+}
+#market em {
+  display: none;
+}
+#market.open img {
+  animation: ready 2.4s ease-in-out infinite;
+}
+/* Next to an event there is room for the pictures and prices alone. */
+#events .event ~ #market > span > b,
+#events.shop .event small {
+  display: none;
+}
+#events.shop .event {
+  flex: 1;
+  padding-right: 4px;
+}
+#events.shop .event img {
+  width: 44px;
+}
+#events.shop .event b {
+  font-size: 13px;
+}
+#events .event ~ #market > span {
+  flex-direction: column;
+  gap: 0;
+}
+#events .event ~ #market img {
+  width: 34px;
+  height: 28px;
+}
+#events .event ~ #market {
+  flex: 0 1 42%;
+}
+.foe .fg .goods img,
+.rig li.goods:not(.none) img {
+  border-color: var(--glow);
+}
+.list .gold {
+  display: inline-flex;
+}
+.list.goods .gold {
+  margin-left: 6px;
+}
+.list.goods em {
+  display: block;
+  color: var(--glow);
+  font-style: normal;
+}
+.list .ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Load tokens */
+.load-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--bone);
+  font: 700 15px/1 var(--body);
+}
+.load-n i {
+  width: 7px;
+  height: 14px;
+  background: linear-gradient(var(--dust) 45%, var(--glow) 45%);
+  border-radius: 4px 4px 1px 1px;
+}
+.foe > .load-n {
+  position: absolute;
+  z-index: 2;
+  top: 20px;
+  left: calc(50% - 38px);
+  padding: 3px 5px;
+  background: var(--ink);
+}
+#mine > div > .load-n {
+  margin-left: 6px;
+}
+.rig .load-n {
+  position: absolute;
+  z-index: 1;
+  bottom: 2px;
+  left: 2px;
+  gap: 3px;
+  padding: 2px 4px;
+  background: var(--ink);
+}
+.rig li button {
+  position: relative;
+}
+.foe .fg .loaded img {
+  border-color: var(--bone);
+}
+.foe .fg i s {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  color: var(--ink);
+  background: var(--bone);
+  border-radius: 4px;
+  font: 700 12px/15px var(--body);
+  text-align: center;
+  text-decoration: none;
+}
+.list .load-n {
+  margin-left: 8px;
+}
+.foe.chosen img {
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 0 9px var(--bone);
+}
+.foe.chosen .ds {
+  background: var(--bone);
+}
+#act small.extra {
+  color: var(--dust);
+  font-size: 15px;
+}
+
+/* The train, with the stations its railcars stand at */
+#train {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 2px;
+  padding: 0;
+  color: var(--bone);
+  background: var(--coal);
+  z-index: 2;
+}
+#train > span {
+  position: relative;
+  flex: 1;
+  height: 48px;
+  overflow: hidden;
+  border-bottom: 3px solid var(--gear);
+}
+#train img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#train b {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 2px 4px;
+  overflow: hidden;
+  background: var(--ink);
+  font: 700 12px/1.15 var(--body);
+  text-align: center;
+  white-space: nowrap;
+}
+#train .wait {
+  opacity: 0.55;
+}
+#train .engine {
+  border-color: var(--blood-red);
+}
+#train.open > span:not(.wait, .engine) {
+  border-color: var(--glow);
+}
+.list.cars em {
+  display: block;
+  margin-top: 4px;
+  color: var(--glow);
+  font-style: normal;
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.line li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--ink);
+}
+.line .past {
+  opacity: 0.6;
+}
+.line .here {
+  box-shadow: inset 0 -3px 0 var(--glow);
+}
+.line small {
+  color: var(--dust);
+}
+/* With events or the shop as well, the train is one line and the hand smaller, or the table
+   would have no room left. */
+:root:not(.wide) #events ~ #train {
+  min-height: 26px;
+}
+:root:not(.wide) #events ~ #train > span {
+  height: 26px;
+}
+:root:not(.wide) #events ~ #train ~ #hand {
+  height: 150px;
+}
+:root:not(.wide) #events ~ #train img {
+  display: none;
+}
+:root:not(.wide) #events ~ #train ~ #hand :is(.card, .iw) {
+  width: 98px;
+  height: 137px;
+  top: 9px;
+}
+
+/* A card in the info book that is still to be drawn */
+:is(.shelf, .top2) img.blank {
+  background: var(--ink);
+  border-radius: 8px;
 }

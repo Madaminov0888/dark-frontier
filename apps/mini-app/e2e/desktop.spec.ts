@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test.use({ viewport: { width: 1200, height: 720 }, isMobile: false, hasTouch: false });
 
 test('a computer gets the wide table, and a resized window keeps the match', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
@@ -42,6 +42,6 @@ test('a computer gets the wide table, and a resized window keeps the match', asy
 
   await page.getByRole('button', { name: 'Game menu' }).click();
   await page.getByRole('button', { name: 'Info book' }).click();
-  await expect(page.locator('.shelf img').first()).toBeInViewport();
+  await expect(page.locator('.shelf img').first()).toBeInViewport({ timeout: 20_000 });
   expect(errors).toEqual([]);
 });

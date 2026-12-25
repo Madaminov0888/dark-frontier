@@ -54,6 +54,8 @@ practice. The Durable Object only stores the room, wakes it and sends messages.
 
 ## 10. Nobody can tell what a player holds (2026-12-23)
 
+Entry 25 replaces this.
+
 The owner asked for this. A shot always waits up to 5 seconds, with the same countdown and ticks,
 whether or not the player can answer. Computer players wait a random 1 to 4 seconds. If time runs out
 on a player's last health, a card that saves them is played for them. Otherwise the hit lands.
@@ -72,7 +74,7 @@ The owner's rules, with our reading where they left room:
 - A lost connection is covered by the computer after 20 seconds, until the person is back.
 - People who arrive during a match, or when every seat is taken, watch. They see no hand and no hidden
   role, and take a free seat between matches in the order they came.
-- With the timer off, a turn still ends after three minutes when other people are waiting.
+- With the timer off, a turn still ends after ten minutes when other people are waiting.
 
 ## 12. The design files are copied, not rewritten (2026-12-23)
 
@@ -101,7 +103,7 @@ Compare them with a physical deck.
 ## 16. The turn timer (2026-12-23)
 
 The owner asked for a shrinking bar and a time the host sets. The room keeps the time, and phones only
-draw it. A turn lasts 30, 45 (the default), 60 or 90 seconds, or has no limit. It pauses while someone
+draw it. A turn lasts 30, 45 (the default), 60 or 90 seconds, 3 or 5 minutes, or has no limit. It pauses while someone
 answers a shot. When it runs out the turn ends, and extra cards are discarded at random.
 
 ## 17. The bot answers without its token (2026-12-23)
@@ -130,7 +132,7 @@ The picture is `apps/mini-app/public/invite.jpg`. When it changes, raise its num
 
 The owner asked for this: a Barrel, Jail or Dynamite no longer resolves by itself. The game waits, the
 deck says `Check`, and the player taps it. Everyone hears a slow heartbeat meanwhile. After 6 seconds
-the card turns over by itself, so nobody can hold up the table. The next card stays secret until the
+the card turns over by itself, so nobody can hold up the table. (A Barrel has longer, see entry 25.) The next card stays secret until the
 tap, on the server too. A wait of the kind `check` keeps what an attack still needs, so the rest of it
 goes on after the card.
 
@@ -150,10 +152,171 @@ measured in that unit, so it looks the same on a small laptop and a large screen
 `design/wide.css`, and the phone's styles are untouched. The two layouts share every component and all
 game code. Only places, sizes and pictures differ, and changing the window's size in a match is safe.
 
-## Invite links work without the Main Mini App (2026-12-24)
+## 22. Our own game modes (2026-12-23)
+
+The owner asked for new modes and left the choice to us. A mode is one object in
+`packages/game-domain/src/modes`: table sizes, roles, extra health and cards, rewards, and who has won.
+The engine asks it at a few fixed moments and has no rules about single modes, so every mode works with
+every expansion. The room stores the mode in its settings and the match keeps it from the start.
+
+- Blood Feud: two open gangs in alternating seats. A gang that loses someone draws cards.
+- Last One Standing: no roles. After round 5, a turn that begins without having hurt anyone since the
+  last one costs 1 health, so nobody wins by hiding and every match ends.
+- Most Wanted: one player with more health and cards against everyone else.
+- Restless Dead: the classic game, but players who are out take a short turn as a ghost.
+
+The numbers come from matches between computer players, a few hundred for each table size, until both
+sides won about equally often. People play differently, so expect to change them. They are at the top of
+each mode's file. The Legend holds at most 8 cards, because more do not fit in a hand on a phone.
+
+The covers are put together from approved pictures by `scripts/mode-covers.py`.
+
+## Duels for two (2026-12-23)
+
+The owner asked for a one on one duel with a friend, like the end of a full game, that works with the
+base game, the expansions and our own modes. So a duel is not a mode. It is a room with 2 seats, in any
+mode whose `players` include 2, with any expansions.
+
+- In the classic mode it is the Sheriff against the Renegade, the last two of a full game, with both
+  roles open.
+- Nobody has extra health. Whoever goes second starts with 1 more card. In 4,000 duels between
+  computer players with the base game, whoever went first won 56% in the classic mode and 52% in Last
+  One Standing. In earlier trials equal hands gave them about 73%, and the Sheriff's usual extra health
+  about 90%. People play differently, so these are a guide only.
+- Beer, Jail and the character who takes a fallen player's cards stay out, because they do nothing with
+  2 players or work for only one side. The list is `NOT_IN_DUELS` in
+  `packages/game-domain/src/content/effects.ts`.
+- Diego Salazar stays out too. With 5 health and up to 4 cards a turn he won 74% to 84% of the duels
+  between computer players that he was in.
+- Some event cards stay out as well (`NOT_IN_DUELS` in `packages/game-domain/src/content/events.ts`).
+  Most would do nothing. Blood Brothers can only help the enemy. Russian Roulette asks in turn order,
+  so whoever went first won only about 1 in 3 of the duels it appeared in. Without those two, whoever
+  goes first wins 49% to 55% with the event cards on, over 3,000 computer duels for each mix.
+- A duel starts when both people are ready. The room counts who won how many, and they take turns to
+  go first.
+- Leaving, or missing 2 turns in a row, loses the duel. At a full table the computer finishes the hand
+  instead.
+- Gus Hollander stays out for the same reason as Diego Salazar. With another turn after a red card he
+  won 74% of his computer duels.
+
+## 23. The expansions (2026-12-23)
+
+All eight expansions of the original game are in: Dodge City, High Noon, A Fistful of Cards, Wild West
+Show, Gold Rush, The Valley of Shadows, Armed & Dangerous and The Great Train Robbery. The host switches
+them on in the lobby, any mix of them, in every mode and in duels. The match keeps its mix from the start.
+
+**How it is built.** An expansion is a folder in `packages/game-content/src/expansions` with its cards,
+characters, events, railcars and words. `rules-for.ts` mixes the chosen ones into one set of rules. The
+engine never asks which expansion is on, only which card, character or event it meets, so mixes need no
+code of their own. It does have the parts they need: a list of things still to happen (`later`), nuggets
+and goods (`market`), load tokens (`loads`) and the train (`train`).
+
+**Mixing event decks.** High Noon and A Fistful of Cards are shuffled together. A match gets 12 of their
+events and one of their two final events. Wild West Show has its own pile next to them, so two events can
+count at once.
+
+**Sources.** The rules come from published rulebooks and card lists, for The Great Train Robbery the
+publisher's own rule sheet. The words are ours. These points need a check against real decks:
+
+- No source gave suits and values for Armed & Dangerous or The Great Train Robbery, so they are ours.
+- The rule sheet did not explain Cactus, Dragoon and eight railcars (Baggage, Cattle Truck, Coal
+  Hopper, Dining, Mail, Observation, Passenger and Prisoner), nor the health of the characters. Those
+  come from less certain sources or are our reading.
+- Two newer High Noon cards, Handcuffs and New Identity, are not built.
+
+**Where we made our own choice:**
+
+- High Noon and the shows: Gag allows 2 cards a turn. Brawl cannot be dodged. Dorothy Rage happens once
+  a turn. Bone Orchard deals new roles only in the classic mode.
+- Gold Rush: goods that end a turn skip the hand limit. Vernon cannot repeat a BANG!, a dodge or a card
+  with an extra cost.
+- Armed & Dangerous: load tokens are paid from the character first, then from the card that is used,
+  then from the fullest gear. Red Callahan moves one token at a time, twice a turn. The card called Scout
+  has a new name, because the original one is offensive.
+- The Great Train Robbery: a line has at least 4 stations. Boone Mercer pays for up to 3 railcars a turn.
+  The original has no limit, but railcars can pay for each other, and in 5 of 8,864 computer matches at
+  full tables his turn never ended.
+- A ghost made by the locomotive does not count for winning.
+
+**Tests.** Each expansion has its own rule tests, and whole matches check after every step that no card,
+nugget, good or token is lost and that no shot goes too far. A separate trial played 59,256 computer
+matches with single expansions, all of them and random mixes, in every mode for 2 to 8 players. All of
+them ended without an error. In duels the characters win between 23% (Pieter Vos, who has to give up cards for
+nuggets) and 68%. The base game alone already ranges from 36% to 68%, so nobody else was left out.
+
+## 24. Invite links work without the Main Mini App (2026-12-24)
 
 The first real invite opened only the bot's chat. A `?startapp=` link opens the game directly, but only
 once the owner has set the Main Mini App in @BotFather, and no Bot API method can set it. The Worker
 asks Telegram (`getMe`, `has_main_web_app`) and until then uses a `?start=` link: the friend presses
 Start, and the bot answers with a button that opens that room. `GET /api/health` shows which kind is in
 use as `directLinks`.
+
+## 25. Time to answer (2026-12-24)
+
+The owner asked for this, because five seconds left no time to read a card or to talk. A player who can
+do something about a shot, a duel or their last hit has as long to answer as for a whole turn. That
+means a Barrel to check, a card, gear or ability that answers, or a way to gain health first
+(`canDefend` in `game-domain`). Everyone else still has 5 seconds. The turn that was interrupted keeps
+the time it had left.
+
+The table can now tell that somebody who thinks for longer than 5 seconds holds something. The owner
+knows and prefers it to the rush. Until then nothing gives it away: the server does not send the answer
+clock to the others, and only the player who answers hears it tick. A Barrel lies open on the table, so
+everyone sees that clock.
+
+With the timer off, an answer has no visible limit either. The hidden limit behind it went from three to
+ten minutes, or "off" would have been shorter than the 5 minute timer.
+
+## 26. One pace for the table and the computer players (2026-12-25)
+
+The owner found the game too fast to follow: computer players moved every 1 to 2 seconds, cards crossed
+the table in 0.4 seconds, and a checked card was gone after one second. Players of other digital board
+games report the same problem, and a text needs a moment in which it neither moves nor fades.
+
+`packages/game-room/src/pace.ts` now splits what happened into beats and says how long each one stays on
+screen. The app shows the beats one after another: the card large, with one line of text. The room adds
+the same time before a computer player starts to think, so the two cannot drift apart.
+
+- A card that is played, taken or discarded stays for 2.4 seconds, a checked card for 4.
+- After that a computer player thinks for about 2 to 4 seconds. An answer to a shot takes the same time
+  whether or not they can stop it, so the pace gives nothing away.
+- A turn clock never cuts off a computer player. People do not lose time while a checked card turns over.
+- A person who makes a move does not have to wait: the beats they have not looked at yet pass quickly on
+  their own screen only.
+- The result of a check is green when it helps, red when it does not, and light on black for Dynamite and
+  the Bomb. Black letters on the paper label would look like every other line.
+
+## 27. Our own expansion, "Whatever bruh.." (2026-12-25)
+
+The owner invented eight cards and two abilities, and named the expansion. Their text left some points
+open. These readings are ours, and so are the suits, the values, the number of copies and the names of
+the two characters. They are easy to change.
+
+- **Ricochet** is tapped as the answer and uses up a Missed! from the hand with it. It works while one
+  Missed! would be enough. The new target can be anyone in range of your weapon, also the shooter. From
+  then on the shot is yours, with the same damage.
+- **Bounty Poster** can be put on any player, at any distance. Only damage by another player pays, so
+  Dynamite does not. It pays 2 cards from the deck.
+- **Misfire** is put on another player, like Jail, and checked at the start of their turn, after Dynamite
+  and Jail. On spades it costs the weapon and 1 health, and it stays. Anything else discards it.
+- **Quickdraw Holster** and **Canteen** work in your own turn. Dodge City has another card called Canteen,
+  so this one has the id `water_canteen`.
+- **Sawed-Off Shotgun**: only a BANG! at distance 1 needs 2 Missed!.
+- **Bulletproof Vest** counts as one Missed!. It also stops Indians! and ends a Duel without a loser. It
+  does not help against Dynamite, which is nobody's attack.
+- **False Alarm** works only as the first answer to a Cat Balou, a Panic! or a Duel. The card that was
+  called off is gone.
+- **Raven Cole** may shoot once between two of her own turns, which is once per trip round the table. The
+  player who dodged has to be in range of her weapon. The game asks her only when she holds a BANG!, so
+  the table can tell that she has one. Asking every time would stop the game after every Missed!. She stays
+  out of duels, where the other player can only dodge in her own turn.
+- **Buck Maddox**: at exactly 2 health his BANG! costs 2 health and one Missed! always stops it, also with
+  the Sawed-Off Shotgun.
+
+Computer players played 7,748 matches with 4 to 7 players and 31,268 duels with it. All of them
+ended. At a table Raven wins about 34% and Buck about 38%, where 40% is average. In duels Buck wins 46%.
+Computer players use Raven's shot only on somebody they take for an enemy, so a person may do better.
+
+The computer players also had two old mistakes with cards that The Law of the West orders them to play.
+They picked gear that Switch cannot take, and paid with a card that does not count. Both are fixed.

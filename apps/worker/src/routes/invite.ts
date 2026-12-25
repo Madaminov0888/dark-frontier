@@ -1,4 +1,4 @@
-import { roomCodeSchema } from '@dark-frontier/shared-contracts';
+import { DUEL_PLAYERS, roomCodeSchema } from '@dark-frontier/shared-contracts';
 import { z } from 'zod';
 import { inviteLink, inviteText, picture } from '../bot/invite';
 import { opensFromLinks } from '../bot/main-app';
@@ -22,8 +22,11 @@ export async function prepareInvite(
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
   const user = await identify(token, config);
   if (!user) return error('not_signed_in', 401);
-  if (!roomCodeSchema.safeParse(code).success || !(await env.ROOMS.getByName(code).exists()))
-    return error('no_room', 404);
+  const seats = roomCodeSchema.safeParse(code).success
+    ? await env.ROOMS.getByName(code).seats()
+    : null;
+  if (seats === null) return error('no_room', 404);
+  const duel = seats === DUEL_PLAYERS;
   const userId = /^tg-(\d+)$/.exec(user.id)?.[1];
   const image = picture(config);
   if (!userId || !image || !config.TELEGRAM_BOT_TOKEN) return error('no_invite', 503);
@@ -43,9 +46,9 @@ export async function prepareInvite(
           thumbnail_url: image.url,
           photo_width: image.width,
           photo_height: image.height,
-          caption: inviteText(user.name, code),
+          caption: inviteText(user.name, code, duel),
           reply_markup: {
-            inline_keyboard: [[{ text: 'Join the table', url: link }]],
+            inline_keyboard: [[{ text: duel ? 'Accept the duel' : 'Join the table', url: link }]],
           },
         },
         allow_user_chats: true,

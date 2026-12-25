@@ -9,7 +9,7 @@ export const tips: Partial<Record<CardEffect | CharacterEffect | Role, string[]>
   ],
   dodge: [
     'Play it only when someone shoots at you. You cannot play it on your own turn.',
-    'You have 5 seconds to answer. The others cannot tell if you hold one, so waiting can be a bluff.',
+    'If you hold one, you have as long to answer as for a whole turn. With nothing to stop the shot you have 5 seconds.',
     'It also stops {mass_shot}.',
   ],
   heal: [
@@ -129,6 +129,10 @@ export const rulesOfPlay: readonly (readonly [string, string])[] = [
   [
     'Gear',
     'Gear stays in front of you, where everyone can see it. You can have one weapon and one of each other gear card.',
+  ],
+  [
+    'Duel',
+    'Two players with open roles. Nobody has extra health, and whoever goes second starts with 1 more card. {heal}, {jail} and {inherit_cards} stay out.',
   ],
   ['Out of the game', 'At 0 health you are out, and your role is shown.'],
 ];

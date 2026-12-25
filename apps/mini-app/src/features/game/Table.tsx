@@ -1,4 +1,9 @@
-import type { Card, CardEffect, GameView, PlayerView } from '@dark-frontier/game-domain';
+import {
+  isDelayed,
+  type CardEffect,
+  type GameView,
+  type PlayerView,
+} from '@dark-frontier/game-domain';
 import type { MemberView, Person } from '@dark-frontier/shared-contracts';
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { face, gearMark, picture, pip } from '../../design/design';
@@ -8,9 +13,15 @@ import { useScreen } from '../../ui/screen';
 import { Icon, Pips } from '../../ui/ui';
 import { baseSeat, gearSide, othersFrom, spotOf } from './table-layout';
 import { drawRing } from './turn-ring';
-import { cardName, presence, roleName, type NameOf } from './words';
+import { Nuggets } from './Market';
+import { Tokens } from './Tokens';
+import type { Shown } from './useShow';
+import { VerdictText } from './VerdictText';
+import { cardName, goodsName, presence, roleName, type NameOf } from './words';
 
 const FAN_MAX = 8;
+/** Waits that light up the player they are about. */
+const HITS = ['attack', 'duel', 'roulette', 'dying', 'check'];
 
 export function Table({
   view,
@@ -19,10 +30,11 @@ export function Table({
   members,
   seconds,
   lit,
+  chosen,
+  mark,
   canDraw,
   check,
-  turned,
-  said,
+  shown,
   scene,
   onSeat,
   onDraw,
@@ -39,12 +51,14 @@ export function Table({
   seconds: number | null;
   /** Seats that can be chosen now, or `null` when nothing is being aimed. */
   lit: number[] | null;
+  /** Seats picked so far for a card that hits several, and what to call them. */
+  chosen: number[];
+  mark: string;
   canDraw: boolean;
   /** Whose tap turns over the top card, while a barrel, jail or dynamite waits for it. */
   check: 'mine' | 'theirs' | null;
-  /** Cards a check has just turned over. */
-  turned: { cards: Card[]; key: number } | null;
-  said: { text: string; key: number };
+  /** What the table is looking at. */
+  shown: Shown;
   scene: RefObject<TableScene | null>;
   onSeat: (seat: number) => void;
   onDraw: () => void;
@@ -56,10 +70,14 @@ export function Table({
   const you = baseSeat(view);
   const count = view.players.length;
   const { wide, unit } = useScreen();
-  const others = othersFrom(you, count);
+  const others = othersFrom(you, view.order);
+  const turning = shown.check && shown.cards.length > 0;
   const aim =
     w?.source != null
-      ? { from: spotOf(w.source, you, count, wide), to: spotOf(w.target, you, count, wide) }
+      ? {
+          from: spotOf(w.source, you, view.order, wide),
+          to: spotOf(w.target, you, view.order, wide),
+        }
       : null;
 
   useScene(box, scene, view, wide);
@@ -94,13 +112,15 @@ export function Table({
               person={people[seat]}
               member={members[seat]}
               players={count}
-              spot={spotOf(seat, you, count, wide)}
+              spot={spotOf(seat, you, view.order, wide)}
               wide={wide}
-              active={view.turn === seat && !view.result}
-              seconds={
-                w?.target === seat && w.kind !== 'draft' && w.kind !== 'keep' ? seconds : null
-              }
+              gold={view.market.length > 0}
+              active={view.turn === seat && !view.result && w?.kind !== 'haunt'}
+              ghost={p.ghost || (w?.kind === 'haunt' && w.target === seat)}
+              hit={w?.target === seat && HITS.includes(w.kind)}
+              seconds={w?.target === seat && HITS.includes(w.kind) ? seconds : null}
               lit={lit?.includes(seat) ?? null}
+              chosen={chosen.includes(seat) ? mark : null}
               onClick={() => {
                 onSeat(seat);
               }}
@@ -108,30 +128,38 @@ export function Table({
           );
         })}
       </div>
-      {(check ?? turned) && <div className="hush" aria-hidden="true" />}
+      {(check ?? turning) && <div className="hush" aria-hidden="true" />}
       <button
         id="deckb"
         type="button"
         className={check ? 'beat' : ''}
-        aria-label={check === 'mine' ? 'Check the top card' : 'Draw 2 cards'}
+        aria-label={check === 'mine' ? 'Check the top card' : `Draw ${String(view.draws)} cards`}
         disabled={!canDraw && check !== 'mine'}
         onClick={check === 'mine' ? onCheck : onDraw}
       >
-        {check === 'mine' ? <span>Check</span> : canDraw && <span>Draw 2</span>}
+        {check === 'mine' ? <span>Check</span> : canDraw && <span>Draw {view.draws}</span>}
       </button>
-      {turned && (
-        <div className="turned" key={turned.key}>
-          {turned.cards.map((c) => (
-            <span key={c.id}>
+      {/* A choice for everybody already fills the middle of the table. */}
+      {shown.cards.length > 0 && (turning || !children) && (
+        <div
+          className={`turned ${turning ? 'check' : ''}`}
+          key={`cards${String(shown.key)}`}
+          ref={(node) => {
+            node?.style.setProperty('--hold', `${String(shown.ms)}ms`);
+            node?.style.setProperty('--n', String(shown.cards.length));
+          }}
+        >
+          {shown.cards.map((c, i) => (
+            <span key={c?.id ?? `hidden${String(i)}`}>
               <img src={window.Cards.backUrl} alt="" />
-              <img src={window.Cards.url(c.effect, pip(c))} alt="" />
+              {c && <img src={window.Cards.url(c.effect, pip(c))} alt="" />}
             </span>
           ))}
         </div>
       )}
       {children}
-      <p id="say" key={said.key} className="pop" aria-live="polite">
-        {said.text}
+      <p id="say" key={shown.key} className={`pop ${turning ? 'check' : ''}`} aria-live="polite">
+        {shown.text} {shown.verdict && <VerdictText verdict={shown.verdict} />}
       </p>
     </div>
   );
@@ -145,9 +173,13 @@ function Foe({
   players,
   spot,
   wide,
+  gold,
   active,
+  ghost,
+  hit,
   seconds,
   lit,
+  chosen,
   onClick,
 }: {
   player: PlayerView;
@@ -157,9 +189,17 @@ function Foe({
   players: number;
   spot: readonly [number, number];
   wide: boolean;
+  /** Whether nuggets are in the game. */
+  gold: boolean;
   active: boolean;
+  /** Out, but choosing somebody to help or haunt. */
+  ghost: boolean;
+  /** Shot at, or checking a card. */
+  hit: boolean;
   seconds: number | null;
   lit: boolean | null;
+  /** What the player was picked for, if they were. */
+  chosen: string | null;
   onClick: () => void;
 }) {
   const tag = presence(member);
@@ -168,8 +208,11 @@ function Foe({
     'foe',
     p.alive ? '' : 'out',
     active ? 'now' : '',
-    seconds === null ? '' : 'hit',
+    hit ? 'hit' : '',
     lit === null ? '' : lit ? 'aim' : 'far',
+    chosen ? 'chosen' : '',
+    ghost ? 'ghost' : '',
+    p.role === 'red' || p.role === 'blue' ? `sash-${p.role}` : '',
   ];
   const gearNames = p.gear.map((c) => cardName(c.effect)).join(', ') || 'none';
   return (
@@ -185,8 +228,8 @@ function Foe({
       onClick={onClick}
     >
       <img src={face(p.character)} alt="" />
-      {p.role === 'sheriff' && (
-        <i className="badge" title={roleName('sheriff')}>
+      {(p.role === 'sheriff' || p.role === 'legend') && (
+        <i className="badge" title={roleName(p.role)}>
           <Icon name="star" />
         </i>
       )}
@@ -195,22 +238,39 @@ function Foe({
           {Array.from({ length: shown }, (_, k) => (
             <i
               key={k}
-              ref={(node) => node?.style.setProperty('--k', String(k - (shown - 1) / 2))}
+              ref={(node) => {
+                node?.style.setProperty('--k', String(k - (shown - 1) / 2));
+                const card = p.open?.[k];
+                if (node)
+                  node.style.backgroundImage = card ? `url(${picture(`card-${card.effect}`)})` : '';
+              }}
             />
           ))}
           <u>{p.handCount}</u>
         </span>
       )}
+      {gold && p.alive && <Nuggets count={p.nuggets} />}
+      {p.tokens > 0 && <Tokens count={p.tokens} />}
       {seconds !== null && <i className="ct">{seconds}</i>}
-      <span className={`fg ${gearSide(spot, players, wide)}`}>
-        {p.gear.map((c) => (
-          <GearTag key={c.id} effect={c.effect} />
+      <span
+        className={`fg ${gearSide(spot, players, wide)}`}
+        ref={(node) => {
+          node?.style.setProperty('--n', String(p.gear.length + p.goods.length));
+        }}
+      >
+        {p.gear.map((c, i) => (
+          <GearTag key={c.id} effect={c.effect} load={p.loads[i] ?? 0} />
+        ))}
+        {p.goods.map((effect) => (
+          <i key={effect} title={goodsName(effect)} className="goods">
+            <img src={picture(`goods-${effect}`)} alt="" />
+          </i>
         ))}
       </span>
       {lit !== null && p.distance !== null && (
         <em className="ds">
-          Distance {p.distance}
-          {p.parts && p.parts.further.length + p.parts.closer.length > 0 && (
+          {chosen ?? `Distance ${String(p.distance)}`}
+          {!chosen && p.parts && p.parts.further.length + p.parts.closer.length > 0 && (
             <small>
               {' '}
               ({[...p.parts.further.map(() => '+1'), ...p.parts.closer.map(() => '−1')].join(' ')})
@@ -222,10 +282,12 @@ function Foe({
         {person && <Avatar person={person} bot={tag === 'computer' || member?.bot === true} />}
         <span>{name}</span>
       </b>
-      {p.alive ? (
+      {p.ghost ? (
+        <small>Ghost</small>
+      ) : p.alive ? (
         <Pips value={p.hp} of={p.maxHp} />
       ) : (
-        <small>{p.role && roleName(p.role)}, out</small>
+        <small>{p.role && p.role !== 'loner' ? `${roleName(p.role)}, out` : 'Out'}</small>
       )}
       {tag !== 'here' && p.alive && !member?.bot && (
         <em className="away">{tag === 'away' ? 'Away' : 'Computer'}</em>
@@ -234,11 +296,13 @@ function Foe({
   );
 }
 
-function GearTag({ effect }: { effect: CardEffect }) {
+/** `load` is how many tokens lie on it. */
+function GearTag({ effect, load }: { effect: CardEffect; load: number }) {
   return (
-    <i title={cardName(effect)}>
+    <i title={cardName(effect)} className={isDelayed(effect) ? 'later' : load > 0 ? 'loaded' : ''}>
       <img src={picture(`card-${effect}`)} alt="" />
       <u>{gearMark(effect)}</u>
+      {load > 0 && <s>{load}</s>}
     </i>
   );
 }
@@ -317,7 +381,7 @@ function useRing(
       const seats = [you, ...others].flatMap((seat) => {
         const p = view.players[seat];
         if (!p?.alive) return [];
-        const [x, y] = spotOf(seat, you, view.players.length, wide);
+        const [x, y] = spotOf(seat, you, view.order, wide);
         const here: [number, number] = [x * width, y * height];
         const mine = seat === you;
         const edge = wide ? height * 0.7 : height - 8;

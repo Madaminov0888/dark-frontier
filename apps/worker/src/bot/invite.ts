@@ -12,8 +12,10 @@ const PICTURE = { path: 'invite.jpg?v=1', width: 1280, height: 720 };
 export const inviteLink = (bot: string, code: string, direct: boolean) =>
   `https://t.me/${bot}?${direct ? 'startapp' : 'start'}=${code}`;
 
-export const inviteText = (name: string, code: string) =>
-  `${name} opened a table in Dark Frontier.\nRoom ${code}. The first 7 sit down, and everyone else can watch.`;
+export const inviteText = (name: string, code: string, duel = false) =>
+  duel
+    ? `${name} challenges you to a duel in Dark Frontier.\nRoom ${code}. The first to join takes the challenge, and everyone else can watch.`
+    : `${name} opened a table in Dark Frontier.\nRoom ${code}. The first 7 sit down, and everyone else can watch.`;
 
 /** Telegram fetches the picture itself, so there is none on a server it cannot reach. */
 export function picture(config: Config): { url: string; width: number; height: number } | null {

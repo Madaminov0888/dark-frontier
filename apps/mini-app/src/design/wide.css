@@ -378,6 +378,9 @@
 .wide #seats.n6 {
   --s: calc(var(--u) / 1px * 1.35);
 }
+.wide #seats.n7 {
+  --s: calc(var(--u) / 1px * 1.22);
+}
 .wide .foe img {
   width: 68px;
   height: 71px;
@@ -421,7 +424,10 @@
   bottom: 24%;
 }
 .wide .turned span {
-  width: calc(var(--u) * 210);
+  width: min(calc(var(--u) * 210), calc(60% / var(--n)));
+}
+.wide #say.check .verdict {
+  font-size: max(23px, calc(var(--u) * 30));
 }
 .wide .spread {
   padding-bottom: 26vh;
@@ -504,6 +510,16 @@
 .wide .rig small {
   display: none;
 }
+/* More gear than fits in one row: smaller pictures, with their names in a tooltip. */
+.wide .rig.many button {
+  width: calc(var(--u) * 50);
+}
+.wide .rig.many img {
+  height: calc(var(--u) * 60);
+}
+.wide #mine .rig.many b {
+  display: none;
+}
 .wide .rig .none {
   display: grid;
   width: calc(var(--u) * 100);
@@ -556,8 +572,9 @@
   right: calc(var(--u) * 26);
   bottom: calc(var(--u) * 22);
   width: calc(var(--side) - var(--u) * 40);
-  height: calc(var(--u) * 150);
-  min-height: 0;
+  /* Long texts grow upwards, so no button leaves the screen. */
+  height: auto;
+  min-height: calc(var(--u) * 150);
   padding: 0;
   gap: calc(var(--u) * 10) calc(var(--u) * 14);
   align-content: flex-start;
@@ -572,4 +589,141 @@
 .wide #act .btn {
   flex: 1;
   min-height: max(40px, calc(var(--u) * 58));
+}
+/* A ghost's choice shares one row with Skip. */
+.wide #act .seg.extra {
+  flex: 3;
+}
+
+/* The event lies on the table, to the right of the pile */
+.wide .event {
+  position: absolute;
+  z-index: 2;
+  left: 66.5%;
+  top: 43%;
+  width: calc(var(--u) * 190);
+  flex-direction: column;
+  gap: 0;
+  padding: 0 0 calc(var(--u) * 8);
+  text-align: center;
+  transform: translate(-50%, -50%) rotate(2deg);
+  outline: calc(var(--u) * 3) solid var(--ink);
+  box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 18) var(--ink);
+}
+.wide .event img {
+  width: 100%;
+  height: calc(var(--u) * 116);
+}
+.wide .event span {
+  padding: calc(var(--u) * 6) calc(var(--u) * 8) 0;
+}
+.wide .event b {
+  font-size: max(14px, calc(var(--u) * 19));
+}
+.wide .event small {
+  font-size: max(12px, calc(var(--u) * 14.5));
+}
+.wide .newevent img {
+  width: calc(var(--u) * 420);
+}
+.wide .newevent b {
+  font-size: calc(var(--u) * 46);
+}
+.wide .newevent p {
+  max-width: calc(var(--u) * 560);
+  font-size: calc(var(--u) * 26);
+}
+
+/* A second event lies on the other side of the deck. */
+.wide #events {
+  display: contents;
+}
+.wide #events.two .event + .event {
+  left: 32%;
+  transform: translate(-50%, -50%) rotate(-2deg);
+}
+
+/* The counter takes the left of the deck, so a second event moves under the first. */
+.wide #market {
+  position: absolute;
+  left: 31.5%;
+  top: 43%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(var(--u) * 8);
+  width: calc(var(--u) * 200);
+  padding: calc(var(--u) * 10);
+  transform: translate(-50%, -50%) rotate(-1.5deg);
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 calc(var(--u) * 8) calc(var(--u) * 20) var(--ink);
+}
+.wide #events #market > span {
+  flex-direction: row;
+  gap: calc(var(--u) * 9);
+}
+.wide #events #market > span > b {
+  display: block;
+  flex: 1;
+  font-size: max(12px, calc(var(--u) * 16));
+}
+.wide #events #market img {
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 48);
+}
+.wide #market em {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  font-style: normal;
+  font-size: max(12px, calc(var(--u) * 15));
+}
+.wide #events.shop .event b {
+  font-size: max(14px, calc(var(--u) * 19));
+}
+.wide #events.shop:not(.two) .event small {
+  display: inline;
+}
+.wide #events.shop .event img {
+  width: 100%;
+}
+.wide #events.shop.two .event {
+  top: 34%;
+}
+.wide #events.shop.two .event + .event {
+  left: 67.5%;
+  top: 55%;
+}
+
+/* The train rolls along the far side of the table. */
+.wide #train {
+  position: absolute;
+  left: 50%;
+  top: 29.8%;
+  width: calc(var(--u) * 400);
+  min-height: 0;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 calc(var(--u) * 6) calc(var(--u) * 16) var(--ink);
+}
+.wide #train > span {
+  height: calc(var(--u) * 66);
+}
+.wide #train b {
+  font-size: max(11px, calc(var(--u) * 14));
+}
+/* Beside the event and the shop it moves over to leave both readable. */
+.wide #events:has(.event) ~ #train {
+  left: 45%;
+}
+.wide #events:has(~ #train) #market {
+  top: 47.5%;
+}
+/* A duel has one big seat in the middle, and free room to the left of it. */
+.wide #train:has(~ #seats.n1, ~ * #seats.n1),
+.wide #events:has(.event) ~ #train:has(~ #seats.n1, ~ * #seats.n1) {
+  left: 31.5%;
+  top: 25%;
+  width: calc(var(--u) * 330);
 }

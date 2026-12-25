@@ -4,6 +4,7 @@ import type { CardEffect, CharacterEffect } from '@dark-frontier/game-domain';
 export interface CardPainter {
   init(assets: Record<string, { path: string }>, pick: (id: CardEffect) => string): Promise<void>;
   add(character: CharacterEffect, path: string): Promise<void>;
+  addCard(id: CardEffect, path: string): Promise<void>;
   readonly backUrl: string;
   /** A hand card with a few words. `pip` is the value then the suit, such as `10H`. */
   url(id: CardEffect, pip: string): string;

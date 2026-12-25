@@ -36,7 +36,7 @@ const REFUSED: Record<RoomError, string> = {
   not_host: 'Only the host can do that.',
   room_full: 'The table is full.',
   game_running: 'The game is already running.',
-  not_enough_players: 'You need at least 4 players.',
+  not_enough_players: 'There are not enough players yet.',
   not_ready: 'Not everyone is ready.',
   too_fast: 'Slow down a little.',
   illegal_action: 'You can’t do that now.',
@@ -44,7 +44,7 @@ const REFUSED: Record<RoomError, string> = {
 };
 
 /** What to do once we know who the person is. */
-type Goal = { type: 'create' } | { type: 'join'; code: string };
+type Goal = { type: 'create'; duel: boolean } | { type: 'join'; code: string };
 
 export function App() {
   return (
@@ -126,7 +126,7 @@ function Main() {
           setAsking('name');
           return;
         }
-        const code = next.type === 'join' ? next.code : await createRoom(session.token);
+        const code = next.type === 'join' ? next.code : await createRoom(session.token, next.duel);
         remember('room', code);
         setAsking(null);
         setError('');
@@ -198,7 +198,11 @@ function Main() {
     <>
       <Menu
         online={ONLINE}
-        onCreate={() => void enter({ type: 'create' })}
+        onCreate={() => void enter({ type: 'create', duel: false })}
+        onDuel={() => {
+          if (ONLINE) void enter({ type: 'create', duel: true });
+          else setClient(new PracticeClient(true));
+        }}
         onJoin={() => {
           setError('');
           setAsking('code');
@@ -352,9 +356,15 @@ function InRoom({
         <Results
           view={game.view}
           seats={game.seats}
+          wins={game.seats.map((s) => snapshot.room.members.find((m) => m.id === s.id)?.wins ?? 0)}
           practice={client.practice}
           onAgain={() => {
             if (client instanceof PracticeClient) client.play();
+            else {
+              // A duel starts again as soon as both want it.
+              client.send({ type: 'room.ready', ready: true });
+              setClosed(match);
+            }
           }}
           onLobby={() => {
             setClosed(match);

@@ -1,11 +1,23 @@
-import { basePack } from '@dark-frontier/game-content';
-import { weaponRange, type PlayerView } from '@dark-frontier/game-domain';
+import { library, rulesFor } from '@dark-frontier/game-content';
+import {
+  extraCost,
+  PREY,
+  stopsShot,
+  weaponRange,
+  type Card,
+  type CardEffect,
+  type GameView,
+  type PlayerView,
+} from '@dark-frontier/game-domain';
 import type { LoggedEvent, MemberView } from '@dark-frontier/shared-contracts';
-import { picture } from '../../design/design';
+import { picture, pipText } from '../../design/design';
 import { Button, Sheet } from '../../ui/ui';
-import { cardName, describe, distanceWhy, presence, roleName, type NameOf } from './words';
+import { ModeRules } from '../lobby/ModePicker';
+import { Tokens } from './Tokens';
+import { VerdictText } from './VerdictText';
+import { cardName, describe, distanceWhy, presence, roleName, type NameOf, verdict } from './words';
 
-const { characters, cards, roles, startingWeapon } = basePack;
+const { characters, cards, roles, startingWeapon } = library;
 
 function CharacterCard({ player }: { player: PlayerView }) {
   const { name, text } = characters[player.character];
@@ -31,17 +43,89 @@ function GearList({ player }: { player: PlayerView }) {
             </span>
           </li>
         )}
-        {player.gear.map((c) => (
+        {player.gear.map((c, i) => (
           <li key={c.id}>
             <img src={picture(`card-${c.effect}`)} alt="" />
             <span>
               <b>{cardName(c.effect)}</b>
-              <small>{cards[c.effect].text}</small>
+              {(player.loads[i] ?? 0) > 0 && <Tokens count={player.loads[i] ?? 0} />}
+              <small>
+                {player.fresh.includes(c.id) && 'Not ready until the next turn. '}
+                {cards[c.effect].text}
+              </small>
+            </span>
+          </li>
+        ))}
+        {player.goods.map((effect) => (
+          <li key={effect}>
+            <img src={picture(`goods-${effect}`)} alt="" />
+            <span>
+              <b>{library.goods[effect].name}</b>
+              <small>{library.goods[effect].text}</small>
             </span>
           </li>
         ))}
       </ul>
     </>
+  );
+}
+
+function CardList({ cards: list }: { cards: readonly Card[] }) {
+  return (
+    <ul className="list">
+      {list.map((c) => (
+        <li key={c.id}>
+          <img src={picture(`card-${c.effect}`)} alt="" />
+          <span>
+            <b>
+              {cardName(c.effect)} {pipText(c)}
+            </b>
+            <small>{cards[c.effect].text}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Cards that one player can make another one play. */
+export function NameSheet({
+  view,
+  name,
+  onPick,
+  onClose,
+}: {
+  view: GameView;
+  name: string;
+  onPick: (effect: CardEffect) => void;
+  onClose: () => void;
+}) {
+  const known = [...new Set(rulesFor(view.packs, view.mode).deck.map((c) => c.effect))].filter(
+    (effect) =>
+      !stopsShot(effect) &&
+      extraCost(effect) === 0 &&
+      effect !== 'escape' &&
+      effect !== 'saved' &&
+      effect !== 'ghost',
+  );
+  return (
+    <Sheet title={`What must ${name} play?`} onClose={onClose}>
+      <p>If they do not have it, or it does nothing now, everyone sees their hand.</p>
+      <div className="names">
+        {known.map((effect) => (
+          <button
+            key={effect}
+            type="button"
+            onClick={() => {
+              onPick(effect);
+            }}
+          >
+            <img src={picture(`card-${effect}`)} alt="" />
+            <b>{cardName(effect)}</b>
+          </button>
+        ))}
+      </div>
+    </Sheet>
   );
 }
 
@@ -82,13 +166,25 @@ export function PlayerSheet({
   const role =
     p.role === null
       ? 'Role hidden.'
-      : p.role === 'sheriff'
-        ? `The ${roleName('sheriff')}. This role is public.`
-        : `Role: ${roleName(p.role)}.`;
+      : p.role === 'sheriff' || p.role === 'legend'
+        ? `The ${roleName(p.role)}. This role is public.`
+        : p.role === 'loner'
+          ? 'Rides alone.'
+          : `Role: ${roleName(p.role)}.`;
   return (
     <Sheet title={title} onClose={onClose}>
       {p.alive && !you && <AwayNote member={member} />}
       <CharacterCard player={p} />
+      {p.borrowed.map((ability) => (
+        <p key={ability} className="state">
+          <b>
+            {p.character === 'two_faces' ? 'Can do what' : 'Borrowed from'}{' '}
+            {characters[ability].name}
+            {p.character === 'two_faces' ? ' can.' : '.'}
+          </b>{' '}
+          {characters[ability].text}
+        </p>
+      ))}
       {!you && (
         <p>
           {role}{' '}
@@ -107,21 +203,48 @@ export function PlayerSheet({
           </li>
         </ul>
       )}
+      {p.open && p.open.length > 0 && (
+        <>
+          <h3>Hand</h3>
+          <CardList cards={p.open} />
+        </>
+      )}
       <GearList player={p} />
     </Sheet>
   );
 }
 
-export function RoleSheet({ player, onClose }: { player: PlayerView; onClose: () => void }) {
+export function RoleSheet({
+  view,
+  player,
+  secret,
+  onClose,
+}: {
+  view: GameView;
+  player: PlayerView;
+  /** Nobody else knows this role. */
+  secret: boolean;
+  onClose: () => void;
+}) {
   if (!player.role) return null;
+  const duel = view.players.length === 2;
+  // Three players without a sheriff hunt each other in a ring.
+  const prey = view.mode === 'classic' && view.players.length === 3 ? PREY[player.role] : undefined;
   return (
     <Sheet title="Your role" onClose={onClose}>
       <div className="big">
-        <img src={picture('pack-canyon')} alt="" />
+        <img src={picture(view.mode === 'classic' ? 'pack-canyon' : `mode-${view.mode}`)} alt="" />
       </div>
       <h3>{roles[player.role].name}</h3>
-      <p>{roles[player.role].text}</p>
-      {player.role !== 'sheriff' && <p className="hint">Only you can see this.</p>}
+      <p>
+        {duel
+          ? 'This is a duel. Be the last one standing.'
+          : prey
+            ? `Take out the ${roles[prey].name} yourself and you win at once. If somebody else does it, be the last one standing. Everyone can see every role.`
+            : roles[player.role].text}
+      </p>
+      {view.mode !== 'classic' && <ModeRules mode={view.mode} />}
+      {secret && <p className="hint">Only you can see this.</p>}
     </Sheet>
   );
 }
@@ -196,7 +319,7 @@ export function LogSheet({
 }) {
   const lines = log.flatMap(({ seq, round, event }) => {
     const text = describe(event, you, name);
-    return text === null ? [] : [{ seq, round, text }];
+    return text === null ? [] : [{ seq, round, text, end: verdict(event) }];
   });
   return (
     <Sheet title="What happened" onClose={onClose}>
@@ -204,7 +327,9 @@ export function LogSheet({
         {lines.reverse().map((line) => (
           <li key={line.seq}>
             <small>Round {line.round}</small>
-            {line.text}
+            <span>
+              {line.text} {line.end && <VerdictText verdict={line.end} />}
+            </span>
           </li>
         ))}
       </ul>
