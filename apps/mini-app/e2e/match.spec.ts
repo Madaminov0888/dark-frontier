@@ -50,8 +50,7 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
     await expect(page.getByText('Only you can see this.')).toHaveCount(
       titles[i] === 'Sheriff' ? 0 : 1,
     );
-  for (const page of pages) await readRole(page);
-  for (const page of pages) await expect(page.locator('.role-sheet')).toHaveCount(0);
+  await Promise.all(pages.map(readRole));
 
   for (const page of pages) await page.evaluate(autoplay);
 

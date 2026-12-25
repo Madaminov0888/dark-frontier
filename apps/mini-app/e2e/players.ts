@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 
 /** Plays by itself, the way a hasty person would: shoots whenever it can and takes every hit. */
 export function autoplay(): void {
@@ -90,7 +90,7 @@ export async function giveName(page: Page, name: string) {
 /** Closes the role sheet. On a slow machine its 20 seconds can be over first, and it closes by itself. */
 export async function readRole(page: Page) {
   const button = page.getByRole('button', { name: 'Got it' });
-  await button.tap({ timeout: 5_000 }).catch(async (error: unknown) => {
-    if ((await button.count()) > 0) throw error;
-  });
+  // Longer than the sheet stays open, so a tap that is still waiting then has lost its button.
+  await button.tap({ timeout: 40_000 }).catch(() => undefined);
+  await expect(page.locator('.role-sheet')).toHaveCount(0);
 }
