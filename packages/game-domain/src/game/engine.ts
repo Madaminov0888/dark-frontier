@@ -2733,9 +2733,13 @@ class Run {
       case 'quickdraw_holster':
         this.drawCards(p, 1);
         return;
-      case 'water_canteen':
+      case 'water_canteen': {
+        const card = this.dropGear(p, 'water_canteen');
+        s.discard.push(card.id);
+        this.emit({ type: 'spent', seat: p.seat, card });
         this.heal(p, 1);
         return;
+      }
       case 'buy_top': {
         const [found] = s.market.splice(ON_OFFER, 1);
         s.bargain = must(found);

@@ -111,10 +111,14 @@ describe('the buttons of our gear', () => {
     const full = table([{ gear: ['quickdraw_holster'], hand: ['shot'] }, {}]);
     expect(code(() => button(full, 'quickdraw_holster'))).not.toBe('allowed');
   });
-  it('trade a card for health at the canteen, once a turn and never above the limit', () => {
+  it('trade a card and the canteen itself for health, never above the limit', () => {
     const s = table([{ gear: ['water_canteen'], hand: ['shot', 'dodge'], hp: 2 }, {}]);
-    const next = button(s, 'water_canteen', [find(s, 0, 'shot')]).state;
-    expect([hp(next)[0], hand(next, 0)]).toEqual([3, ['dodge']]);
+    const card = find(s, 0, 'water_canteen', 'gear');
+    const step = button(s, 'water_canteen', [find(s, 0, 'shot')]);
+    const next = step.state;
+    expect([hp(next)[0], hand(next, 0), gear(next, 0)]).toEqual([3, ['dodge'], []]);
+    expect(next.discard).toContain(card);
+    expect(types(step)).toContain('spent');
     expect(code(() => button(next, 'water_canteen', [find(next, 0, 'dodge')]))).not.toBe('allowed');
     const well = table([{ gear: ['water_canteen'], hand: ['shot'] }, {}]);
     expect(code(() => button(well, 'water_canteen', [find(well, 0, 'shot')]))).not.toBe('allowed');
