@@ -19,6 +19,8 @@ test('the host picks a mode, and the match is played by its rules', async ({ pag
   await expect(page.locator('#table canvas')).toBeVisible();
   // Everybody's gang is in the open.
   await expect(page.locator('.foe.sash-red, .foe.sash-blue')).toHaveCount(3);
+  await expect(page.locator('.role-sheet h3')).toHaveText(/^(Red|Blue) Sash$/);
+  await page.getByRole('button', { name: 'Got it' }).tap();
   await page.getByRole('button', { name: 'Game menu' }).tap();
   await page.getByRole('button', { name: 'How Blood Feud works' }).tap();
   await expect(page.locator('.sheet')).toContainText('draws 2 cards');
@@ -35,4 +37,6 @@ test('practice seats 8 players once an expansion allows it', async ({ page }) =>
   await expect(page.locator('.seats li')).toHaveCount(8);
   await page.getByRole('button', { name: 'Start game' }).tap();
   await expect(page.locator('.foe')).toHaveCount(7);
+  // The rules of the match wait behind the player's role.
+  await expect(page.locator('.role-sheet')).toBeVisible();
 });

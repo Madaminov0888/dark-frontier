@@ -12,6 +12,7 @@ test('a computer gets the wide table, and a resized window keeps the match', asy
   await page.getByRole('button', { name: 'Start game' }).click();
   const canvas = page.locator('#table canvas');
   await expect(canvas).toBeVisible();
+  await page.getByRole('button', { name: 'Got it' }).click();
 
   const fills = async (width: number, height: number) => {
     await page.setViewportSize({ width, height });

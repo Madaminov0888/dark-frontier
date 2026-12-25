@@ -8,6 +8,7 @@ import {
   EXPIRE_MS,
   HOST_AWAY_MS,
   IDLE_TURN_MS,
+  READING_MS,
   Room,
   type RoomState,
 } from './room';
@@ -33,9 +34,12 @@ function setup(names: string[], bots = 0, seed = 7) {
     room.handle(id, { requestId: '', ...message }, now);
   for (const name of names) room.join({ id: name, name, photo: null }, now);
   for (let i = 0; i < bots; i++) send('ann', { type: 'room.addBot' });
-  const start = () => {
+  /** Starts a match and lets everybody read their role, unless `read` is false. */
+  const start = (read = true) => {
     for (const id of ['ann', ...names]) send(id, { type: 'room.ready', ready: true });
-    return send('ann', { type: 'room.start' });
+    const outcome = send('ann', { type: 'room.start' });
+    if (read && outcome.ok) for (const id of ['ann', ...names]) send(id, { type: 'game.read' });
+    return outcome;
   };
   /** Runs the match until `done`, or until it is over. */
   const until = (done: () => boolean) => {
@@ -187,6 +191,57 @@ describe('a room stored before there were modes, expansions and duels', () => {
       ok: true,
     });
     expect(readable()).toBe(true);
+  });
+});
+
+describe('reading the role at the start', () => {
+  /** Starts with `first` as the one to move. */
+  function dealt(bots: number, first: 'person' | 'bot') {
+    for (let seed = 1; seed < 100; seed++) {
+      const t = setup(bots > 0 ? ['ben'] : ['ben', 'cy', 'di'], bots, seed);
+      t.start(false);
+      if (t.onTurn().startsWith('bot') === (first === 'bot')) return t;
+    }
+    throw new Error('No such deal');
+  }
+
+  it('gives the first player a whole turn after everybody has read', () => {
+    const t = dealt(0, 'person');
+    const clock = () => t.room.snapshotFor(t.onTurn(), t.now()).clock;
+    expect(clock()).toMatchObject({ leftMs: READING_MS + 45_000, totalMs: 45_000 });
+    t.wait(8_000);
+    for (const id of ['ann', 'ben', 'cy']) t.send(id, { type: 'game.read' });
+    expect(clock()?.leftMs).toBe(READING_MS + 45_000 - 8_000);
+    t.send('di', { type: 'game.read' });
+    expect(clock()?.leftMs).toBe(45_000);
+    // Saying it twice takes nothing away.
+    t.send('di', { type: 'game.read' });
+    expect(clock()?.leftMs).toBe(45_000);
+  });
+
+  it('keeps computer players still until then, but not for longer than the limit', () => {
+    const t = dealt(3, 'bot');
+    const { state } = t.room;
+    const planned = state.botAt ?? 0;
+    expect(planned - t.now()).toBeGreaterThan(READING_MS);
+    t.wait(5_000);
+    t.send('ann', { type: 'game.read' });
+    expect(state.botAt).toBe(planned);
+    t.send('ben', { type: 'game.read' });
+    expect(state.botAt).toBe(planned - (READING_MS - 5_000));
+
+    const slow = dealt(3, 'bot');
+    const from = slow.now();
+    slow.until(() => slow.room.state.log.some((l) => l.event.type === 'drew'));
+    expect(slow.now() - from).toBeLessThan(READING_MS + 20_000);
+  });
+
+  it('does not wait for somebody who has left', () => {
+    const t = dealt(3, 'bot');
+    t.send('ann', { type: 'game.read' });
+    expect(t.room.state.reading?.ids).toEqual(['ben']);
+    t.send('ben', { type: 'room.leave' });
+    expect(t.room.state.reading).toBeNull();
   });
 });
 
@@ -415,8 +470,11 @@ describe('a match', () => {
     };
     const t = setup(['ben', 'cy', 'di']);
     t.send('ann', off);
-    t.start();
+    t.start(false);
     expect(t.room.snapshotFor('ann', t.now()).clock).toBeNull();
+    // The table has seen the deal by the time everybody has read their role.
+    t.wait(READING_MS / 2);
+    for (const id of ['ann', 'ben', 'cy', 'di']) t.send(id, { type: 'game.read' });
     expect(t.room.nextWake()).toBe(t.now() + IDLE_TURN_MS);
     const alone = setup([], 3);
     alone.send('ann', off);

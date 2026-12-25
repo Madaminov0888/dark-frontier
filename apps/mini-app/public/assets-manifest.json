@@ -3587,6 +3587,46 @@
       "transparent": false,
       "use": "lobby",
       "source": "Original, drawn in code for this project"
+    },
+    "role-sheriff": {
+      "path": "assets/role-sheriff.webp",
+      "category": "background",
+      "width": 640,
+      "height": 440,
+      "format": "webp",
+      "transparent": false,
+      "use": "role",
+      "source": "Original, drawn in code for this project"
+    },
+    "role-deputy": {
+      "path": "assets/role-deputy.webp",
+      "category": "background",
+      "width": 640,
+      "height": 440,
+      "format": "webp",
+      "transparent": false,
+      "use": "role",
+      "source": "Original, drawn in code for this project"
+    },
+    "role-outlaw": {
+      "path": "assets/role-outlaw.webp",
+      "category": "background",
+      "width": 640,
+      "height": 440,
+      "format": "webp",
+      "transparent": false,
+      "use": "role",
+      "source": "Original, drawn in code for this project"
+    },
+    "role-renegade": {
+      "path": "assets/role-renegade.webp",
+      "category": "background",
+      "width": 640,
+      "height": 440,
+      "format": "webp",
+      "transparent": false,
+      "use": "role",
+      "source": "Original, drawn in code for this project"
     }
   }
 }

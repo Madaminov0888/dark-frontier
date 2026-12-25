@@ -41,6 +41,18 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
   for (const page of pages) await expect(page.locator('.foe .badge, .role svg')).not.toHaveCount(0);
   await expect(host.locator('.foe')).toHaveCount(3);
 
+  // Everybody starts with their own role, and no clock runs until the last of them has read it.
+  const titles = await Promise.all(
+    pages.map((page) => page.locator('.role-sheet h3').innerText({ timeout: 20_000 })),
+  );
+  expect(titles.toSorted()).toEqual(['Outlaw', 'Outlaw', 'Renegade', 'Sheriff']);
+  for (const [i, page] of pages.entries())
+    await expect(page.getByText('Only you can see this.')).toHaveCount(
+      titles[i] === 'Sheriff' ? 0 : 1,
+    );
+  for (const page of pages) await page.getByRole('button', { name: 'Got it' }).tap();
+  for (const page of pages) await expect(page.locator('.role-sheet')).toHaveCount(0);
+
   for (const page of pages) await page.evaluate(autoplay);
 
   // A reload comes straight back to the same seat.
@@ -87,6 +99,7 @@ test('the room carries on when the host leaves, and a latecomer watches', async 
   await giveName(late, 'Cat');
   await expect(late.locator('#act')).toContainText('You are watching.');
   await expect(late.locator('.foe')).toHaveCount(3);
+  await expect(late.locator('.role-sheet')).toHaveCount(0);
   // No face-up hand card and no way to look at a role.
   await expect(late.locator('#hand button')).toHaveCount(0);
   await expect(late.getByRole('button', { name: 'Your role' })).toHaveCount(0);
