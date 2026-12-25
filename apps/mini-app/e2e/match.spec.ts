@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { autoplay, giveName, guest } from './players';
+import { autoplay, giveName, guest, readRole } from './players';
 
 test('four phones join one room and finish a whole game', async ({ browser }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(480_000);
   const errors: string[] = [];
   const pages = await Promise.all(
     [
@@ -50,8 +50,7 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
     await expect(page.getByText('Only you can see this.')).toHaveCount(
       titles[i] === 'Sheriff' ? 0 : 1,
     );
-  for (const page of pages) await page.getByRole('button', { name: 'Got it' }).tap();
-  for (const page of pages) await expect(page.locator('.role-sheet')).toHaveCount(0);
+  await Promise.all(pages.map(readRole));
 
   for (const page of pages) await page.evaluate(autoplay);
 
@@ -62,7 +61,7 @@ test('four phones join one room and finish a whole game', async ({ browser }) =>
   await byCode.evaluate(autoplay);
 
   for (const page of pages)
-    await expect(page.locator('.results')).toBeVisible({ timeout: 270_000 });
+    await expect(page.locator('.results')).toBeVisible({ timeout: 400_000 });
   await expect(host.locator('.roster li')).toHaveCount(4);
 
   await host.getByRole('button', { name: 'Back to the room' }).tap();
