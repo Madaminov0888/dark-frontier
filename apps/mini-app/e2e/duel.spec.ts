@@ -31,6 +31,7 @@ test('two people play a duel, a third watches, and they play again', async ({ br
     await expect(playing(page)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.foe')).toHaveCount(1);
     await expect(page.locator('.faceoff')).toHaveCount(0);
+    await expect(page.locator('.role-sheet')).toHaveCount(0);
   }
 
   // The opponent is whole on the table and does not cover the deck.

@@ -31,6 +31,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('room.remove'), requestId, memberId }),
   z.strictObject({ type: z.literal('room.start'), requestId }),
   z.strictObject({ type: z.literal('room.leave'), requestId }),
+  /** The player has looked at their role, so the match need not wait for them. */
+  z.strictObject({ type: z.literal('game.read'), requestId }),
   z.strictObject({ type: z.literal('game.action'), requestId, action: gameActionSchema }),
   z.strictObject({
     type: z.literal('chat.send'),

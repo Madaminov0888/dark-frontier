@@ -72,6 +72,11 @@ interface GameProps {
 /** Waits for the portraits of this match, then shows the table. */
 export function Game(props: GameProps) {
   const [ready, setReady] = useState(false);
+  /** Whether this device saw the match begin. The first move can come before the pictures do. */
+  const [fresh] = useState(
+    () =>
+      props.game.view.round === 1 && !props.state.log.some(({ event }) => event.type === 'drew'),
+  );
   const { players } = props.game.view;
   const cast = players.map((p) => p.character).join();
   const packs = useRef(props.game.view.packs);
@@ -91,7 +96,7 @@ export function Game(props: GameProps) {
       gone = true;
     };
   }, [cast]);
-  if (ready) return <Match {...props} />;
+  if (ready) return <Match {...props} fresh={fresh} />;
   return (
     <section className="screen game">
       <div className="load">
@@ -102,7 +107,15 @@ export function Game(props: GameProps) {
   );
 }
 
-function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
+function Match({
+  client,
+  state,
+  room,
+  game,
+  fresh,
+  onResults,
+  onLeave,
+}: GameProps & { fresh: boolean }) {
   const { view, seats } = game;
   const [open, setOpen] = useState<Open | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -134,9 +147,9 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const people = seats.map((s, i) => members[i] ?? { ...s, photo: null });
   const wins = members.map((m) => m?.wins ?? 0);
   /** Only at the start of a duel, not after coming back to one. */
-  const [facing, setFacing] = useState(
-    () => seats.length === 2 && !state.log.some(({ event }) => event.type === 'drew'),
-  );
+  const [facing, setFacing] = useState(fresh && seats.length === 2);
+  /** Everybody else starts by reading their role. A duel has no secrets, and shows its fighters. */
+  const [reading, setReading] = useState(fresh && !watching && seats.length > 2);
   const latest = useLatestLine(state, view, seats);
   const { wide } = useScreen();
   const shooter = useRef<number | null>(view.pending?.source ?? null);
@@ -183,6 +196,15 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
     setBoarding(null);
     setExtra(null);
   }
+
+  const myMove =
+    asked || myPick || myCheck || myHaunt || !!mySeat || !!myStrip || mySwap || myToss || myTurn;
+  // The room has stopped waiting for readers, so the sheet must not hide a move that costs time.
+  if (reading && myMove && time !== null && time * 1000 < total) setReading(false);
+  /** Lets the clocks and the computer players start, once everybody has done this. */
+  const doneReading = () => {
+    if (!watching) client.send({ type: 'game.read' });
+  };
 
   const current = useRef({ view, seats });
   useEffect(() => {
@@ -691,17 +713,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       <TimeBar
         seconds={state.endsAt !== null && !view.result ? left : null}
         totalMs={total}
-        mine={
-          asked ||
-          myPick ||
-          myCheck ||
-          myHaunt ||
-          !!mySeat ||
-          !!myStrip ||
-          mySwap ||
-          myToss ||
-          myTurn
-        }
+        mine={myMove}
       />
       <ActBar
         view={view}
@@ -760,7 +772,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
       )}
       {open?.sheet === 'chat' && <ChatSheet client={client} room={room} onClose={close} />}
       {open?.sheet === 'role' && (
-        <RoleSheet view={view} player={me} secret={secret} onClose={close} />
+        <RoleSheet view={view} player={me} secret={secret} name={name} onClose={close} />
       )}
       {open?.sheet === 'player' && (
         <PlayerInfo
@@ -944,6 +956,20 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
           wins={wins}
           onDone={() => {
             setFacing(false);
+            doneReading();
+          }}
+        />
+      )}
+      {reading && (
+        <RoleSheet
+          opening
+          view={view}
+          player={me}
+          secret={secret}
+          name={name}
+          onClose={() => {
+            setReading(false);
+            doneReading();
           }}
         />
       )}
