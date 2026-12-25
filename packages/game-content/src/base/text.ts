@@ -1,6 +1,13 @@
-import type { CardEffect, CharacterEffect, Role } from '@dark-frontier/game-domain';
+import type { CardEffect, CharacterEffect } from '@dark-frontier/game-domain';
 
 /** Our own cast and rules text with the original card names. See docs/DECISIONS.md for the condition. */
+/** The words around an ability that a player starts with a button. */
+export interface PowerText {
+  button: string;
+  /** What to tap first, or empty when it needs nothing. */
+  ask: string;
+}
+
 export interface CardText {
   name: string;
   text: string;
@@ -8,7 +15,7 @@ export interface CardText {
 
 export const startingWeapon = { name: 'Colt .45', range: 1 };
 
-export const roles: Record<Role, CardText> = {
+export const roles: Record<'sheriff' | 'deputy' | 'outlaw' | 'renegade', CardText> = {
   sheriff: {
     name: 'Sheriff',
     text: 'Remove every Outlaw and the Renegade. Your role is public, and you start with 1 extra health.',
@@ -18,7 +25,7 @@ export const roles: Record<Role, CardText> = {
   renegade: { name: 'Renegade', text: 'Be the last one standing, with the Sheriff falling last.' },
 };
 
-export const characters: Record<CharacterEffect, CardText & { health: number }> = {
+export const characters = {
   draw_on_damage: {
     name: 'Jonah Scarr',
     health: 4,
@@ -99,10 +106,10 @@ export const characters: Record<CharacterEffect, CardText & { health: number }> 
     health: 4,
     text: 'Play as many BANG! cards as you like on your turn.',
   },
-};
+} satisfies Partial<Record<CharacterEffect, CardText & { health: number }>>;
 
 /** `short` is the few words a card shows in the hand. */
-export const cards: Record<CardEffect, CardText & { short: string }> = {
+export const cards = {
   shot: {
     name: 'BANG!',
     short: '1 damage',
@@ -185,4 +192,4 @@ export const cards: Record<CardEffect, CardText & { short: string }> = {
   weapon_3: { name: 'Remington', short: 'Range 3', text: 'Weapon, range 3.' },
   weapon_4: { name: 'Rev. Carabine', short: 'Range 4', text: 'Weapon, range 4.' },
   weapon_5: { name: 'Winchester', short: 'Range 5', text: 'Weapon, range 5.' },
-};
+} satisfies Partial<Record<CardEffect, CardText & { short: string }>>;

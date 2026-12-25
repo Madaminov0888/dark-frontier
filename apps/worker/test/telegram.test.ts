@@ -124,6 +124,16 @@ describe('an invite from the lobby', () => {
     await env.ROOMS.getByName(code).open(code, { id: 'tg-42', name: 'Ada', photo: null });
   };
 
+  it('calls the invite to a duel a challenge', async () => {
+    await env.ROOMS.getByName('DUEK').open('DUEK', { id: 'tg-42', name: 'Ada', photo: null }, 2);
+    const calls = telegram(true, () => Response.json({ ok: true, result: { id: 'prepared-2' } }));
+    await inviteFrom('tg-42', 'DUEK');
+    const body = calls.mock.calls[1]?.[1]?.body as string;
+    expect(body).toContain('Ada challenges you to a duel');
+    expect(body).toContain('Accept the duel');
+    expect(body).toContain('https://t.me/bangerGame_bot?startapp=DUEK');
+  });
+
   it('prepares a picture with a button that opens this room', async () => {
     await openRoom('ABCD');
     const calls = telegram(true, () => Response.json({ ok: true, result: { id: 'prepared-1' } }));

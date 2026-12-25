@@ -1,6 +1,8 @@
 import {
+  DUEL_PLAYERS,
   ROOM_CODE_LETTERS,
   roomCodeSchema,
+  roomRequestSchema,
   SOCKET_PROTOCOL,
 } from '@dark-frontier/shared-contracts';
 import { readSession } from '../auth/session';
@@ -18,10 +20,10 @@ export const identify = (token: string, config: Config) =>
   readSession(token, sessionSecret(config), Date.now() / 1000);
 
 /** Returns the new room's code, or `null` when every code it tried was taken. */
-export async function newRoom(host: Identity, env: Env): Promise<string | null> {
+export async function newRoom(host: Identity, env: Env, seats?: number): Promise<string | null> {
   for (let i = 0; i < 5; i++) {
     const code = newCode();
-    if (await env.ROOMS.getByName(code).open(code, host)) return code;
+    if (await env.ROOMS.getByName(code).open(code, host, seats)) return code;
   }
   return null;
 }
@@ -30,7 +32,9 @@ export async function createRoom(request: Request, env: Env, config: Config): Pr
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
   const user = await identify(token, config);
   if (!user) return error('not_signed_in', 401);
-  const code = await newRoom(user, env);
+  const wish = roomRequestSchema.safeParse(await request.json().catch(() => ({ duel: false })));
+  if (!wish.success) return error('bad_request', 400);
+  const code = await newRoom(user, env, wish.data.duel ? DUEL_PLAYERS : undefined);
   return code ? Response.json({ code }) : error('try_again', 503);
 }
 

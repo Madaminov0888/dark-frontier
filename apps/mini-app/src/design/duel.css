@@ -1,0 +1,185 @@
+/* A match for 2: the face-off before it, the table with one opponent, and its result. */
+#seats.n1 {
+  --s: 1.18;
+}
+@media (max-height: 700px) {
+  #seats.n1 {
+    --s: 1;
+  }
+}
+.wide #seats.n1 {
+  --s: calc(var(--u) / 1px * 1.95);
+}
+/* One opponent has room beside them, so a lot of gear grows sideways, not over the piles. */
+#seats.n1 .fg {
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, auto);
+  column-gap: 12px;
+}
+
+.faceoff {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  width: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 18px 20px max(18px, env(safe-area-inset-bottom));
+  background: var(--ink);
+}
+.faceoff .bg {
+  filter: brightness(0.5);
+}
+.fighter {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  animation: ride-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.fighter.us {
+  --from: -110%;
+}
+.fighter.them {
+  --from: 110%;
+  flex-direction: row-reverse;
+}
+@keyframes ride-in {
+  from {
+    transform: translateX(var(--from));
+  }
+}
+.fighter > img {
+  height: 100%;
+  max-width: 62%;
+  aspect-ratio: 5/7;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px var(--ink));
+  rotate: -2deg;
+}
+.fighter.them > img {
+  rotate: 2deg;
+}
+.fighter b {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font: 400 25px/1.1 var(--display);
+  overflow-wrap: anywhere;
+  text-shadow:
+    0 2px 0 var(--ink),
+    0 0 14px var(--ink);
+}
+.versus {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  display: grid;
+  justify-items: center;
+  padding: 6px 30px 9px;
+  background: var(--blood-red);
+  box-shadow: 0 0 0 4px var(--ink);
+  rotate: -3deg;
+  animation: slam 0.35s 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.versus b {
+  font: 400 44px/1.05 var(--display);
+}
+.versus small {
+  color: var(--bone);
+  font-weight: 700;
+}
+@keyframes slam {
+  from {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.wide .faceoff {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(var(--u) * 40);
+  padding: calc(var(--u) * 40);
+}
+.wide .fighter {
+  flex-direction: column;
+  height: 100%;
+  justify-content: center;
+  gap: calc(var(--u) * 22);
+}
+.wide .fighter.us {
+  order: -1;
+}
+.wide .fighter.them {
+  order: 1;
+}
+.wide .fighter > img {
+  height: calc(var(--u) * 560);
+  max-width: none;
+}
+.wide .fighter b {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: calc(var(--u) * 40);
+}
+.wide .versus {
+  padding: calc(var(--u) * 14) calc(var(--u) * 46) calc(var(--u) * 20);
+}
+.wide .versus b {
+  font-size: calc(var(--u) * 84);
+}
+
+/* The result: two large portraits with the score between them */
+.roster.pair {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 14px;
+  padding-block: 16px 12px;
+}
+.roster.pair li {
+  width: 104px;
+}
+.roster.pair img {
+  width: 96px;
+  height: 101px;
+}
+.roster.pair .score {
+  width: auto;
+  font: 400 40px/1 var(--display);
+  white-space: nowrap;
+}
+.wide .roster.pair {
+  gap: calc(var(--u) * 34);
+}
+.wide .roster.pair li {
+  width: calc(var(--u) * 170);
+}
+.wide .roster.pair img {
+  width: calc(var(--u) * 150);
+  height: calc(var(--u) * 158);
+}
+.wide .roster.pair .score {
+  width: auto;
+  font-size: calc(var(--u) * 64);
+}
+@media (max-width: 380px) {
+  .roster.pair {
+    gap: 8px;
+  }
+}
+@media (max-height: 700px) {
+  .roster.pair {
+    padding-block: 10px 6px;
+  }
+  .roster.pair img {
+    width: 74px;
+    height: 78px;
+  }
+}

@@ -1,10 +1,10 @@
-import type { Card, CardEffect, Suit } from '@dark-frontier/game-domain';
+import { deckFrom } from '../deck-list';
 
 /**
  * Suit and value of all 80 cards, written as value then suit. Fate tests and one character depend
  * on them. Each suit has 20 cards. Worth one check against a physical deck.
  */
-const copies: Record<CardEffect, string> = {
+export const deck = deckFrom({
   shot: 'AS 2D 3D 4D 5D 6D 7D 8D 9D 10D JD QD KD AD QH KH AH 2C 3C 4C 5C 6C 7C 8C 9C',
   dodge: '10C JC QC KC AC 2S 3S 4S 5S 6S 7S 8S',
   heal: '6H 7H 8H 9H 10H JH',
@@ -27,14 +27,4 @@ const copies: Record<CardEffect, string> = {
   weapon_3: 'KC',
   weapon_4: 'AC',
   weapon_5: '8S',
-};
-
-const FACES: Record<string, number> = { J: 11, Q: 12, K: 13, A: 14 };
-
-export const deck: readonly Omit<Card, 'id'>[] = Object.entries(copies).flatMap(([effect, list]) =>
-  list.split(' ').map((code) => ({
-    effect: effect as CardEffect,
-    suit: code.slice(-1) as Suit,
-    rank: FACES[code.slice(0, -1)] ?? Number(code.slice(0, -1)),
-  })),
-);
+});

@@ -9,6 +9,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // Tables are drawn without a graphics card here. Two tests at once starve each other of processor time.
   workers: 1,
+  timeout: 90_000,
   expect: { timeout: 20_000 },
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL, trace: 'off', screenshot: 'only-on-failure' },

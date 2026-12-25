@@ -4,8 +4,8 @@ The specification (section 15) has a dependency problem between Phases 2 and 3. 
 an order that fixes it. It is a proposal until the owner agrees.
 
 **Status, 2026-12-23:** steps 1, 2, 4, 6 and the chat in step 7 are built, and so is the sign-in
-half of step 3, and the bot of step 5 answers `/start` and `/frontier`. Next is a Telegram test on
-staging. The group message does not follow the room yet.
+half of step 3, and the bot of step 5 answers `/start` and `/frontier`. Step 8, the expansions, is built
+too, together with our own modes and duels for two. Next is a Telegram test on staging. The group message does not follow the room yet.
 
 ## The problem
 

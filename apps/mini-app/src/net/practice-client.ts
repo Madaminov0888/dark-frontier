@@ -1,3 +1,4 @@
+import { DUEL_PLAYERS } from '@dark-frontier/game-domain';
 import { Room } from '@dark-frontier/game-room';
 import { RoomClient, type Outgoing } from './client';
 
@@ -7,20 +8,22 @@ const FIRST_BOTS = 3;
 /** A room inside this page: the same rules and timing as the server, against computer players. */
 export class PracticeClient extends RoomClient {
   readonly practice = true;
-  private readonly room = Room.create('SOLO', YOU, Date.now(), Math.random);
+  private readonly room: Room;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private sent = 0;
 
-  constructor() {
+  constructor(duel = false) {
     super();
+    this.room = Room.create('SOLO', YOU, Date.now(), Math.random, duel ? DUEL_PLAYERS : undefined);
     // Enough computer players to start at once. The lobby adds more.
-    for (let i = 0; i < FIRST_BOTS; i++) this.send({ type: 'room.addBot' });
+    for (let i = 0; i < (duel ? 1 : FIRST_BOTS); i++) this.send({ type: 'room.addBot' });
   }
 
   /** Nobody else has to get ready, so one tap starts the match. */
   play(): void {
     this.send({ type: 'room.ready', ready: true });
-    this.send({ type: 'room.start' });
+    // A duel starts by itself.
+    if (this.room.state.settings.maxPlayers !== DUEL_PLAYERS) this.send({ type: 'room.start' });
   }
 
   send(message: Outgoing): void {

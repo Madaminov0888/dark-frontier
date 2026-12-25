@@ -21,6 +21,8 @@ export const memberViewSchema = personSchema.extend({
   covered: z.boolean(),
   /** Turns in a row that ran out without a move. */
   missed: z.int(),
+  /** Duels won in a row of duels against the same person. */
+  wins: z.int(),
 });
 export type MemberView = z.infer<typeof memberViewSchema>;
 
@@ -54,6 +56,8 @@ export type RoomView = z.infer<typeof roomViewSchema>;
 export const clockSchema = z.strictObject({
   key: z.string(),
   leftMs: z.int().nonnegative(),
+  /** How long this wait lasts altogether. */
+  totalMs: z.int().positive(),
 });
 export type Clock = z.infer<typeof clockSchema>;
 
