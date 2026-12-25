@@ -69,6 +69,13 @@ const GEAR_NOTE: Partial<Record<CardEffect, { mark: string; note: string }>> = {
   prisoner_car: { mark: '∅', note: 'No Duels, no Indians!' },
   private_car: { mark: '0', note: 'Safe with no cards' },
   sleeper_car: { mark: '◆', note: 'Gear stops one attack' },
+  bounty_poster: { mark: '$', note: 'First hit on you pays 2' },
+  misfire: { mark: '♠', note: 'May break your weapon' },
+  quickdraw_holster: { mark: '+', note: 'Empty hand: draw 1' },
+  water_canteen: { mark: '♥', note: 'Discard 1: 1 health' },
+  sawed_off: { mark: '1', note: 'Range 1, needs 2 Missed!' },
+  bulletproof_vest: { mark: '◆', note: 'Takes one hit' },
+  false_alarm: { mark: '∅', note: 'Calls off a card on you' },
   weapon_rapid: { mark: '1+', note: 'Range 1, no shot limit' },
 };
 /** The tiny tag on a gear card at the table. */

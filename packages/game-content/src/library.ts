@@ -22,6 +22,7 @@ import {
   type CardText,
   type PowerText,
 } from './base/text';
+import * as bruh from './expansions/whatever-bruh/text';
 import { regulars } from './expansions/lantern-regulars';
 import { eventPowerTexts, eventTexts } from './expansions/events';
 import { modeRoles } from './modes/text';
@@ -56,8 +57,16 @@ export const library: {
     ...armed.characters,
     ...train.characters,
     ...regulars,
+    ...bruh.characters,
   },
-  cards: { ...cards, ...dodgeCity.cards, ...valley.cards, ...armed.cards, ...train.cards },
+  cards: {
+    ...cards,
+    ...dodgeCity.cards,
+    ...valley.cards,
+    ...armed.cards,
+    ...train.cards,
+    ...bruh.cards,
+  },
   powers: {
     ...dodgeCity.powers,
     ...valley.powers,
@@ -65,6 +74,7 @@ export const library: {
     ...gold.powers,
     ...armed.powers,
     ...train.powers,
+    ...bruh.powers,
     ...eventPowerTexts,
   },
   events: { ...eventTexts, ...show.events },

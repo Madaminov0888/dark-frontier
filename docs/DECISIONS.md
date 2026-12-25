@@ -286,3 +286,37 @@ the same time before a computer player starts to think, so the two cannot drift 
   their own screen only.
 - The result of a check is green when it helps, red when it does not, and light on black for Dynamite and
   the Bomb. Black letters on the paper label would look like every other line.
+
+## 27. Our own expansion, "Whatever bruh.." (2026-12-25)
+
+The owner invented eight cards and two abilities, and named the expansion. Their text left some points
+open. These readings are ours, and so are the suits, the values, the number of copies and the names of
+the two characters. They are easy to change.
+
+- **Ricochet** is tapped as the answer and uses up a Missed! from the hand with it. It works while one
+  Missed! would be enough. The new target can be anyone in range of your weapon, also the shooter. From
+  then on the shot is yours, with the same damage.
+- **Bounty Poster** can be put on any player, at any distance. Only damage by another player pays, so
+  Dynamite does not. It pays 2 cards from the deck.
+- **Misfire** is put on another player, like Jail, and checked at the start of their turn, after Dynamite
+  and Jail. On spades it costs the weapon and 1 health, and it stays. Anything else discards it.
+- **Quickdraw Holster** and **Canteen** work in your own turn. Dodge City has another card called Canteen,
+  so this one has the id `water_canteen`.
+- **Sawed-Off Shotgun**: only a BANG! at distance 1 needs 2 Missed!.
+- **Bulletproof Vest** counts as one Missed!. It also stops Indians! and ends a Duel without a loser. It
+  does not help against Dynamite, which is nobody's attack.
+- **False Alarm** works only as the first answer to a Cat Balou, a Panic! or a Duel. The card that was
+  called off is gone.
+- **Raven Cole** may shoot once between two of her own turns, which is once per trip round the table. The
+  player who dodged has to be in range of her weapon. The game asks her only when she holds a BANG!, so
+  the table can tell that she has one. Asking every time would stop the game after every Missed!. She stays
+  out of duels, where the other player can only dodge in her own turn.
+- **Buck Maddox**: at exactly 2 health his BANG! costs 2 health and one Missed! always stops it, also with
+  the Sawed-Off Shotgun.
+
+Computer players played 7,748 matches with 4 to 7 players and 31,268 duels with it. All of them
+ended. At a table Raven wins about 34% and Buck about 38%, where 40% is average. In duels Buck wins 46%.
+Computer players use Raven's shot only on somebody they take for an enemy, so a person may do better.
+
+The computer players also had two old mistakes with cards that The Law of the West orders them to play.
+They picked gear that Switch cannot take, and paid with a card that does not count. Both are fixed.

@@ -31,6 +31,12 @@ export function chooseBotAction(view: GameView, random: Random): GameAction | nu
   return takeTurn(view, me, random) ?? ordered(view, me) ?? { type: 'endTurn' };
 }
 
+/** The first gear that a card may take from a player, or a hand card. */
+function lootOf(view: GameView, card: number, target: PlayerView): number | 'hand' {
+  const effect = view.hand.find((c) => c.id === card)?.effect;
+  return target.gear.find((c) => !effect || canLoot(effect, c.effect))?.id ?? 'hand';
+}
+
 /** Plays the card that an event demands, even when it is no use. */
 function ordered(view: GameView, me: PlayerView): GameAction | null {
   const move = view.moves.find((m) => m.card === view.mustPlay && !m.blocked);
@@ -38,13 +44,13 @@ function ordered(view: GameView, me: PlayerView): GameAction | null {
   // Rather somebody else than oneself, if there is a choice.
   const seat = move.targets?.find((t) => t !== me.seat) ?? move.targets?.[0];
   const target = seat === undefined ? undefined : view.players[seat];
-  const cost = move.cost > 0 ? view.hand.find((c) => c.id !== move.card) : undefined;
+  const cost = move.cost > 0 ? move.from.find((id) => id !== move.card) : undefined;
   return {
     type: 'play',
     card: move.card,
     ...(target && { target: target.seat }),
-    ...(target && move.loot && { pick: target.gear[0]?.id ?? ('hand' as const) }),
-    ...(cost && { cost: cost.id }),
+    ...(target && move.loot && { pick: lootOf(view, move.card, target) }),
+    ...(cost !== undefined && { cost }),
   };
 }
 
@@ -218,6 +224,10 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       case 'map':
       case 'refund':
       case 'strongbox':
+      case 'quickdraw_holster':
+      case 'water_canteen':
+      case 'bulletproof_vest':
+      case 'false_alarm':
         play(15);
         break;
       case 'dragoon':
@@ -353,6 +363,7 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
         play(reach === 1 && shots > 1 && !hasRapid(me) ? 15 : 0);
         break;
       case 'shotgun':
+      case 'sawed_off':
       case 'lemat':
         play(reach === 1 && !me.gear.some((c) => weaponRange(c.effect)) ? 14 : 0);
         break;
@@ -369,6 +380,8 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
         play(friends.length * 2 >= others.length ? 0 : 9);
         break;
       case 'bounty':
+      case 'bounty_poster':
+      case 'misfire':
       case 'rattlesnake':
         at(target, 10);
         break;
@@ -409,7 +422,7 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
       case 'conestoga':
       case 'can_can': {
         if (!target) break;
-        const gear = [...target.gear].filter((c) => c.effect !== 'jail' && c.effect !== 'dynamite');
+        const gear = target.gear.filter((c) => !isBurden(c.effect));
         const pick = gear[0] && (target.handCount === 0 || random() < 0.6) ? gear[0].id : 'hand';
         if (pick !== 'hand' || target.handCount > 0)
           offer(13 - price, { type, card: card.id, target: target.seat, pick, ...pay });
@@ -454,6 +467,8 @@ function takeTurn(view: GameView, me: PlayerView, random: Random): GameAction | 
     };
     if (ability === 'bleed_to_draw') use(me.hp >= 4 && view.hand.length < 3 ? 5 : 0);
     if (ability === 'gear_for_cards') use(10);
+    if (ability === 'quickdraw_holster') use(20);
+    if (ability === 'water_canteen') use(me.hp <= 2 ? 12 : 6);
     if (ability === 'card_for_tokens') use(view.hand.length > me.hp ? 7 : 0);
     if (ability === 'take_token') {
       const foe = foes.find((p) => targets?.includes(p.seat));
@@ -647,6 +662,13 @@ function respond(view: GameView, random: Random): GameAction {
       seat: must(pool[Math.floor(random() * pool.length)]),
     };
   }
+  if (w.kind === 'strike') {
+    const foe = enemies(view, me, random).some((p) => p.seat === w.victim);
+    const [shot] = view.answers;
+    return foe && shot !== undefined
+      ? { type: 'answer', pending: w.id, card: shot }
+      : { type: 'pass', pending: w.id };
+  }
   if (w.kind === 'strip') {
     const victim = must(view.players[must(w.victim)]);
     if (victim === me) {
@@ -685,6 +707,9 @@ function respond(view: GameView, random: Random): GameAction {
     w.kind !== 'duel' &&
     w.kind !== 'dying' &&
     w.attack !== 'mass_shot_discard';
+  const bounce = cards.find((c) => c.effect === 'ricochet_shot');
+  if (bounce && w.needed === 1 && enemies(view, me, random).some((p) => p.inReach))
+    return { type: 'answer', pending: w.id, card: bounce.id };
   const heals = any ? [] : cards.filter((c) => c.effect === 'heal');
   const stops = cards
     .filter((c) => !heals.includes(c))

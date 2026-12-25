@@ -103,6 +103,7 @@ export const pendingViewSchema = z.strictObject({
     'swap',
     'attack',
     'duel',
+    'strike',
     'draft',
     'keep',
     'dying',
@@ -128,7 +129,7 @@ export const pendingViewSchema = z.strictObject({
   by: z.union([cardEffectSchema, characterEffectSchema, eventEffectSchema]).nullable(),
   /** Hand cards that the target has to throw away. */
   count: z.int(),
-  /** Who loses the card that the target chooses. */
+  /** Who loses the card that the target chooses, or who can be shot at for a dodge. */
   victim: seat.nullable(),
   /** The gear card that is shot at, or `null` when it is the player. */
   gear: cardId.nullable(),
@@ -414,7 +415,11 @@ export function viewFor(s: GameState, you: number | null): GameView {
             ? (w.cards[0] ?? null)
             : null,
       victim:
-        w.kind === 'strip' || (w.kind === 'choose' && w.why === 'dorothy_rage') ? w.victim : null,
+        w.kind === 'strip' ||
+        w.kind === 'strike' ||
+        (w.kind === 'choose' && w.why === 'dorothy_rage')
+          ? w.victim
+          : null,
       seats: w.kind === 'choose' ? w.seats : [],
       cards: w.kind === 'draft' || (w.kind === 'keep' && w.target === you) ? cards(w.cards) : [],
     },
@@ -511,7 +516,7 @@ export function timeoutAction(
   if (w.kind === 'draft' || w.kind === 'keep')
     return { seat, action: { type: 'pick', pending: w.id, card: must(w.cards[0]) } };
 
-  if (w.kind === 'haunt' || w.kind === 'swap')
+  if (w.kind === 'haunt' || w.kind === 'swap' || w.kind === 'strike')
     return { seat, action: { type: 'pass', pending: w.id } };
   const risk = w.kind === 'roulette' ? 2 : w.kind === 'attack' ? (w.damage ?? 1) : 1;
   if (p.hp <= risk && !(w.kind === 'attack' && w.attack === 'trick')) {

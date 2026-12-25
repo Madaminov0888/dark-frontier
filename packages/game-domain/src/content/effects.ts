@@ -99,6 +99,9 @@ export const characterEffectSchema = z.enum([
   // Two characters of our own.
   'draw_when_stopped',
   'draw_for_fallen',
+  // Whatever bruh..
+  'punish_dodge',
+  'cornered',
 ]);
 export type CharacterEffect = z.infer<typeof characterEffectSchema>;
 
@@ -218,6 +221,15 @@ export const cardEffectSchema = z.enum([
   'prisoner_car',
   'private_car',
   'sleeper_car',
+  // Whatever bruh.., our own
+  'ricochet_shot',
+  'bounty_poster',
+  'misfire',
+  'quickdraw_holster',
+  'water_canteen',
+  'sawed_off',
+  'bulletproof_vest',
+  'false_alarm',
 ]);
 export type CardEffect = z.infer<typeof cardEffectSchema>;
 
@@ -264,6 +276,7 @@ const WEAPON_RANGE: Partial<Record<CardEffect, number>> = {
   thunderer: 3,
   big_fifty: 5,
   dragoon: 3,
+  sawed_off: 1,
 };
 export const weaponRange = (effect: CardEffect): number | undefined => WEAPON_RANGE[effect];
 
@@ -387,6 +400,13 @@ const GEAR: ReadonlySet<CardEffect> = new Set([
   'prisoner_car',
   'private_car',
   'sleeper_car',
+  'bounty_poster',
+  'misfire',
+  'quickdraw_holster',
+  'water_canteen',
+  'sawed_off',
+  'bulletproof_vest',
+  'false_alarm',
   ...DELAYED,
   ...(Object.keys(CHARGED) as CardEffect[]),
 ]);
@@ -414,6 +434,7 @@ const NOT_IN_DUELS: ReadonlySet<CardEffect | CharacterEffect> = new Set([
   'ghost_car',
   'pass_shot',
   'spare_one',
+  'punish_dodge',
 ]);
 export const fitsDuel = (effect: CardEffect | CharacterEffect): boolean =>
   !NOT_IN_DUELS.has(effect);
@@ -454,6 +475,7 @@ const STOPS: ReadonlySet<CardEffect> = new Set([
   'crate',
   'evaded',
   'baggage_car',
+  'bulletproof_vest',
 ]);
 /** Cards that stop a shot. */
 export const stopsShot = (effect: CardEffect): boolean => STOPS.has(effect);
@@ -476,7 +498,9 @@ export const isPlaced = (effect: CardEffect): boolean =>
   effect === 'bounty' ||
   effect === 'rattlesnake' ||
   effect === 'ghost' ||
-  effect === 'bomb';
+  effect === 'bomb' ||
+  effect === 'bounty_poster' ||
+  effect === 'misfire';
 
 /** Gear that others put there, or that only does harm. It cannot be used to pay for something. */
 export const isBurden = (effect: CardEffect): boolean =>

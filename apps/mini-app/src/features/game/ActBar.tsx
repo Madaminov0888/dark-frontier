@@ -22,6 +22,7 @@ const BLOCKED: Record<NonNullable<Move['blocked']>, string> = {
   event: 'The event on the table does not allow it.',
   no_nuggets: 'You do not have enough nuggets.',
   no_echo: 'There is no brown card on the pile that it can copy.',
+  holding: 'You still have cards in hand.',
   encore: 'You are already on an extra turn.',
   no_tokens: 'You do not have enough tokens.',
 };
@@ -31,6 +32,7 @@ const CHECKS: Record<FateTest, string> = {
   dynamite: 'A spade from 2 to 9 costs 3 health.',
   vendetta: 'A heart gives another turn.',
   rattlesnake: 'Spades cost 1 health.',
+  misfire: 'Spades cost the weapon and 1 health. Anything else gets rid of it.',
   sure_shot: 'On spades nothing can stop the shot.',
   cheat_death: 'Anything but spades keeps them in the game.',
   red_again: 'Hearts or diamonds give another turn.',
@@ -305,6 +307,24 @@ function content({
     );
   }
 
+  if (w?.kind === 'strike' && asked)
+    return (
+      <>
+        <p>
+          <b>{w.victim === null ? 'Somebody' : name(w.victim)} dodged a shot.</b> Tap a card that is
+          lit to shoot at them. You can do this once a round.
+        </p>
+        <Button
+          className="main"
+          onClick={() => {
+            onAction({ type: 'pass', pending: w.id });
+          }}
+        >
+          Let it go
+        </Button>
+      </>
+    );
+
   if (w && asked) {
     const holds = [
       ...new Set(
@@ -442,7 +462,7 @@ function content({
         <b>Tap a player.</b>{' '}
         {w.by === 'fanning'
           ? 'The second shot hits them.'
-          : w.by === 'pass_shot'
+          : w.by === 'pass_shot' || w.by === 'ricochet_shot'
             ? 'The shot goes to them.'
             : w.by === 'dorothy_rage'
               ? 'They are the one it is played on.'
@@ -535,7 +555,11 @@ function content({
           ? 'is out, but not gone. The ghost chooses somebody.'
           : w.kind === 'draft' || w.kind === 'keep'
             ? 'is choosing a card.'
-            : w.kind === 'choose' || w.kind === 'strip' || w.kind === 'swap' || w.kind === 'toss'
+            : w.kind === 'choose' ||
+                w.kind === 'strip' ||
+                w.kind === 'swap' ||
+                w.kind === 'toss' ||
+                w.kind === 'strike'
               ? 'is choosing.'
               : 'is answering.'}
       </p>

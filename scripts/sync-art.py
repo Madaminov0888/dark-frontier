@@ -49,6 +49,7 @@ EXPANSION_CHARACTERS = {
     "free_ride": "paco", "swap_at_terminus": "declan", "spare_one": "hale", "double_advance": "theo",
     "red_again": "gus", "card_for_nugget": "pieter", "buy_shot": "rafael", "buy_top": "tobin",
     "draw_on_beer": "celeste", "cheaper_goods": "lucinda", "buy_card": "saul", "nugget_on_damage": "ike",
+    "punish_dodge": "raven", "cornered": "buck",
 }
 # Card effect -> the base card whose picture stands in until its own is drawn (cards/card-<effect>.webp).
 EXPANSION_CARDS = {
@@ -72,6 +73,8 @@ EXPANSION_CARDS = {
     "bell_tower": "scope", "bomb": "dynamite", "crate": "dodge", "lock_pick": "steal_near",
     "tumbleweed": "draw_two", "whip": "force_discard", "big_fifty": "weapon_5",
     "buntline": "weapon_2", "double_barrel": "weapon_2", "thunderer": "weapon_3",
+    "ricochet_shot": "dodge", "bounty_poster": "jail", "misfire": "dynamite", "quickdraw_holster": "draw_two",
+    "water_canteen": "heal", "sawed_off": "weapon_2", "bulletproof_vest": "dodge", "false_alarm": "dodge",
 }
 # Event cards. Their keys start with `event-`, because one shares its name with a playing card.
 EVENTS = (
@@ -166,12 +169,14 @@ def main() -> None:
         save(f"who-{effect}", image.resize((560, 700), Image.LANCZOS), "portrait", "character card")
         save(f"face-{effect}", image.crop(FACE).resize((240, 252), Image.LANCZOS), "portrait", "seats")
 
-    # Our own two characters share one cover.
-    pair = [Image.open(portraits / f"portrait-{name}.webp").convert("RGB") for name in ("mercy", "vane")]
-    cover = Image.new("RGB", (800, 1000))
-    for i, image in enumerate(pair):
-        cover.paste(image.resize((800, 1000)).crop((200, 0, 600, 1000)), (i * 400, 0))
-    save("pack-lantern-regulars", cover.crop((0, 140, 800, 940)).resize((480, 480), Image.LANCZOS), "background", "lobby")
+    # The two characters of each of our own expansions share its cover.
+    for namespace, names in {"lantern-regulars": ("mercy", "vane"), "whatever-bruh": ("raven", "buck")}.items():
+        cover = Image.new("RGB", (800, 1000))
+        for i, name in enumerate(names):
+            image = Image.open(portraits / f"portrait-{name}.webp").convert("RGB")
+            cover.paste(image.resize((800, 1000)).crop((200, 0, 600, 1000)), (i * 400, 0))
+        cover = cover.crop((0, 140, 800, 940)).resize((480, 480), Image.LANCZOS)
+        save(f"pack-{namespace}", cover, "background", "lobby")
 
     # Pictures that other scripts made at their final size stay as they are.
     before = json.loads((OUT / "assets-manifest.json").read_text())["assets"]

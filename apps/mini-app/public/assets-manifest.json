@@ -1260,6 +1260,94 @@
       "source": "Original, drawn in code for this project",
       "expansion": true
     },
+    "card-ricochet_shot": {
+      "path": "assets/card-ricochet_shot.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-bounty_poster": {
+      "path": "assets/card-bounty_poster.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-misfire": {
+      "path": "assets/card-misfire.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-quickdraw_holster": {
+      "path": "assets/card-quickdraw_holster.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-water_canteen": {
+      "path": "assets/card-water_canteen.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-sawed_off": {
+      "path": "assets/card-sawed_off.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-bulletproof_vest": {
+      "path": "assets/card-bulletproof_vest.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
+    "card-false_alarm": {
+      "path": "assets/card-false_alarm.webp",
+      "category": "card",
+      "width": 480,
+      "height": 435,
+      "format": "webp",
+      "transparent": false,
+      "use": "cards",
+      "source": "Original, drawn in code for this project",
+      "expansion": true
+    },
     "pack-dodge-city": {
       "path": "assets/pack-dodge-city.webp",
       "category": "cover",
@@ -3350,8 +3438,58 @@
       "use": "seats",
       "source": "Original, drawn in code for this project"
     },
+    "who-punish_dodge": {
+      "path": "assets/who-punish_dodge.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-punish_dodge": {
+      "path": "assets/face-punish_dodge.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
+    "who-cornered": {
+      "path": "assets/who-cornered.webp",
+      "category": "portrait",
+      "width": 560,
+      "height": 700,
+      "format": "webp",
+      "transparent": false,
+      "use": "character card",
+      "source": "Original, drawn in code for this project"
+    },
+    "face-cornered": {
+      "path": "assets/face-cornered.webp",
+      "category": "portrait",
+      "width": 240,
+      "height": 252,
+      "format": "webp",
+      "transparent": false,
+      "use": "seats",
+      "source": "Original, drawn in code for this project"
+    },
     "pack-lantern-regulars": {
       "path": "assets/pack-lantern-regulars.webp",
+      "category": "background",
+      "width": 480,
+      "height": 480,
+      "format": "webp",
+      "transparent": false,
+      "use": "lobby",
+      "source": "Original, drawn in code for this project"
+    },
+    "pack-whatever-bruh": {
+      "path": "assets/pack-whatever-bruh.webp",
       "category": "background",
       "width": 480,
       "height": 480,

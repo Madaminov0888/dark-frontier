@@ -28,6 +28,7 @@ export const fateTests = [
   'bomb',
   'shoot_back',
   'dining_car',
+  'misfire',
 ] as const;
 export type FateTest = (typeof fateTests)[number];
 

@@ -80,6 +80,7 @@ export function verdict(event: ViewEvent): Verdict | null {
     dynamite: event.good ? 'The fuse burns on.' : 'It blows!',
     rattlesnake: event.good ? 'It does not bite.' : 'It bites!',
     sure_shot: event.good ? 'The shot can be stopped.' : 'Nothing can stop this shot.',
+    misfire: event.good ? 'It was only a scare.' : 'The weapon blows up!',
     cheat_death: event.good ? 'Not dead yet.' : 'This is the end.',
     helena_zontero: event.good ? 'All hidden roles are dealt again.' : 'The roles stay.',
     red_again: event.good ? 'Another turn!' : 'The turn is over.',
@@ -186,12 +187,15 @@ export function describe(event: ViewEvent, you: number | null, name: NameOf): st
       return stop(endings[event.side].title);
     case 'borrowed':
       return `${does(event.seat, 'borrow', 'borrows')} the ability of ${abilityName(event.ability)}.`;
-    case 'ability':
+    case 'ability': {
+      const gear = Object.entries(library.cards).find(([effect]) => effect === event.ability);
+      if (gear) return stop(`${does(event.seat, 'use', 'uses')} ${gear[1].name}`);
       return event.cards.length > 0
         ? stop(
             `${does(event.seat, 'use', 'uses')} an ability and ${event.seat === you ? 'discard' : 'discards'} ${event.cards.map((c) => cardName(c.effect)).join(' and ')}`,
           )
         : `${does(event.seat, 'use', 'uses')} an ability.`;
+    }
     case 'event':
       return `New event: ${stop(eventName(event.event))}`;
     case 'guessed':

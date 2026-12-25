@@ -51,6 +51,7 @@ export function table(seats: Seat[], deck: Spec[] = [], extra: Partial<GameState
       nuggets: 0,
       goods: [],
       tokens: 0,
+      struck: false,
     };
   });
   return {

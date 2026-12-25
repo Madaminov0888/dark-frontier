@@ -73,6 +73,7 @@ export type Task =
       target: number;
       card: number | null;
       bang?: boolean;
+      damage?: number;
       /** Somebody else sent it on, so it says nothing about the shooter's side. */
       passed?: boolean;
     }
@@ -80,6 +81,8 @@ export type Task =
   | { do: 'draw'; seat: number }
   /** One character may swap hand cards. */
   | { do: 'swap'; seat: number }
+  /** One character may shoot at `victim`, who just played a dodge. */
+  | { do: 'strike'; seat: number; victim: number }
   /** What the locomotive does at the end of the line. */
   | { do: 'engine'; engine: Engine }
   /** The start of a turn goes on. */
@@ -120,6 +123,8 @@ export interface PlayerState {
   goods: GoodsEffect[];
   /** Load tokens on the character. */
   tokens: number;
+  /** Shot at somebody who dodged since the start of their own last turn. */
+  struck: boolean;
 }
 
 /** What a turn goes through before its player draws, in this order. */
@@ -133,6 +138,7 @@ export const TURN_STEPS = [
   'bomb',
   'jail',
   'rattlesnake',
+  'misfire',
   'dining_car',
   'map',
   'tribute',
@@ -158,7 +164,18 @@ export type Pending =
   | { kind: 'roulette'; id: number; target: number }
   /** The target may swap hand cards for new ones. */
   | { kind: 'swap'; id: number; target: number }
-  | { kind: 'duel'; id: number; source: number; target: number; other: number; card: number | null }
+  | {
+      kind: 'duel';
+      id: number;
+      source: number;
+      target: number;
+      other: number;
+      card: number | null;
+      /** Nobody has answered the challenge yet. */
+      opening: boolean;
+    }
+  /** The target may shoot at `victim`, who just played a dodge. */
+  | { kind: 'strike'; id: number; target: number; victim: number }
   /** The target throws away hand cards, or takes what comes instead. */
   | ({ kind: 'toss'; id: number; target: number; count: number } & Toss)
   | { kind: 'draft'; id: number; target: number; cards: number[]; queue: number[] }
@@ -180,7 +197,7 @@ export type Pending =
       id: number;
       target: number;
       seats: number[];
-      why: 'pass_shot';
+      why: 'pass_shot' | 'ricochet_shot';
       shot: Extract<Task, { do: 'shoot' }>;
     }
   /** The target chooses what `victim` discards. */
@@ -209,7 +226,15 @@ export type Pending =
       kind: 'check';
       id: number;
       target: number;
-      test: 'dynamite' | 'jail' | 'rattlesnake' | 'vendetta' | 'red_again' | 'bomb' | 'dining_car';
+      test:
+        | 'dynamite'
+        | 'jail'
+        | 'rattlesnake'
+        | 'vendetta'
+        | 'red_again'
+        | 'bomb'
+        | 'dining_car'
+        | 'misfire';
     }
   | (Force & {
       kind: 'check';

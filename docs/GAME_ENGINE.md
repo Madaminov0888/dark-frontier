@@ -1,6 +1,6 @@
 # Game engine
 
-`packages/game-domain` plays the base game and eight expansions, for 2 to 8 players, in every mode.
+`packages/game-domain` plays the base game, eight expansions and two small ones of our own, for 2 to 8 players, in every mode.
 The card, character and event effects are listed in `src/content`.
 
 ## How it is built

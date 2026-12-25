@@ -160,7 +160,7 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   const checking = w?.kind === 'check' ? w : null;
   // A long wait only counts down on the table near its end. The bar shows all of it.
   const seconds = (answering || checking) && left !== null && left <= COUNT_FROM ? left : null;
-  const asked = answering && w.target === view.you;
+  const asked = (answering || w?.kind === 'strike') && w.target === view.you;
   const myCheck = checking?.target === view.you;
   const choosing = w && (w.kind === 'draft' || w.kind === 'keep') ? w : null;
   const myPick = choosing?.target === view.you;

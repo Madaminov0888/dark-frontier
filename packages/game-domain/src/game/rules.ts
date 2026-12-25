@@ -230,6 +230,7 @@ export const blockReasons = [
   'no_tokens',
   'no_echo',
   'encore',
+  'holding',
 ] as const;
 export type BlockReason = (typeof blockReasons)[number];
 export interface Move {
@@ -367,7 +368,8 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
         return aim(holds);
       default:
     }
-  if (stopsShot(effect) || effect === 'escape' || effect === 'saved') return free('response_only');
+  if (stopsShot(effect) || effect === 'escape' || effect === 'saved' || effect === 'ricochet_shot')
+    return free('response_only');
   switch (effect) {
     case 'heal':
       return free(!hurt(p) ? 'full_health' : canHealInPlay(s) ? null : 'two_left');
@@ -425,6 +427,8 @@ export function moveFor(s: GameState, p: PlayerState, cardId: number): Move {
     case 'poker':
       return free(others.some((o) => o.hand.length > 0) ? null : 'no_target');
     case 'bounty':
+    case 'bounty_poster':
+    case 'misfire':
     case 'rattlesnake':
       return aim((o) => !o.ghost && !hasGear(s, o, effect));
     case 'ghost': {
@@ -474,7 +478,11 @@ const PER_TURN: Partial<Record<PowerId, number>> = {
   four_tokens: 2,
   double_advance: 1,
   sleeper_car: 1,
+  quickdraw_holster: 1,
+  water_canteen: 1,
 };
+/** Gear in front of a player that comes with a button. */
+const GEAR_POWERS = ['lemat', 'quickdraw_holster', 'water_canteen'] as const;
 export const PREACH_PRICE = 2;
 /** What some abilities cost, in nuggets. */
 const PRICE: Partial<Record<PowerId, number>> = {
@@ -493,14 +501,15 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
   ) => {
     const { ability, cards, from, targets } = power;
     const event = eventPowers.find((e) => e === ability);
+    const gear = GEAR_POWERS.find((e) => e === ability);
     const price = PRICE[ability] ?? 0;
     const tokens = ability === 'pay_shot' ? 2 : 0;
     const allowed = event
       ? isOn(s, event)
       : ability === 'gold_pan'
         ? owns(p, 'gold_pan')
-        : ability === 'lemat'
-          ? wears(s, p, 'lemat')
+        : gear
+          ? wears(s, p, gear)
           : abilitiesOf(s, p).some((a) => a === ability);
     if (!allowed) return;
     const usedUp = (s.used[ability] ?? 0) >= (PER_TURN[ability] ?? Infinity);
@@ -641,6 +650,14 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
     const { targets, blocked, loot } = moveFor(s, p, s.echo);
     add({ ability: 'repeat_card', cards: 1, from: shots, targets, loot }, blocked);
   }
+  add(
+    { ability: 'quickdraw_holster', ...free, targets: null },
+    p.hand.length > 0 ? 'holding' : null,
+  );
+  add(
+    { ability: 'water_canteen', cards: 1, from: p.hand, targets: null },
+    p.hp >= p.maxHp || p.ghost ? 'full_health' : null,
+  );
   add({ ability: 'lemat', cards: 1, from: p.hand, targets: near }, muted ?? limit);
   add(
     {
@@ -667,13 +684,16 @@ export function powersFor(s: GameState, p: PlayerState): Power[] {
 export function answersFor(s: GameState, p: PlayerState): number[] {
   const w = s.pending;
   if (w?.target !== p.seat) return [];
+  if (w.kind === 'strike') return strikesFor(s, p, playerAt(s, w.victim));
+  const alarms = alarmsFor(s, p);
   const slips = isBrownTrick(s)
     ? p.hand.filter((id) => {
         const { effect } = cardOf(s, id);
         return effect === 'escape' || (effect === 'dodge' && has(s, p, 'dodge_tricks'));
       })
     : [];
-  if (w.kind === 'toss' || (w.kind === 'attack' && w.attack === 'trick')) return slips;
+  if (w.kind === 'toss' || (w.kind === 'attack' && w.attack === 'trick'))
+    return [...slips, ...alarms];
   if (w.kind !== 'attack' && w.kind !== 'duel' && w.kind !== 'dying' && w.kind !== 'roulette')
     return [];
   // A healing card can take back the hit that would put a player out.
@@ -694,10 +714,12 @@ export function answersFor(s: GameState, p: PlayerState): number[] {
   const muted =
     (as === 'shot' && isOn(s, 'sermon') && p.seat === s.turn) ||
     (w.kind === 'attack' && w.sure === true);
+  const bounces = as === 'dodge' && bounceFor(s, p) !== null;
   const hand = p.hand.filter((id) => {
     const { effect } = cardOf(s, id);
     return (
       slips.includes(id) ||
+      (bounces && effect === 'ricochet_shot') ||
       (as !== null &&
         !muted &&
         (bare && as === 'dodge'
@@ -716,6 +738,10 @@ export function answersFor(s: GameState, p: PlayerState): number[] {
       tokensOf(s, p) >= chargeCost(cardOf(s, id).effect),
   );
   if (isSilenced(s, p)) return hand;
+  // The vest takes any hit, also one that only a shot would stop.
+  if (w.kind === 'duel' || (as === 'shot' && !bare))
+    worn.push(...p.gear.filter((id) => cardOf(s, id).effect === 'bulletproof_vest'));
+  worn.push(...alarms);
   // Two railcars turn any other gear of their owner into a dodge.
   const shield = w.kind === 'attack' && as === 'dodge' && wears(s, p, 'caboose');
   const berth =
@@ -731,6 +757,54 @@ export function answersFor(s: GameState, p: PlayerState): number[] {
           );
         });
   return [...hand, ...passes(s, p).filter((id) => !hand.includes(id)), ...worn, ...thrown];
+}
+
+/** Shots that `p` may fire at somebody who just played a dodge. */
+export const strikesFor = (s: GameState, p: PlayerState, victim: PlayerState): number[] =>
+  victim.alive && !victim.ghost && distance(s, p.seat, victim.seat) <= reachOf(s, p)
+    ? p.hand.filter(
+        (id) => countsAs(s, p, cardOf(s, id).effect, 'shot') && !isImmune(s, victim, id),
+      )
+    : [];
+
+const FALSE_ALARMS: ReadonlySet<CardEffect> = new Set(['steal_near', 'force_discard', 'duel']);
+/** Whether a card can be called off by gear in front of the player it is played on. */
+export const canCallOff = (s: GameState, p: PlayerState, effect: CardEffect): boolean =>
+  FALSE_ALARMS.has(effect) && wears(s, p, 'false_alarm');
+/** Gear that calls off the card that was just played on `p`. */
+export function alarmsFor(s: GameState, p: PlayerState): number[] {
+  const w = s.pending;
+  const fresh = (w?.kind === 'attack' && w.attack === 'trick') || (w?.kind === 'duel' && w.opening);
+  if (!fresh || w.target !== p.seat || w.card === null) return [];
+  if (!canCallOff(s, p, cardOf(s, w.card).effect)) return [];
+  return p.gear.filter((id) => cardOf(s, id).effect === 'false_alarm');
+}
+
+/**
+ * What it takes to send a BANG! on: the dodge that goes with the card, and who can be hit, whoever
+ * fired it first. `null` when it is not possible.
+ */
+export function bounceFor(s: GameState, p: PlayerState): { dodge: number; seats: number[] } | null {
+  const w = s.pending;
+  if (w?.kind !== 'attack' || !w.bang || w.sure || w.needed > 1) return null;
+  const worth = (id: number) => {
+    const { effect } = cardOf(s, id);
+    return effect === 'dodge' ? 0 : effect === 'heal' ? 2 : 1;
+  };
+  const [dodge] = p.hand
+    .filter((id) => {
+      const { effect } = cardOf(s, id);
+      if (effect === 'ricochet_shot' || (stopsShot(effect) && effect !== 'dodge')) return false;
+      return w.bare ? effect === 'dodge' : countsAs(s, p, effect, 'dodge');
+    })
+    .sort((a, b) => worth(a) - worth(b));
+  const seats = seatsAfter(s, p.seat)
+    .filter((seat) => {
+      const o = playerAt(s, seat);
+      return !o.ghost && !isImmune(s, o, w.card) && distance(s, p.seat, seat) <= reachOf(s, p);
+    })
+    .sort((a, b) => Number(b === w.source) - Number(a === w.source));
+  return dodge === undefined || seats.length === 0 ? null : { dodge, seats };
 }
 
 /** Players who can be shot at instead of `p`, for the character who sends shots on. */

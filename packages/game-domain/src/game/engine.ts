@@ -38,7 +38,10 @@ import { SIDES } from '../modes/mode';
 import { RuleError, type GameAction, type RuleErrorCode } from './actions';
 import type { FateTest, GameEvent } from './events';
 import {
+  alarmsFor,
   answersFor,
+  bounceFor,
+  canCallOff,
   canMend,
   countsAs,
   distance,
@@ -76,6 +79,7 @@ import {
   type Move,
   powersFor,
   savesFor,
+  strikesFor,
   suitOf,
   wears,
 } from './rules';
@@ -163,6 +167,7 @@ export function createGame(
       nuggets: 0,
       goods: [],
       tokens: effect === 'four_tokens' && rules.packs.includes('armed-dangerous') ? MAX_LOAD : 0,
+      struck: false,
     };
   });
   const leader = players.find((p) => p.role === (mode.leader ?? null)) ?? mode.starter?.(players);
@@ -589,6 +594,13 @@ class Run {
         this.s.pending = { kind: 'swap', id: this.s.nextPendingId++, target: p.seat };
       return;
     }
+    if (task.do === 'strike') {
+      const p = playerAt(this.s, task.seat);
+      const { victim } = task;
+      if (p.alive && !p.struck && strikesFor(this.s, p, playerAt(this.s, victim)).length > 0)
+        this.s.pending = { kind: 'strike', id: this.s.nextPendingId++, target: p.seat, victim };
+      return;
+    }
     if (task.do === 'engine') {
       this.startEngine(task.engine);
       return;
@@ -607,11 +619,18 @@ class Run {
       if (this.s.turn === p.seat && p.alive) this.finishTurn(p);
       return;
     }
-    const { source, target, card, bang } = task;
+    const { source, target, card, bang, damage } = task;
     if (!playerAt(this.s, target).alive || !playerAt(this.s, source).alive) return;
     if (playerAt(this.s, target).role === 'sheriff' && !task.passed)
       playerAt(this.s, source).sheriffAttacks++;
-    this.nextTarget({ attack: 'shot', source, queue: [target], card, bang: bang ?? false });
+    this.nextTarget({
+      attack: 'shot',
+      source,
+      queue: [target],
+      card,
+      bang: bang ?? false,
+      ...(damage !== undefined && { damage }),
+    });
   }
 
   /** A ghost without the card that kept them here is out again. Nobody is rewarded for it. */
@@ -780,6 +799,7 @@ class Run {
     if (s.train) Object.assign(s.train, { moved: false, owes: false, taken: 0, free: false });
     for (const o of s.players) o.fresh = [];
     p.haunted = false;
+    p.struck = false;
     s.encore = encore;
     s.mustPlay = null;
     this.emit({ type: 'turn', seat });
@@ -975,9 +995,12 @@ class Run {
       case 'rattlesnake':
         if (
           this.testFate(p, 'rattlesnake', (c) => suitOf(s, c.id) !== 'S') ||
-          !this.loseHealth(p, 1, 'dining_car')
+          !this.loseHealth(p, 1, 'misfire')
         )
-          this.openTurn(p, 'dining_car');
+          this.openTurn(p, 'misfire');
+        return;
+      case 'misfire':
+        this.checkMisfire(p);
         return;
       case 'dining_car':
         if (this.testFate(p, 'dining_car', (c) => suitOf(s, c.id) === 'H')) this.heal(p, 1);
@@ -1036,6 +1059,22 @@ class Run {
       }
     }
     this.openTurn(p, 'jail');
+  }
+
+  /** Spades cost the weapon and 1 health, and the card stays. Anything else gets rid of it. */
+  private checkMisfire(p: PlayerState): void {
+    const { s } = this;
+    if (this.testFate(p, 'misfire', (c) => suitOf(s, c.id) !== 'S'))
+      s.discard.push(this.dropGear(p, 'misfire').id);
+    else {
+      const weapon = p.gear.find((g) => weaponRange(this.card(g).effect) !== undefined);
+      if (weapon !== undefined) {
+        s.discard.push(weapon);
+        this.emit({ type: 'discarded', seat: p.seat, cards: [this.leaveGear(p, weapon)] });
+      }
+      if (this.loseHealth(p, 1, 'dining_car')) return;
+    }
+    this.openTurn(p, 'dining_car');
   }
 
   private checkJail(p: PlayerState): void {
@@ -1209,6 +1248,7 @@ class Run {
     if (source !== p.seat) {
       playerAt(this.s, source).drewBlood = true;
       this.earn(playerAt(this.s, source), damage);
+      this.collect(p, source);
     }
     if (savedBy !== null) {
       const card = this.leaveHand(p, savedBy);
@@ -1222,6 +1262,16 @@ class Run {
     else if (damage > 1) this.dying(p, damage, source);
     // Nobody is rewarded when a player falls to their own duel.
     else this.eliminate(p, source === p.seat ? null : source);
+  }
+
+  /** Whoever hurts a player with a poster first gets the money, and the poster is gone. */
+  private collect(p: PlayerState, source: number): void {
+    const hunter = playerAt(this.s, source);
+    if (source === p.seat || !hunter.alive || !wears(this.s, p, 'bounty_poster')) return;
+    const card = this.dropGear(p, 'bounty_poster');
+    this.s.discard.push(card.id);
+    this.emit({ type: 'spent', seat: p.seat, card });
+    this.drawCards(hunter, 2, 'reward');
   }
 
   /** Asks for a last card when more than one of them could be needed. */
@@ -1495,6 +1545,7 @@ class Run {
     this.emit({ type: 'hit', seat: p.seat, source, amount: 1 });
     playerAt(this.s, source).drewBlood = true;
     this.earn(playerAt(this.s, source), 1);
+    this.collect(p, source);
     if (p.hp > 0) this.afterHit(p, 1, source);
     else this.dying(p, 1, source);
   }
@@ -2020,7 +2071,15 @@ class Run {
     const { s } = this;
     this.emit({ type: 'attacked', source: p.seat, target: seat, attack: 'duel' });
     const id = s.nextPendingId++;
-    s.pending = { kind: 'duel', id, source: p.seat, target: seat, other: p.seat, card };
+    s.pending = {
+      kind: 'duel',
+      id,
+      source: p.seat,
+      target: seat,
+      other: p.seat,
+      card,
+      opening: true,
+    };
   }
 
   /** One card for everybody, face up. */
@@ -2346,7 +2405,7 @@ class Run {
       case 'force_discard': {
         const victim = must(target);
         // Everybody with a hand is asked, so nobody can tell who could have answered.
-        if (hasEscapes(s) && victim.hand.length > 0)
+        if ((hasEscapes(s) && victim.hand.length > 0) || canCallOff(s, victim, effect))
           s.pending = {
             kind: 'attack',
             id: s.nextPendingId++,
@@ -2410,20 +2469,64 @@ class Run {
       this.takeOrRemove(p, from, pick, must(lootKind(effect)));
   }
 
+  /** Somebody played a dodge. One character may shoot at them for it. */
+  private dodged({ seat: victim }: PlayerState): void {
+    const { s } = this;
+    for (const seat of seatsAfter(s, victim))
+      if (seat !== s.turn && has(s, playerAt(s, seat), 'punish_dodge'))
+        s.later.push({ do: 'strike', seat, victim });
+  }
+
+  /** A dodge and the card that goes with it send a BANG! on. It counts as a shot of `p` from now on. */
+  private bounce(p: PlayerState, id: number, w: Extract<Pending, { kind: 'attack' }>): void {
+    const { s } = this;
+    const { dodge, seats } = must(bounceFor(s, p));
+    this.discardAnswer(p, dodge);
+    const card = this.leaveHand(p, id);
+    s.discard.push(id);
+    this.reacted(p);
+    this.emit({ type: 'played', seat: p.seat, card });
+    s.pending = null;
+    this.stopped(w);
+    this.dodged(p);
+    const { damage } = w;
+    const shot = {
+      do: 'shoot',
+      source: p.seat,
+      card: w.card,
+      bang: true,
+      ...(damage !== undefined && { damage }),
+    } as const;
+    const target = must(seats[0]);
+    if (seats.length === 1) s.later.unshift({ ...shot, target });
+    else
+      s.pending = {
+        kind: 'choose',
+        id: s.nextPendingId++,
+        target: p.seat,
+        seats,
+        why: 'ricochet_shot',
+        shot: { ...shot, target },
+      };
+  }
+
   /** A shot with a real shot card, or with one that is played like it. */
   private bang(p: PlayerState, target: PlayerState, card: number | null, force: Force = {}): void {
     const { s } = this;
     p.shotsFired++;
     const sure =
       has(s, p, 'sure_shot') && !this.testFate(p, 'sure_shot', (c) => suitOf(s, c.id) !== 'S');
+    const desperate = has(s, p, 'cornered') && p.hp === 2;
+    const close = wears(s, p, 'sawed_off') && distance(s, p.seat, target.seat) === 1;
     this.nextTarget({
       attack: 'shot',
       source: p.seat,
       queue: [target.seat],
       card,
-      twice: has(s, p, 'double_dodge_needed'),
+      twice: !desperate && (close || has(s, p, 'double_dodge_needed')),
       bang: true,
       sure,
+      ...(desperate && { damage: 2 }),
       ...force,
     });
   }
@@ -2499,7 +2602,7 @@ class Run {
       if (shot.do === 'shoot') s.later.push({ ...shot, target: seat });
       return;
     }
-    if (w.why === 'pass_shot') {
+    if (w.why === 'pass_shot' || w.why === 'ricochet_shot') {
       s.later.unshift({ ...w.shot, target: seat });
       return;
     }
@@ -2627,7 +2730,11 @@ class Run {
       }
       case 'buy_card':
       case 'gold_pan':
+      case 'quickdraw_holster':
         this.drawCards(p, 1);
+        return;
+      case 'water_canteen':
+        this.heal(p, 1);
         return;
       case 'buy_top': {
         const [found] = s.market.splice(ON_OFFER, 1);
@@ -2831,6 +2938,7 @@ class Run {
       w?.kind !== 'duel' &&
       w?.kind !== 'dying' &&
       w?.kind !== 'roulette' &&
+      w?.kind !== 'strike' &&
       w?.kind !== 'toss'
     )
       throw new RuleError('cannot_answer');
@@ -2874,6 +2982,20 @@ class Run {
       return;
     }
 
+    if (w.kind === 'strike') {
+      s.pending = null;
+      if (id === null) return;
+      const victim = playerAt(s, w.victim);
+      const card = this.leaveHand(p, id);
+      s.discard.push(id);
+      p.struck = true;
+      this.reacted(p);
+      if (victim.role === 'sheriff') p.sheriffAttacks++;
+      this.emit({ type: 'played', seat: p.seat, card, target: victim.seat });
+      this.bang(p, victim, id);
+      return;
+    }
+
     if (id === null && w.kind === 'attack' && w.gear !== undefined) {
       s.pending = null;
       if (p.gear.includes(w.gear)) this.takeOrRemove(playerAt(s, w.source), p, w.gear, 'remove');
@@ -2909,6 +3031,19 @@ class Run {
     const onward = passTargets(s, p);
     const { effect: thrown } = this.card(id);
     const worn = p.gear.includes(id);
+    if (thrown === 'ricochet_shot' && w.kind === 'attack' && bounceFor(s, p)) {
+      this.bounce(p, id, w);
+      return;
+    }
+    // Called off, or the vest took the last bullet of a duel. Nobody is hurt.
+    if (
+      alarmsFor(s, p).includes(id) ||
+      (worn && w.kind === 'duel' && thrown === 'bulletproof_vest')
+    ) {
+      s.pending = null;
+      this.emit({ type: 'answered', seat: p.seat, card: this.spend(p, id), safe: true });
+      return;
+    }
     // Own gear in the way of a shot, by way of a railcar.
     const shield =
       worn &&
@@ -2960,11 +3095,13 @@ class Run {
     }
     if (w.kind === 'duel') {
       this.emit({ type: 'answered', seat: p.seat, card, safe: true });
-      s.pending = { ...w, id: next, target: w.other, other: p.seat };
+      s.pending = { ...w, id: next, target: w.other, other: p.seat, opening: false };
       return;
     }
     const needed = w.needed - 1;
     this.emit({ type: 'answered', seat: p.seat, card, safe: needed === 0 });
+    if (!worn && w.attack !== 'mass_shot_discard' && (w.attack !== 'trick' || thrown === 'dodge'))
+      this.dodged(p);
     // Only as a dodge. Another card that one character throws in the way does nothing else.
     if (stopsShot(card.effect) && drawsOne(card.effect)) this.drawCards(p, 1);
     if (card.effect === 'backfire' && w.source !== p.seat)
