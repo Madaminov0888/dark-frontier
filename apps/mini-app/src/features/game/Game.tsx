@@ -244,16 +244,20 @@ function Match({ client, state, room, game, onResults, onLeave }: GameProps) {
   useEffect(() => {
     showResults.current = onResults;
   });
+  const [rested, setRested] = useState(false);
   useEffect(() => {
-    // The last card is seen before the results.
-    if (!over || busy) return;
+    if (!over) return;
     const timer = setTimeout(() => {
-      showResults.current();
+      setRested(true);
     }, RESULTS_AFTER_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [over, busy]);
+  }, [over]);
+  useEffect(() => {
+    // The table sees the last card before the results.
+    if (over && rested && !busy) showResults.current();
+  }, [over, rested, busy]);
 
   if (!me) return null;
 
